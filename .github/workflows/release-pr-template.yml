@@ -1,0 +1,54 @@
+name: Release PR template
+
+# When a develop -> main pull request is opened with an empty description,
+# fills it with .github/RELEASE_PR_TEMPLATE.md (to be completed by hand).
+# It never overwrites a description that already has text.
+on:
+  pull_request:
+    types: [opened]
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  template:
+    if: github.event.pull_request.head.ref == 'develop' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Insert the release template
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          body=$(gh pr view "$PR" --json body -q .body)
+          if [ -n "$(printf '%s' "$body" | tr -d '[:space:]')" ]; then
+            echo "The description already has text: left untouched."
+            exit 0
+          fi
+
+          version=""
+          if [ -f src-tauri/tauri.conf.json ]; then version=$(jq -r '.version // empty' src-tauri/tauri.conf.json)
+          elif [ -f pubspec.yaml ]; then version=$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' pubspec.yaml)
+          elif [ -f mobile/pubspec.yaml ]; then version=$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' mobile/pubspec.yaml)
+          elif [ -f app/pubspec.yaml ]; then version=$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' app/pubspec.yaml)
+          elif [ -f package.json ]; then version=$(jq -r '.version // empty' package.json)
+          elif [ -f Cargo.toml ]; then version=$(sed -n '/^\[package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' Cargo.toml | head -1)
+          elif [ -f pyproject.toml ]; then version=$(sed -n 's/^version *= *"\(.*\)"/\1/p' pyproject.toml | head -1)
+          elif [ -f VERSION ]; then version=$(tr -d ' \n' < VERSION)
+          fi
+
+          sed "s/{{VERSION}}/$version/; s/^## Release $/## Release/" .github/RELEASE_PR_TEMPLATE.md > "$RUNNER_TEMP/body.md"
+          gh pr edit "$PR" --body-file "$RUNNER_TEMP/body.md"
+
+          title=$(gh pr view "$PR" --json title -q .title)
+          if [ -n "$version" ] && printf '%s' "$title" | grep -qiE '^develop$'; then
+            gh pr edit "$PR" --title "Release $version"
+          fi

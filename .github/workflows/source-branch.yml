@@ -1,0 +1,22 @@
+name: Source branch
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  source-branch:
+    name: Source branch (main only accepts develop or hotfix/*)
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: Check that the pull request comes from develop or hotfix/*
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [ "$HEAD_REF" != "develop" ] && [[ "$HEAD_REF" != hotfix/* ]]; then
+            echo "::error::main only accepts pull requests from develop or hotfix/* (got '$HEAD_REF')."
+            exit 1
+          fi

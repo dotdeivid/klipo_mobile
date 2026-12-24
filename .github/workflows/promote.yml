@@ -1,0 +1,56 @@
+name: Promote release candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: Candidate tag to promote (e.g. v1.2.0-1). Empty = the newest candidate.
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-candidate
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Promote
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ inputs.candidate }}
+        run: |
+          candidate="$CANDIDATE"
+          if [ -z "$candidate" ]; then
+            candidate=$(gh release list --limit 100 --json tagName,isPrerelease,createdAt \
+              --jq '[.[] | select(.isPrerelease and (.tagName | test("^v[0-9]+\\.[0-9]+\\.[0-9]+-[0-9]+$")))] | sort_by(.createdAt) | last | .tagName // empty')
+          fi
+          if ! echo "$candidate" | grep -Eq -- '^v[0-9]+\.[0-9]+\.[0-9]+-[0-9]+$'; then
+            echo "::error::No release candidate to promote (got '${candidate}')."
+            exit 1
+          fi
+          final="${candidate%-*}"
+          if gh release view "$final" > /dev/null 2>&1; then
+            echo "::error::$final is already released."
+            exit 1
+          fi
+
+          gh release download "$candidate" --pattern "Klipo-$candidate.apk"
+          mv "Klipo-$candidate.apk" "Klipo-$final.apk"
+          commit=$(git rev-list -n 1 "$candidate")
+
+          gh release create "$final" "Klipo-$final.apk" \
+            --target "$commit" \
+            --title "Klipo $final" \
+            --generate-notes \
+            --latest
+          echo "Promoted $candidate to $final." >> "$GITHUB_STEP_SUMMARY"

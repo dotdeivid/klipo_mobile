@@ -1,0 +1,51 @@
+name: Release candidate
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-candidate
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Choose the candidate tag
+        id: tag
+        run: |
+          version=$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' pubspec.yaml)
+          if [ -z "$version" ]; then
+            echo "::error::Could not read the version from pubspec.yaml."
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
+            echo "::error::v$version is already released. Bump 'version:' in pubspec.yaml (on develop) before merging into main."
+            exit 1
+          fi
+          last=$(git tag -l "v$version-*" | sed -n "s/^v$version-\([0-9][0-9]*\)$/\1/p" | sort -n | tail -1)
+          number=$(( ${last:-0} + 1 ))
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version-$number" >> "$GITHUB_OUTPUT"
+          echo "Release candidate: v$version-$number" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs: tag
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.tag.outputs.tag }}
+      ref: ${{ github.sha }}
+      build_name: ${{ needs.tag.outputs.version }}
+    secrets: inherit

@@ -1,0 +1,81 @@
+import java.io.FileInputStream
+import java.util.Properties
+
+plugins {
+    id("com.android.application")
+    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    id("dev.flutter.flutter-gradle-plugin")
+}
+
+// Release signing: android/key.properties (not versioned) with storePassword,
+// keyPassword, keyAlias and storeFile. CI generates it from secrets. Without it,
+// local release builds are signed with the debug key (testing only).
+val keystorePropertiesFile = rootProject.file("key.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) load(FileInputStream(keystorePropertiesFile))
+}
+
+android {
+    namespace = "com.klipo.klipo_mobile"
+    compileSdk = flutter.compileSdkVersion
+    ndkVersion = flutter.ndkVersion
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    defaultConfig {
+        // Do not change: a different applicationId cannot update existing installs.
+        applicationId = "com.klipo.klipo_mobile"
+        minSdk = 29
+        targetSdk = flutter.targetSdkVersion
+        versionCode = flutter.versionCode
+        versionName = flutter.versionName
+    }
+
+    signingConfigs {
+        if (keystorePropertiesFile.exists()) {
+            create("release") {
+                keyAlias = keystoreProperties["keyAlias"] as String
+                keyPassword = keystoreProperties["keyPassword"] as String
+                storeFile = file(keystoreProperties["storeFile"] as String)
+                storePassword = keystoreProperties["storePassword"] as String
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // Without a keystore, local release builds use the debug key; CI
+            // refuses that (see taskGraph.whenReady below).
+            signingConfig = if (keystorePropertiesFile.exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                logger.warn("android/key.properties not found: local release is signed with the debug key")
+                signingConfigs.getByName("debug")
+            }
+        }
+    }
+}
+
+// In CI a release is never packaged with the (public) debug key. Checks the task
+// graph, not the requested names: `assemble` or `build` also package the release.
+gradle.taskGraph.whenReady {
+    val packagesRelease = allTasks.any {
+        (it.name.startsWith("package") || it.name.startsWith("bundle")) && it.name.endsWith("Release")
+    }
+    if (System.getenv("CI") == "true" && !keystorePropertiesFile.exists() && packagesRelease) {
+        throw GradleException("android/key.properties not found: CI release builds must not use the debug key")
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+
+flutter {
+    source = "../.."
+}
