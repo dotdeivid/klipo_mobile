@@ -7,6 +7,7 @@ import com.klipo.klipo_mobile.engine.ExportWarning
 import com.klipo.klipo_mobile.export.ExportCoordinator
 import com.klipo.klipo_mobile.export.ExportEvents
 import com.klipo.klipo_mobile.export.ExportRequest
+import com.klipo.klipo_mobile.export.ExportTarget
 import com.klipo.klipo_mobile.engine.EngineException
 import com.klipo.klipo_mobile.engine.PlaybackState
 import com.klipo.klipo_mobile.engine.PreviewListener
@@ -123,8 +124,7 @@ class EngineBridge(
         canvasAspectWidth: Long,
         canvasAspectHeight: Long,
         overlays: List<OverlayMessage>,
-        targetShortSide: Long,
-        fileName: String,
+        targets: List<ExportTargetMessage>,
     ) {
         preview?.releaseDecoders()
         onExportStarting()
@@ -141,14 +141,24 @@ class EngineBridge(
                     audios.map { it.toEngineClip() },
                     canvas,
                     overlays.map { it.toEngineOverlay() },
-                    targetShortSide.toInt().takeIf { it > 0 },
-                    fileName.takeIf { it.isNotBlank() },
+                    targets.map { ExportTarget(it.targetShortSide.toInt().takeIf { side -> side > 0 }, it.fileName.takeIf { name -> name.isNotBlank() }) },
                 ),
             )
         }
     }
 
     override fun cancelExport() = ExportCoordinator.cancel()
+
+    override fun exportStatus(): ExportStatusMessage? {
+        val request = ExportCoordinator.activeRequest() ?: return null
+        return ExportStatusMessage(
+            targets = request.targets.map { t ->
+                ExportTargetMessage(t.targetShortSide?.toLong() ?: 0L, t.fileName ?: "")
+            },
+            index = ExportCoordinator.currentIndex.toLong(),
+            percent = ExportCoordinator.currentPercent.toLong(),
+        )
+    }
 
     override fun onProgress(percent: Int) = send { events.onExportProgress(percent.toLong()) }
 

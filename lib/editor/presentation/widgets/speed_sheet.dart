@@ -47,8 +47,9 @@ class _SpeedSheetState extends ConsumerState<_SpeedSheet> {
     final stop = _dragging ?? _nearestStop(speed);
     // The start effect's speed governs the body of the clip: specific
     // settings take priority over general ones.
-    final overridden =
-        clipId != null && (project.findClip(clipId)?.speedRampInUs ?? 0) > 0;
+    final overridden = clipId == null
+        ? project.clips.any((c) => c.speedRampInUs > 0)
+        : (project.findClip(clipId)?.speedRampInUs ?? 0) > 0;
 
     return SafeArea(
       child: Padding(
@@ -94,7 +95,9 @@ class _SpeedSheetState extends ConsumerState<_SpeedSheet> {
             ),
             if (overridden)
               Text(
-                'El efecto de velocidad de inicio tiene prioridad sobre esta velocidad',
+                clipId == null
+                    ? 'Los clips con efecto de velocidad de inicio lo mantienen'
+                    : 'El efecto de velocidad de inicio tiene prioridad sobre esta velocidad',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             Align(

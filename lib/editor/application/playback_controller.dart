@@ -195,6 +195,15 @@ class PlaybackController extends Notifier<PlaybackViewState> {
     }
   }
 
+  /// Plays with the volumes the project has, undoing [previewVolume].
+  void restoreVolume() {
+    final project = ref.read(editorProvider).project;
+    final plan = PlaybackPlan.of(project);
+    if (plan.sameRangesAs(_requestedPlan)) {
+      _setVolumes(plan, project.videoMuted);
+    }
+  }
+
   void _setVolumes(PlaybackPlan plan, bool muted) {
     _requestedPlan = plan;
     _requestedMuted = muted;

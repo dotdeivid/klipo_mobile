@@ -57,5 +57,10 @@ internal fun buildPreviewComposition(
             )
         }
     }
-    return Composition.Builder(sequences).build()
+    return Composition.Builder(sequences)
+        .apply {
+            // Only summed tracks can exceed full scale.
+            if (audios.isNotEmpty()) setEffects(Effects(listOf(MasterLimiter()), emptyList()))
+        }
+        .build()
 }

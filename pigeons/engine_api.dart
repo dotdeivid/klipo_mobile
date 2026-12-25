@@ -232,6 +232,33 @@ abstract class VideoPickerApi {
   void keepReadAccessOnly(List<String> uris);
 }
 
+/// One output of an export batch.
+class ExportTargetMessage {
+  ExportTargetMessage({required this.targetShortSide, required this.fileName});
+
+  /// Wanted short side in pixels (never scales up); 0 keeps the native size.
+  int targetShortSide;
+
+  /// Name in the gallery; empty picks a timestamped name.
+  String fileName;
+}
+
+/// The export running in the native service, if any.
+class ExportStatusMessage {
+  ExportStatusMessage({
+    required this.targets,
+    required this.index,
+    required this.percent,
+  });
+
+  /// Every output of the batch, in export order.
+  List<ExportTargetMessage> targets;
+
+  /// Position of the output being exported, from 0.
+  int index;
+  int percent;
+}
+
 @HostApi()
 abstract class EngineApi {
   @async
@@ -290,26 +317,30 @@ abstract class EngineApi {
   /// Cancels a pending [thumbnail] request; it then fails with `cancelled`.
   void cancelThumbnail(int requestId);
 
-  /// Exports [clips], with [audios] mixed in, to the gallery in a foreground
-  /// service. Releases the
-  /// preview decoders; reload the preview with [setClips] when it ends.
-  /// Progress and the result arrive through [EngineEventsApi].
+  /// Exports [clips], with [audios] mixed in, to the gallery in one foreground
+  /// service session that runs every entry of [targets] one after another.
+  /// Releases the preview decoders; reload the preview with [setClips] when it
+  /// ends. Progress and the result of each target arrive, in order, through
+  /// [EngineEventsApi]: each target ends with `onExportCompleted` or
+  /// `onExportFailed`; a cancellation ends the current target and skips the
+  /// rest.
   ///
   /// The video is fitted, centered and letterboxed in black, into a frame of
   /// [canvasAspectWidth]:[canvasAspectHeight]; both 0 keep the video's shape.
-  /// [overlays] are drawn on top of the composed frame, in list order.
-  /// [targetShortSide] scales the output down so its short side has that many
-  /// pixels (never up); 0 keeps the native size. [fileName] names the file in
-  /// the gallery; empty picks a timestamped name.
+  /// [overlays] are drawn on top of the composed frame, in list order. Each
+  /// target's `targetShortSide` scales the output down so its short side has
+  /// that many pixels (never up); 0 keeps the native size.
   void startExport(
     List<ClipMessage> clips,
     List<ClipMessage> audios,
     int canvasAspectWidth,
     int canvasAspectHeight,
     List<OverlayMessage> overlays,
-    int targetShortSide,
-    String fileName,
+    List<ExportTargetMessage> targets,
   );
+
+  /// The export running now, or null; lets a recreated UI follow it.
+  ExportStatusMessage? exportStatus();
 
   /// Cancels the export; it then fails with `cancelled`.
   void cancelExport();

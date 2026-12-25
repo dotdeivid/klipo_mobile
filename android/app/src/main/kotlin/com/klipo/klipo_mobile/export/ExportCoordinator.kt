@@ -19,22 +19,28 @@ interface ExportEvents {
     fun onFailed(error: EngineException)
 }
 
-/**
- * Hands an export request from the UI to [ExportService] and its events back.
- * Only one export runs at a time. Used from the main thread.
- */
-/** What to export: video clips, audios mixed in from the start, and the frame shape. */
+/** What to export: video clips, audios mixed in from the start, the frame shape and the outputs. */
 data class ExportRequest(
     val clips: List<EngineClip>,
     val audios: List<EngineClip>,
     val canvas: CanvasAspect?,
     val overlays: List<EngineOverlay> = emptyList(),
+    /** The outputs, exported one after another in one service session. */
+    val targets: List<ExportTarget>,
+)
+
+/** One output of a batch. */
+data class ExportTarget(
     /** Wanted short side of the output in pixels; null keeps the native size. */
     val targetShortSide: Int? = null,
     /** File name in the gallery; null picks a timestamped "Klipo_" name. */
     val fileName: String? = null,
 )
 
+/**
+ * Hands an export request from the UI to [ExportService] and its events back.
+ * Only one export runs at a time. Used from the main thread.
+ */
 object ExportCoordinator {
     /** Where events go; null while no UI listens (they are then dropped). */
     var events: ExportEvents? = null
@@ -42,10 +48,22 @@ object ExportCoordinator {
     private var pending: ExportRequest? = null
     internal var service: ExportService? = null
     private var running = false
+    private var active: ExportRequest? = null
+
+    /** Position and progress of the output being exported (read by the UI). */
+    @Volatile var currentIndex = 0
+    @Volatile var currentPercent = 0
+
+    /** The request being exported, or null when none runs. */
+    fun activeRequest(): ExportRequest? = if (running) active else null
 
     fun start(context: Context, request: ExportRequest) {
         if (running) throw EngineException(EngineErrorCode.EXPORT_BUSY, "An export is already running")
+        if (request.targets.isEmpty()) return
         running = true
+        active = request
+        currentIndex = 0
+        currentPercent = 0
         pending = request
         ContextCompat.startForegroundService(context, Intent(context, ExportService::class.java))
     }
@@ -66,5 +84,6 @@ object ExportCoordinator {
 
     internal fun finish() {
         running = false
+        active = null
     }
 }

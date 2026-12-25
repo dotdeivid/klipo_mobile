@@ -95,13 +95,13 @@ class TimelineSpanBox extends StatelessWidget {
               bottom: 4,
               child: VolumeBadge(span.clip),
             ),
-          if (span.clip.speed != 1)
+          if (SpeedBadge.shows(span.clip.curve.bodySpeed))
             Positioned(
               left:
                   span.activeLeftPx +
                   (selected ? handleWidthPx + badgeGapPx : 4),
               bottom: 4,
-              child: SpeedBadge(span.clip.speed),
+              child: SpeedBadge(span.clip.curve.bodySpeed),
             ),
           if (selected) ...[
             Positioned(

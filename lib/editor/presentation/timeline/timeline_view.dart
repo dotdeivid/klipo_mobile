@@ -269,9 +269,15 @@ class _TimelineViewState extends ConsumerState<TimelineView>
             ),
           ),
         ..._buildPlaceholders(rulerFromPx, rulerToPx),
-        ..._buildOverlays(),
+        ..._buildOverlays(fromPx, toPx),
         for (final span in _layout.visibleAudios(fromPx, toPx))
-          if (span.clip.id != _audioMove.audioId) _audioBox(span, fromPx, toPx),
+          if (span.clip.id != _audioMove.audioId)
+            _audioBox(
+              span,
+              fromPx,
+              toPx,
+              selected: span.clip.id == _selectedClipId,
+            ),
         if (_audioMove.active) ..._buildAudioMove(fromPx, toPx),
       ],
     );
@@ -333,12 +339,21 @@ class _TimelineViewState extends ConsumerState<TimelineView>
 
   /// The text and picture rows: one chip per overlay in its lane of its own
   /// row; the held one follows the finger.
-  List<Widget> _buildOverlays() {
+  List<Widget> _buildOverlays(double fromPx, double toPx) {
     final overlays = _layout.project.overlays;
     return [
       for (var i = 0; i < overlays.length; i++)
-        _overlayChip(i, _layout.overlayRowTop(i), _layout.overlayLanes[i]),
+        // Only the chips in the window, like clips and audios; the held one
+        // always stays so the gesture keeps its widget.
+        if (overlays[i].id == _overlayMove.audioId ||
+            _overlayInWindow(i, fromPx, toPx))
+          _overlayChip(i, _layout.overlayRowTop(i), _layout.overlayLanes[i]),
     ];
+  }
+
+  bool _overlayInWindow(int index, double fromPx, double toPx) {
+    final span = _layout.overlaySpan(index);
+    return span.leftPx < toPx && span.leftPx + span.widthPx > fromPx;
   }
 
   Widget _overlayChip(int index, double rowTop, int lane) {
@@ -439,7 +454,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
           ),
         ),
       ),
-      _audioBox(held, fromPx, toPx),
+      _audioBox(held, fromPx, toPx, selected: true),
     ];
   }
 
@@ -477,24 +492,26 @@ class _TimelineViewState extends ConsumerState<TimelineView>
               TimelineMetrics.stripHeight *
               TimelineMetrics.addButtonWidthFactor,
           height: TimelineMetrics.stripHeight,
-          child: AddButton(onPressed: () => addVideos(context, ref)),
+          child: AddButton(
+            onPressed: _trimming ? null : () => addVideos(context, ref),
+          ),
         ),
         // Like the video "+": one at the end of every row, past its strip.
         for (final (top, height, onPressed) in [
           (
             _layout.audioTop,
             TimelineMetrics.audioHeight,
-            () => addAudio(context, ref),
+            _trimming ? null : () => addAudio(context, ref),
           ),
           (
             _layout.textRowTop,
             TimelineMetrics.overlayRowHeight(_layout.textLaneCount),
-            () => addTextOverlay(context, ref),
+            _trimming ? null : () => addTextOverlay(context, ref),
           ),
           (
             _layout.imageRowTop,
             TimelineMetrics.overlayRowHeight(_layout.imageLaneCount),
-            () => addImageOverlay(context, ref),
+            _trimming ? null : () => addImageOverlay(context, ref),
           ),
         ])
           Positioned(

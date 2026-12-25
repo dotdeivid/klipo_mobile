@@ -186,5 +186,16 @@ Future<void> editSelectedText(BuildContext context, WidgetRef ref) async {
 void showEditorMessage(BuildContext context, String message) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+    ..showSnackBar(editorSnackBar(message));
 }
+
+/// Bottom margin that keeps a floating snack bar above the [EditToolbar] in
+/// both layouts, so the tools stay usable while it shows.
+const double editorSnackBarBottomMargin = 96;
+
+/// A floating snack bar that clears the editor toolbar.
+SnackBar editorSnackBar(String message) => SnackBar(
+  content: Text(message),
+  behavior: SnackBarBehavior.floating,
+  margin: const EdgeInsets.fromLTRB(16, 0, 16, editorSnackBarBottomMargin),
+);

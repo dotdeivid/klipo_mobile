@@ -7,6 +7,7 @@ import '../../settings/application/editor_layout_controller.dart';
 import '../application/editor_controller.dart';
 import '../application/playback_controller.dart';
 import '../application/reorder_controller.dart';
+import 'editor_actions.dart';
 import 'timeline/timeline_view.dart';
 import 'widgets/edit_toolbar.dart';
 import 'widgets/editor_panel.dart';
@@ -45,9 +46,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     // The app-wide messenger outlives this screen when going back.
     final messenger = ScaffoldMessenger.of(context);
     ref.read(editorProvider.notifier).saveIfChanged().catchError((Object _) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('No se pudo guardar el proyecto')),
-      );
+      messenger.showSnackBar(editorSnackBar('No se pudo guardar el proyecto'));
     });
   }
 
@@ -57,7 +56,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       if (failure == null) return;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(failureMessage(failure))));
+        ..showSnackBar(editorSnackBar(failureMessage(failure)));
     });
 
     final size = MediaQuery.sizeOf(context);

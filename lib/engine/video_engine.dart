@@ -12,6 +12,8 @@ export 'generated/engine_api.g.dart'
     show
         AudioSourceMessage,
         ClipMessage,
+        ExportStatusMessage,
+        ExportTargetMessage,
         MediaInfoMessage,
         PlaybackStateMessage,
         VideoSizeMessage;
@@ -158,7 +160,8 @@ class VideoEngine
   @override
   Future<String> projectsDirectory() => _guard(_api.projectsDirectory);
 
-  /// Starts exporting [clips], with [audios] mixed in, to the gallery; follow it in [exportEvents].
+  /// Starts exporting [clips], with [audios] mixed in, to the gallery, once
+  /// per entry of [targets]; follow it in [exportEvents].
   /// The video is fitted in a black frame of [canvasAspectWidth] by
   /// [canvasAspectHeight]; both 0 keep its shape. Frees the preview decoders:
   /// reload the preview when it ends.
@@ -169,8 +172,7 @@ class VideoEngine
     int canvasAspectWidth = 0,
     int canvasAspectHeight = 0,
     List<OverlayMessage> overlays = const [],
-    int targetShortSide = 0,
-    String fileName = '',
+    required List<ExportTargetMessage> targets,
   }) => _guard(
     () => _api.startExport(
       clips,
@@ -178,10 +180,13 @@ class VideoEngine
       canvasAspectWidth,
       canvasAspectHeight,
       overlays,
-      targetShortSide,
-      fileName,
+      targets,
     ),
   );
+
+  /// The export running in the background, or null.
+  @override
+  Future<ExportStatusMessage?> exportStatus() => _guard(_api.exportStatus);
 
   /// Stops the export; it then ends with [EngineFailureKind.cancelled].
   @override

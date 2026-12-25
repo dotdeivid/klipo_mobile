@@ -18,9 +18,35 @@ class RulerPainter extends CustomPainter {
   static const _minLabelSpacingPx = 72.0;
   static const _dotsPerLabel = 4;
 
+  static const _maxCachedLabels = 256;
+
+  /// Laid-out labels, so painting only draws them. Bounded: a long timeline
+  /// at a fine zoom has many distinct timecodes.
+  static final Map<(int, int), TextPainter> _labels = {};
+
   final double fromPx;
   final double pxPerSecond;
   final Color color;
+
+  TextPainter _label(int seconds) {
+    final key = (seconds, color.toARGB32());
+    final cached = _labels[key];
+    if (cached != null) return cached;
+    if (_labels.length >= _maxCachedLabels) {
+      _labels.remove(_labels.keys.first)?.dispose();
+    }
+    return _labels[key] = TextPainter(
+      text: TextSpan(
+        text: formatTimecode(seconds * Duration.microsecondsPerSecond),
+        style: TextStyle(
+          color: color,
+          fontSize: 10,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -39,17 +65,7 @@ class RulerPainter extends CustomPainter {
       if (x < 0 || x > size.width) continue;
       if (i % (_dotsPerLabel + 1) == 0) {
         final seconds = i ~/ (_dotsPerLabel + 1) * stepSeconds;
-        final text = TextPainter(
-          text: TextSpan(
-            text: formatTimecode(seconds * Duration.microsecondsPerSecond),
-            style: TextStyle(
-              color: color,
-              fontSize: 10,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
+        final text = _label(seconds);
         text.paint(
           canvas,
           Offset(x - text.width / 2, (size.height - text.height) / 2),

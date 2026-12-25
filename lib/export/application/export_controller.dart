@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 import 'dart:ui' show Size;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -71,16 +72,16 @@ class ExportError extends ExportState {
   final EngineFailure failure;
 }
 
-/// Runs the exports of one batch one after another and brings the preview
-/// back when the last ends.
+/// Runs the exports of one batch in a single native session (one output per
+/// resolution, one after another) and brings the preview back when the last
+/// ends.
 class ExportController extends Notifier<ExportState> {
   // Batch in progress. Empty while idle or following an export started
   // before the app was reopened.
   var _queue = const <ExportResolution>[];
+  var _fileNames = const <String>[];
   var _index = 0;
-  var _stamp = '';
   var _cancelled = false;
-  var _requestBase = const _ExportRequestBase();
   final _saved = <String>[];
   final _failed = <ExportFailure>[];
   final _warnings = <ExportWarning>[];
@@ -104,23 +105,28 @@ class ExportController extends Notifier<ExportState> {
         infos[uri] = await probe.probe(uri);
       }
       return export_size.nativeShortSide(project, infos);
-    } on Object {
+    } on Object catch (error) {
+      developer.log('Cannot probe the native size', error: error);
       return null;
     }
   }
 
-  /// Exports [project] once per entry of [resolutions], in the given order.
-  /// Returns once the first export is launched; follow [state].
+  /// Exports [project] once per entry of [resolutions], in the given order,
+  /// in one native session. Returns once it is launched; follow [state].
   Future<void> start(
     Project project, {
     List<ExportResolution> resolutions = const [ExportResolution.original],
     DateTime? now,
   }) async {
     if (state is ExportRunning || resolutions.isEmpty) return;
+    final stamp = _timestamp(now ?? DateTime.now());
     _queue = resolutions;
+    _fileNames = [
+      for (final resolution in resolutions)
+        'Klipo_$stamp${resolution.fileSuffix}.mp4',
+    ];
     _index = 0;
     _cancelled = false;
-    _stamp = _timestamp(now ?? DateTime.now());
     _saved.clear();
     _failed.clear();
     _warnings.clear();
@@ -140,52 +146,72 @@ class ExportController extends Notifier<ExportState> {
     List<ClipMessage> messages(List<PlaybackItem> items) => [
       for (final item in items) item.toMessage(),
     ];
-    _requestBase = _ExportRequestBase(
-      clips: messages(plan.items),
-      audios: messages(plan.audioItems),
-      aspectWidth: project.canvas.aspectWidth,
-      aspectHeight: project.canvas.aspectHeight,
-      overlays: overlays,
-    );
-    await _launch();
-  }
-
-  /// Starts the export at [_index]. A failure to start counts as that
-  /// export's failure and moves on.
-  Future<void> _launch() async {
-    final resolution = _queue[_index];
-    final base = _requestBase;
-    state = ExportRunning(
-      0,
-      index: _index,
-      total: _queue.length,
-      resolution: resolution,
-    );
     try {
       await ref
           .read(exportEngineProvider)
           .startExport(
-            base.clips,
-            audios: base.audios,
-            canvasAspectWidth: base.aspectWidth,
-            canvasAspectHeight: base.aspectHeight,
-            overlays: base.overlays,
-            targetShortSide: resolution.shortSide ?? 0,
-            fileName: _fileName(resolution),
+            messages(plan.items),
+            audios: messages(plan.audioItems),
+            canvasAspectWidth: project.canvas.aspectWidth,
+            canvasAspectHeight: project.canvas.aspectHeight,
+            overlays: overlays,
+            targets: [
+              for (var i = 0; i < _queue.length; i++)
+                ExportTargetMessage(
+                  targetShortSide: _queue[i].shortSide ?? 0,
+                  fileName: _fileNames[i],
+                ),
+            ],
           );
     } on EngineFailure catch (failure) {
       // An export started before the app was reopened is still running:
       // show its progress instead of failing.
-      if (failure.kind == EngineFailureKind.exportBusy && _index == 0) {
-        _reset();
+      if (failure.kind == EngineFailureKind.exportBusy &&
+          await attachToRunning()) {
         return;
       }
-      _finishOne(failure);
+      _reset();
+      _end(ExportError(failure));
     }
   }
 
-  String _fileName(ExportResolution resolution) =>
-      'Klipo_$_stamp${resolution.fileSuffix}.mp4';
+  /// Shows the export already running in the background (e.g. after the
+  /// activity was recreated). Returns whether there is one.
+  Future<bool> attachToRunning() async {
+    if (state is ExportRunning) return true;
+    final ExportStatusMessage? status;
+    try {
+      status = await ref.read(exportEngineProvider).exportStatus();
+    } on Object catch (error) {
+      developer.log('Cannot query the running export', error: error);
+      return false;
+    }
+    if (status == null || status.targets.isEmpty) return false;
+    _queue = [
+      for (final target in status.targets)
+        ExportResolution.values.firstWhere(
+          (r) => (r.shortSide ?? 0) == target.targetShortSide,
+          orElse: () => ExportResolution.original,
+        ),
+    ];
+    _fileNames = [for (final target in status.targets) target.fileName];
+    _index = status.index.clamp(0, _queue.length - 1);
+    _cancelled = false;
+    _failed.clear();
+    _warnings.clear();
+    // Outputs before the current one are assumed saved; the ones that failed
+    // while the app was away are not known.
+    _saved
+      ..clear()
+      ..addAll(_fileNames.take(_index));
+    state = ExportRunning(
+      status.percent,
+      index: _index,
+      total: _queue.length,
+      resolution: _queue[_index],
+    );
+    return true;
+  }
 
   static String _timestamp(DateTime t) {
     String two(int v) => v.toString().padLeft(2, '0');
@@ -273,7 +299,7 @@ class ExportController extends Notifier<ExportState> {
           _end(ExportDone(warnings));
           return;
         }
-        _saved.add(_fileName(_queue[_index]));
+        _saved.add(_fileNames[_index]);
         for (final warning in warnings) {
           if (!_warnings.contains(warning)) _warnings.add(warning);
         }
@@ -288,7 +314,8 @@ class ExportController extends Notifier<ExportState> {
   }
 
   /// Records how the current export ended ([failure] null means saved) and
-  /// launches the next one, or ends the batch.
+  /// moves to the next one, which the native session starts by itself, or
+  /// ends the batch.
   void _finishOne(EngineFailure? failure) {
     if (failure != null) {
       _failed.add(ExportFailure(_queue[_index], failure));
@@ -296,7 +323,12 @@ class ExportController extends Notifier<ExportState> {
     }
     if (!_cancelled && _index + 1 < _queue.length) {
       _index++;
-      _launch();
+      state = ExportRunning(
+        0,
+        index: _index,
+        total: _queue.length,
+        resolution: _queue[_index],
+      );
       return;
     }
     final result = _saved.isEmpty
@@ -320,6 +352,7 @@ class ExportController extends Notifier<ExportState> {
 
   void _reset() {
     _queue = const [];
+    _fileNames = const [];
     _index = 0;
   }
 
@@ -329,23 +362,6 @@ class ExportController extends Notifier<ExportState> {
       ref.read(playbackProvider.notifier).reload();
     }
   }
-}
-
-/// What every export of a batch shares.
-class _ExportRequestBase {
-  const _ExportRequestBase({
-    this.clips = const [],
-    this.audios = const [],
-    this.aspectWidth = 0,
-    this.aspectHeight = 0,
-    this.overlays = const [],
-  });
-
-  final List<ClipMessage> clips;
-  final List<ClipMessage> audios;
-  final int aspectWidth;
-  final int aspectHeight;
-  final List<OverlayMessage> overlays;
 }
 
 final exportProvider = NotifierProvider<ExportController, ExportState>(

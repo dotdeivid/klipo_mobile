@@ -32,6 +32,16 @@ class _VolumeSheetState extends ConsumerState<_VolumeSheet> {
   /// Shown while dragging; committed when the finger lifts.
   double? _dragging;
 
+  late final PlaybackController _playback = ref.read(playbackProvider.notifier);
+
+  @override
+  void dispose() {
+    // Unmounted mid-drag (swipe-dismiss, rotation): the preview was never
+    // committed, so go back to the volume the project has.
+    if (_dragging != null) _playback.restoreVolume();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final project = ref.watch(editorProvider.select((s) => s.project));

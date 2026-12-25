@@ -731,6 +731,104 @@ data class ExportResultMessage (
     return "ExportResultMessage(uri=$uri, warnings=$warnings)"
   }
 }
+
+/**
+ * One output of an export batch.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class ExportTargetMessage (
+  /** Wanted short side in pixels (never scales up); 0 keeps the native size. */
+  val targetShortSide: Long,
+  /** Name in the gallery; empty picks a timestamped name. */
+  val fileName: String
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): ExportTargetMessage {
+      val targetShortSide = pigeonVar_list[0] as Long
+      val fileName = pigeonVar_list[1] as String
+      return ExportTargetMessage(targetShortSide, fileName)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      targetShortSide,
+      fileName,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as ExportTargetMessage
+    return EngineApiPigeonUtils.deepEquals(this.targetShortSide, other.targetShortSide) && EngineApiPigeonUtils.deepEquals(this.fileName, other.fileName)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.targetShortSide)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.fileName)
+    return result
+  }
+  override fun toString(): String {
+    return "ExportTargetMessage(targetShortSide=$targetShortSide, fileName=$fileName)"
+  }
+}
+
+/**
+ * The export running in the native service, if any.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class ExportStatusMessage (
+  /** Every output of the batch, in export order. */
+  val targets: List<ExportTargetMessage>,
+  /** Position of the output being exported, from 0. */
+  val index: Long,
+  val percent: Long
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): ExportStatusMessage {
+      val targets = pigeonVar_list[0] as List<ExportTargetMessage>
+      val index = pigeonVar_list[1] as Long
+      val percent = pigeonVar_list[2] as Long
+      return ExportStatusMessage(targets, index, percent)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      targets,
+      index,
+      percent,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as ExportStatusMessage
+    return EngineApiPigeonUtils.deepEquals(this.targets, other.targets) && EngineApiPigeonUtils.deepEquals(this.index, other.index) && EngineApiPigeonUtils.deepEquals(this.percent, other.percent)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.targets)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.index)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.percent)
+    return result
+  }
+  override fun toString(): String {
+    return "ExportStatusMessage(targets=$targets, index=$index, percent=$percent)"
+  }
+}
 private open class EngineApiPigeonCodec : StandardMessageCodec() {
   override fun readValueOfType(type: Byte, buffer: ByteBuffer): Any? {
     return when (type) {
@@ -774,6 +872,16 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
           ExportResultMessage.fromList(it)
         }
       }
+      137.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          ExportTargetMessage.fromList(it)
+        }
+      }
+      138.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          ExportStatusMessage.fromList(it)
+        }
+      }
       else -> super.readValueOfType(type, buffer)
     }
   }
@@ -809,6 +917,14 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
       }
       is ExportResultMessage -> {
         stream.write(136)
+        writeValue(stream, value.toList())
+      }
+      is ExportTargetMessage -> {
+        stream.write(137)
+        writeValue(stream, value.toList())
+      }
+      is ExportStatusMessage -> {
+        stream.write(138)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -984,19 +1100,23 @@ interface EngineApi {
   /** Cancels a pending [thumbnail] request; it then fails with `cancelled`. */
   fun cancelThumbnail(requestId: Long)
   /**
-   * Exports [clips], with [audios] mixed in, to the gallery in a foreground
-   * service. Releases the
-   * preview decoders; reload the preview with [setClips] when it ends.
-   * Progress and the result arrive through [EngineEventsApi].
+   * Exports [clips], with [audios] mixed in, to the gallery in one foreground
+   * service session that runs every entry of [targets] one after another.
+   * Releases the preview decoders; reload the preview with [setClips] when it
+   * ends. Progress and the result of each target arrive, in order, through
+   * [EngineEventsApi]: each target ends with `onExportCompleted` or
+   * `onExportFailed`; a cancellation ends the current target and skips the
+   * rest.
    *
    * The video is fitted, centered and letterboxed in black, into a frame of
    * [canvasAspectWidth]:[canvasAspectHeight]; both 0 keep the video's shape.
-   * [overlays] are drawn on top of the composed frame, in list order.
-   * [targetShortSide] scales the output down so its short side has that many
-   * pixels (never up); 0 keeps the native size. [fileName] names the file in
-   * the gallery; empty picks a timestamped name.
+   * [overlays] are drawn on top of the composed frame, in list order. Each
+   * target's `targetShortSide` scales the output down so its short side has
+   * that many pixels (never up); 0 keeps the native size.
    */
-  fun startExport(clips: List<ClipMessage>, audios: List<ClipMessage>, canvasAspectWidth: Long, canvasAspectHeight: Long, overlays: List<OverlayMessage>, targetShortSide: Long, fileName: String)
+  fun startExport(clips: List<ClipMessage>, audios: List<ClipMessage>, canvasAspectWidth: Long, canvasAspectHeight: Long, overlays: List<OverlayMessage>, targets: List<ExportTargetMessage>)
+  /** The export running now, or null; lets a recreated UI follow it. */
+  fun exportStatus(): ExportStatusMessage?
   /** Cancels the export; it then fails with `cancelled`. */
   fun cancelExport()
   fun disposePreview()
@@ -1247,11 +1367,25 @@ interface EngineApi {
             val canvasAspectWidthArg = args[2] as Long
             val canvasAspectHeightArg = args[3] as Long
             val overlaysArg = args[4] as List<OverlayMessage>
-            val targetShortSideArg = args[5] as Long
-            val fileNameArg = args[6] as String
+            val targetsArg = args[5] as List<ExportTargetMessage>
             val wrapped: List<Any?> = try {
-              api.startExport(clipsArg, audiosArg, canvasAspectWidthArg, canvasAspectHeightArg, overlaysArg, targetShortSideArg, fileNameArg)
+              api.startExport(clipsArg, audiosArg, canvasAspectWidthArg, canvasAspectHeightArg, overlaysArg, targetsArg)
               listOf(null)
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.exportStatus$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              listOf(api.exportStatus())
             } catch (exception: Throwable) {
               EngineApiPigeonUtils.wrapError(exception)
             }

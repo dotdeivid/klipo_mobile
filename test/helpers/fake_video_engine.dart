@@ -14,8 +14,7 @@ class FakeVideoEngine extends VideoEngine {
           int aspectWidth,
           int aspectHeight,
           List<OverlayMessage> overlays,
-          int targetShortSide,
-          String fileName,
+          List<ExportTargetMessage> targets,
         })
       >[];
   final _events = StreamController<ExportEvent>.broadcast(sync: true);
@@ -33,8 +32,7 @@ class FakeVideoEngine extends VideoEngine {
     int canvasAspectWidth = 0,
     int canvasAspectHeight = 0,
     List<OverlayMessage> overlays = const [],
-    int targetShortSide = 0,
-    String fileName = '',
+    required List<ExportTargetMessage> targets,
   }) async {
     exportRequests.add((
       clips: clips,
@@ -42,11 +40,16 @@ class FakeVideoEngine extends VideoEngine {
       aspectWidth: canvasAspectWidth,
       aspectHeight: canvasAspectHeight,
       overlays: overlays,
-      targetShortSide: targetShortSide,
-      fileName: fileName,
+      targets: targets,
     ));
     if (startFailure case final failure?) throw failure;
   }
+
+  /// What [exportStatus] returns.
+  ExportStatusMessage? status;
+
+  @override
+  Future<ExportStatusMessage?> exportStatus() async => status;
 
   @override
   Future<void> cancelExport() async =>

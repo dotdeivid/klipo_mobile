@@ -8,6 +8,8 @@ export 'generated/engine_api.g.dart'
     show
         AudioSourceMessage,
         ClipMessage,
+        ExportStatusMessage,
+        ExportTargetMessage,
         MediaInfoMessage,
         OverlayMessage,
         PlaybackStateMessage,
@@ -103,22 +105,25 @@ abstract interface class ThumbnailSource {
 abstract interface class ExportEngine {
   Stream<ExportEvent> get exportEvents;
 
-  /// Starts exporting [clips], with [audios] mixed in, to the gallery; follow
-  /// it in [exportEvents]. The video is fitted in a black frame of
-  /// [canvasAspectWidth] by [canvasAspectHeight]; both 0 keep its shape.
-  /// [overlays] are drawn over the frame, in order. [targetShortSide] scales
-  /// the output down to that short side in pixels (never up); 0 keeps the
-  /// native size. [fileName] names the saved file; empty picks a timestamped
-  /// name. Frees the preview decoders: reload the preview when it ends.
+  /// Starts exporting [clips], with [audios] mixed in, to the gallery, one
+  /// output per entry of [targets] in a single background session; follow it
+  /// in [exportEvents] (one completed/failed event per target, in order). The
+  /// video is fitted in a black frame of [canvasAspectWidth] by
+  /// [canvasAspectHeight]; both 0 keep its shape. [overlays] are drawn over
+  /// the frame, in order. Each target's `targetShortSide` scales the output
+  /// down to that short side in pixels (never up); 0 keeps the native size.
+  /// Frees the preview decoders: reload the preview when it ends.
   Future<void> startExport(
     List<ClipMessage> clips, {
     List<ClipMessage> audios = const [],
     int canvasAspectWidth = 0,
     int canvasAspectHeight = 0,
     List<OverlayMessage> overlays = const [],
-    int targetShortSide = 0,
-    String fileName = '',
+    required List<ExportTargetMessage> targets,
   });
+
+  /// The export running in the background, or null when none is.
+  Future<ExportStatusMessage?> exportStatus();
 
   /// Stops the export; it then ends with `EngineFailureKind.cancelled`.
   Future<void> cancelExport();

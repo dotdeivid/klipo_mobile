@@ -134,7 +134,7 @@ void main() {
             final error = container.read(exportProvider) as ExportError;
             expect(error.failure.kind, EngineFailureKind.noSpace);
           },
-          'runs the resolutions one after another, continuing after a failure':
+          'runs the resolutions in one request, continuing after a failure':
               (engine, container) async {
                 await container
                     .read(exportProvider.notifier)
@@ -143,13 +143,24 @@ void main() {
                       resolutions: ExportResolution.values,
                       now: DateTime(2026, 12, 25, 10, 5, 9),
                     );
-                // Only the first one is launched until it ends.
-                expect(engine.exportRequests, hasLength(1));
+                // One request carries every target.
+                expect(
+                  [
+                    for (final t in engine.exportRequests.single.targets)
+                      (t.targetShortSide, t.fileName),
+                  ],
+                  [
+                    (0, 'Klipo_20261225_100509.mp4'),
+                    (1080, 'Klipo_20261225_100509_1080p.mp4'),
+                    (720, 'Klipo_20261225_100509_720p.mp4'),
+                  ],
+                );
                 var running = container.read(exportProvider) as ExportRunning;
                 expect((running.index, running.total), (0, 3));
 
                 engine.emit(const ExportCompleted('content://a', []));
-                expect(engine.exportRequests, hasLength(2));
+                running = container.read(exportProvider) as ExportRunning;
+                expect(running.resolution, ExportResolution.p1080);
                 engine.emit(
                   ExportFailed(
                     const EngineFailure(EngineFailureKind.exportFailed),
@@ -159,17 +170,7 @@ void main() {
                 expect(running.resolution, ExportResolution.p720);
                 engine.emit(const ExportCompleted('content://c', []));
 
-                expect(
-                  [
-                    for (final r in engine.exportRequests)
-                      (r.targetShortSide, r.fileName),
-                  ],
-                  [
-                    (0, 'Klipo_20261225_100509.mp4'),
-                    (1080, 'Klipo_20261225_100509_1080p.mp4'),
-                    (720, 'Klipo_20261225_100509_720p.mp4'),
-                  ],
-                );
+                expect(engine.exportRequests, hasLength(1));
                 final done = container.read(exportProvider) as ExportDone;
                 expect(done.saved, [
                   'Klipo_20261225_100509.mp4',
@@ -177,9 +178,46 @@ void main() {
                 ]);
                 expect(done.failed.single.resolution, ExportResolution.p1080);
               },
+          'cancels the rest of the batch and follows a running export':
+              (engine, container) async {
+                final controller = container.read(exportProvider.notifier);
+                await controller.start(
+                  Project([fakeClip()]),
+                  resolutions: ExportResolution.values,
+                );
+                engine.emit(const ExportCompleted('content://a', []));
+                await controller.cancel();
+                final done = container.read(exportProvider) as ExportDone;
+                expect((done.saved.length, done.cancelled), (1, true));
+
+                // Reopened app: the native session is still on its 2nd output.
+                controller.dismiss();
+                engine.status = ExportStatusMessage(
+                  targets: [
+                    ExportTargetMessage(targetShortSide: 1080, fileName: 'a'),
+                    ExportTargetMessage(targetShortSide: 720, fileName: 'b'),
+                  ],
+                  index: 1,
+                  percent: 30,
+                );
+                expect(await controller.attachToRunning(), isTrue);
+                final running = container.read(exportProvider) as ExportRunning;
+                expect(
+                  (running.index, running.total, running.percent),
+                  (1, 2, 30),
+                );
+                expect(running.resolution, ExportResolution.p720);
+              },
           'follows an export already running': (engine, container) async {
             engine.startFailure = const EngineFailure(
               EngineFailureKind.exportBusy,
+            );
+            engine.status = ExportStatusMessage(
+              targets: [
+                ExportTargetMessage(targetShortSide: 0, fileName: 'a.mp4'),
+              ],
+              index: 0,
+              percent: 5,
             );
             await container
                 .read(exportProvider.notifier)

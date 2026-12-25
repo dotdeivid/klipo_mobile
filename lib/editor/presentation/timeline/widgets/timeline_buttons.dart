@@ -96,7 +96,7 @@ class TimelineRowPlaceholder extends StatelessWidget {
 class AddButton extends StatelessWidget {
   const AddButton({required this.onPressed, super.key});
 
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
