@@ -29,7 +29,6 @@ import com.klipo.klipo_mobile.engine.VideoGeometry
 import com.klipo.klipo_mobile.engine.VideoPreview
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import kotlin.math.roundToInt
 
 /**
  * Plays the clips as a Media3 [Composition], the same model the export uses,
@@ -137,42 +136,6 @@ internal class Media3Preview(
             gains.muted,
         )
         val starts = timelineStarts(clips)
-        val items = clips.mapIndexed { index, clip ->
-            clip.editedItem(declareDuration = true)
-                .setEffects(
-                    Effects(
-                        listOf(
-                            stereoMix(),
-                            VolumeAudioProcessor(live = true, fade = clip.takeIf { it.hasFades }) {
-                                gains.clip(index)
-                            },
-                        ),
-                        listOfNotNull(presentation, clip.fadeEffect(starts[index])),
-                    ),
-                )
-                .build()
-        }
-        // Clips without sound play silence instead of breaking the mix.
-        val sequence = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO))
-            .addItems(items)
-            .build()
-        val audioItems = audios.mapIndexed { index, audio ->
-            audio.editedItem(declareDuration = true)
-                // The sound of a video, when the audio was taken from one.
-                .setRemoveVideo(true)
-                .setEffects(
-                    Effects(
-                        listOf(
-                            stereoMix(),
-                            VolumeAudioProcessor(live = true, fade = audio.takeIf { it.hasFades }) {
-                                gains.audio(index)
-                            },
-                        ),
-                        emptyList(),
-                    ),
-                )
-                .build()
-        }
         clipStartsUs = starts
         // The scrubber's player cannot draw pictures on a surface: dragging
         // over a picture shows the composition instead.
@@ -188,13 +151,14 @@ internal class Media3Preview(
             outputSize = size
             surface.setBufferSize(size.width, size.height)
         }
-        val sequences = buildList {
-            add(sequence)
-            if (audioItems.isNotEmpty()) {
-                add(EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO)).addItems(audioItems).build())
-            }
-        }
-        val composition = Composition.Builder(sequences).build()
+        val composition = buildPreviewComposition(
+            clips,
+            audios,
+            starts,
+            presentation,
+            clipGain = { gains.clip(it) },
+            audioGain = { gains.audio(it) },
+        )
         this.composition = composition
         start(composition, globalMs(clipIndex, positionInClipUs))
         if (scrubbing) {
@@ -511,8 +475,12 @@ internal class Media3Preview(
                 handler.removeCallbacks(positionTicker)
                 player.removeListener(this)
                 player.release()
-                thread.quitSafely()
+                // The decoders are free now: the next player may start.
                 releasedLatch.countDown()
+                // The released player's internal threads still post a few
+                // last events to this looper; quitting at once makes Android
+                // log each of them as sent to a dead thread.
+                handler.postDelayed({ thread.quitSafely() }, QUIT_DELAY_MS)
             }
         }
 
@@ -566,6 +534,9 @@ internal class Media3Preview(
         const val RECOVERY_WINDOW_MS = 2000L
         const val DETACH_TIMEOUT_MS = 500L
 
+        /** How long a released player's thread stays up for its last events. */
+        const val QUIT_DELAY_MS = 2000L
+
         /** Longest wait for the previous player's release before building the next. */
         const val RELEASE_TIMEOUT_MS = 1000L
 
@@ -578,11 +549,10 @@ internal class Media3Preview(
 
         fun canvasSize(aspectRatio: Double): Size {
             val ratio = if (aspectRatio > 0) aspectRatio else 16.0 / 9
-            fun even(value: Double) = (value / 2).roundToInt() * 2
             return if (ratio >= 1) {
-                Size(PREVIEW_LONG_SIDE, even(PREVIEW_LONG_SIDE / ratio))
+                Size(PREVIEW_LONG_SIDE, evenPixels(PREVIEW_LONG_SIDE / ratio))
             } else {
-                Size(even(PREVIEW_LONG_SIDE * ratio), PREVIEW_LONG_SIDE)
+                Size(evenPixels(PREVIEW_LONG_SIDE * ratio), PREVIEW_LONG_SIDE)
             }
         }
     }

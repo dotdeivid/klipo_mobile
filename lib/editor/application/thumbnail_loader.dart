@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../engine/engine_failure.dart';
-import '../../engine/video_engine.dart';
+import '../../engine/engine_providers.dart';
 
 /// A pending thumbnail. [bytes] completes with null if cancelled or failed.
 class ThumbnailRequest {
@@ -25,7 +25,7 @@ class ThumbnailLoader {
 
   static const _maxCached = 300;
 
-  final VideoEngine _engine;
+  final ThumbnailSource _engine;
   final _cache = <String, Uint8List>{};
 
   /// Cached keys by source and size, sorted by time, to find a stand-in.
@@ -103,5 +103,5 @@ class ThumbnailLoader {
 }
 
 final thumbnailLoaderProvider = Provider<ThumbnailLoader>(
-  (ref) => ThumbnailLoader(ref.watch(videoEngineProvider)),
+  (ref) => ThumbnailLoader(ref.watch(thumbnailSourceProvider)),
 );

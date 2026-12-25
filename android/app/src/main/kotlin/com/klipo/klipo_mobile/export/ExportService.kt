@@ -20,6 +20,7 @@ import com.klipo.klipo_mobile.engine.EngineException
 import com.klipo.klipo_mobile.engine.ExportJob
 import com.klipo.klipo_mobile.engine.ExportListener
 import com.klipo.klipo_mobile.engine.ExportWarning
+import com.klipo.klipo_mobile.engine.isOutOfSpace
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -225,9 +226,6 @@ class ExportService : Service() {
 
     private fun displayName(): String =
         "Klipo_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".mp4"
-
-    private fun Throwable.isOutOfSpace(): Boolean =
-        generateSequence(this) { it.cause }.any { it.message?.contains("ENOSPC") == true }
 
     private companion object {
         const val CHANNEL_ID = "export"

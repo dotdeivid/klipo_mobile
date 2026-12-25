@@ -1,55 +1,18 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../engine/engine_failure.dart';
-import '../../engine/video_engine.dart';
-import '../domain/clip.dart';
+import '../../engine/engine_providers.dart';
 import '../domain/project.dart';
 import '../domain/project_edits.dart';
 import 'editor_controller.dart';
+import 'playback_command_queue.dart';
 import 'playback_plan.dart';
+import 'playback_state.dart';
+import 'trim_preview_session.dart';
 
-/// Display geometry of the preview texture.
-class PreviewGeometry {
-  const PreviewGeometry({
-    required this.aspectRatio,
-    required this.quarterTurns,
-  });
-
-  /// Width / height of the video as it must be displayed.
-  final double aspectRatio;
-
-  /// Clockwise quarter turns the UI must apply to the texture.
-  final int quarterTurns;
-}
-
-class PlaybackViewState {
-  const PlaybackViewState({
-    this.textureId,
-    this.geometry,
-    this.isPlaying = false,
-    this.failure,
-  });
-
-  final int? textureId;
-  final PreviewGeometry? geometry;
-  final bool isPlaying;
-  final EngineFailure? failure;
-
-  PlaybackViewState copyWith({
-    int? textureId,
-    PreviewGeometry? geometry,
-    bool? isPlaying,
-    EngineFailure? failure,
-  }) => PlaybackViewState(
-    textureId: textureId ?? this.textureId,
-    geometry: geometry ?? this.geometry,
-    isPlaying: isPlaying ?? this.isPlaying,
-    failure: failure ?? this.failure,
-  );
-}
+export 'playback_state.dart';
 
 /// Drives the native preview for the current project. Lives while the editor
 /// is shown: disposing it releases the native player.
@@ -59,7 +22,11 @@ class PlaybackViewState {
 /// coalesced: only the latest requested position is ever sent.
 class PlaybackController extends Notifier<PlaybackViewState> {
   final _subscriptions = <StreamSubscription<Object>>[];
-  Future<void> _queue = Future.value();
+  late final _queue = PlaybackCommandQueue(
+    isActive: () => ref.mounted,
+    onFailure: _onFailure,
+  );
+  final _trim = TrimPreviewSession();
 
   /// Plan of the playlist currently loaded in the native player. Updated when
   /// the queued load runs, so seeks and reports always use the right items.
@@ -71,24 +38,17 @@ class PlaybackController extends Notifier<PlaybackViewState> {
   /// Video mute last sent to the player; it outlives loads.
   bool _requestedMuted = false;
 
-  /// Counts the playlists sent to the engine; only the latest is loaded.
-  int _loadGeneration = 0;
-
   // Latest pending seek: a timeline position, or an explicit item location.
   int? _pendingTimelineUs;
   ClipLocation? _pendingLocation;
   bool _seekQueued = false;
   bool _scrubbing = false;
 
-  /// Frame under the playhead when a trim began: it stays there afterwards
-  /// unless the trim removed it.
-  SourcePoint? _trimAnchor;
-
-  VideoEngine get _engine => ref.read(videoEngineProvider);
+  PlaybackEngine get _engine => ref.read(playbackEngineProvider);
 
   @override
   PlaybackViewState build() {
-    final engine = ref.read(videoEngineProvider);
+    final engine = ref.read(playbackEngineProvider);
     _subscriptions
       ..add(engine.playbackStates.listen(_onPlaybackState))
       ..add(engine.videoSizes.listen(_onVideoSize))
@@ -155,11 +115,7 @@ class PlaybackController extends Notifier<PlaybackViewState> {
       var targetUs = next.focusUs ?? currentUs;
       if (previousTrim != null) {
         endScrub();
-        final anchor = _trimAnchor;
-        _trimAnchor = null;
-        if (anchor != null) {
-          targetUs = next.project.positionOf(anchor) ?? targetUs;
-        }
+        targetUs = _trim.finish(next.project) ?? targetUs;
       }
       final positionUs = targetUs.clamp(0, next.project.timelineEndUs);
       final plan = PlaybackPlan.of(next.project);
@@ -179,50 +135,20 @@ class PlaybackController extends Notifier<PlaybackViewState> {
     }
   }
 
-  /// While a handle is dragged the edited clip plays its whole trimmable
-  /// range, so the preview can show frames that are currently trimmed away.
   void _beginTrimPreview(TrimSession trim) {
     _scrubbing = true;
-    _trimAnchor = trim.base.sourceAt(ref.read(playbackPositionProvider));
-    final index = trim.base.indexOfClip(trim.clipId);
-    final clip = trim.base.clips[index];
-    final clips = [...trim.base.clips];
-    clips[index] = clip.copyWith(
-      startUs: clip.limitStartUs,
-      endUs: clip.limitEndUs,
-    );
-    final plan = PlaybackPlan.ofClips(clips, merge: false);
+    final preview = _trim.begin(trim, ref.read(playbackPositionProvider));
     _enqueue(() async {
       await _engine.pause();
       await _engine.setScrubbing(true);
     });
-    _load(
-      plan,
-      null,
-      location: ClipLocation(index, _edgeOffsetUs(clip, clip, trim.edge)),
-    );
+    _load(preview.plan, null, location: preview.location);
   }
 
   void _showTrimEdge(TrimSession trim, Project draft) {
-    final base = trim.base.clips[trim.base.indexOfClip(trim.clipId)];
-    final clip = draft.clips[draft.indexOfClip(trim.clipId)];
-    _pendingLocation = ClipLocation(
-      trim.base.indexOfClip(trim.clipId),
-      _edgeOffsetUs(base, clip, trim.edge),
-    );
+    _pendingLocation = _trim.edgeLocation(trim, draft);
     _pendingTimelineUs = null;
     _scheduleSeek();
-  }
-
-  /// Timeline offset, inside the expanded [base] clip, of the frame shown
-  /// for the dragged edge of [clip]. Edges are in source time, which the
-  /// clip's speed shortens or stretches on the timeline.
-  static int _edgeOffsetUs(Clip base, Clip clip, TrimEdge edge) {
-    final sourceUs = switch (edge) {
-      TrimEdge.start => clip.startUs,
-      TrimEdge.end => math.max(clip.startUs, clip.endUs - 1000),
-    };
-    return base.timelineOffset(sourceUs - base.limitStartUs);
   }
 
   /// Loads [plan] at the timeline [positionUs], or at an explicit [location].
@@ -236,10 +162,10 @@ class PlaybackController extends Notifier<PlaybackViewState> {
     // Seeks requested for the previous playlist no longer apply.
     _pendingTimelineUs = null;
     _pendingLocation = null;
-    final generation = ++_loadGeneration;
+    final generation = _queue.nextGeneration();
     _enqueue(() async {
       // A later playlist is already waiting: loading this one is wasted work.
-      if (generation != _loadGeneration) return;
+      if (!_queue.isLatest(generation)) return;
       _loadedPlan = plan;
       return _engine.setClips(
         _toMessages(plan.items),
@@ -310,18 +236,8 @@ class PlaybackController extends Notifier<PlaybackViewState> {
         if (project.videoMuted) _setVolumes(plan, true);
       });
 
-  Future<void> _enqueue(Future<void> Function() action) {
-    final next = _queue.then((_) async {
-      if (!ref.mounted) return;
-      try {
-        await action();
-      } on EngineFailure catch (failure) {
-        if (ref.mounted) _onFailure(failure);
-      }
-    });
-    _queue = next;
-    return next;
-  }
+  Future<void> _enqueue(Future<void> Function() action) =>
+      _queue.enqueue(action);
 
   void _onPlaybackState(PlaybackStateMessage message) {
     if (message.isPlaying != state.isPlaying) {
@@ -368,19 +284,4 @@ class PlaybackController extends Notifier<PlaybackViewState> {
 final playbackProvider =
     NotifierProvider.autoDispose<PlaybackController, PlaybackViewState>(
       PlaybackController.new,
-    );
-
-/// Current timeline position in microseconds. Kept apart from
-/// [playbackProvider] so that position ticks only rebuild what shows time.
-/// Auto-disposed with the editor, so each session starts at zero.
-class PlaybackPositionController extends Notifier<int> {
-  @override
-  int build() => 0;
-
-  void set(int positionUs) => state = positionUs;
-}
-
-final playbackPositionProvider =
-    NotifierProvider.autoDispose<PlaybackPositionController, int>(
-      PlaybackPositionController.new,
     );

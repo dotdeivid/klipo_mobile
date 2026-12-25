@@ -31,6 +31,7 @@ import com.klipo.klipo_mobile.engine.EngineException
 import com.klipo.klipo_mobile.engine.ExportJob
 import com.klipo.klipo_mobile.engine.ExportListener
 import com.klipo.klipo_mobile.engine.ExportWarning
+import com.klipo.klipo_mobile.engine.isOutOfSpace
 
 /**
  * Writes the clips with Transformer, choosing the lightest way that keeps the
@@ -235,22 +236,17 @@ internal class Media3ExportJob(
         }
         val sequences = buildList {
             add(EditedMediaItemSequence.Builder(trackTypes).addItems(items).build())
-            if (audios.isNotEmpty()) add(audioSequence())
+            if (audios.isNotEmpty()) {
+                add(
+                    buildAudioSequence(audios, declareDuration = false) { _, audio ->
+                        listOf(stereoMix()) + audio.audioEffects()
+                    },
+                )
+            }
         }
         return Composition.Builder(sequences)
             .setHdrMode(Composition.HDR_MODE_KEEP_HDR)
             .build()
-    }
-
-    /** The audios back to back from the start; only their sound is read. */
-    private fun audioSequence(): EditedMediaItemSequence {
-        val items = audios.map { audio ->
-            audio.editedItem(declareDuration = false)
-                .setRemoveVideo(true)
-                .setEffects(Effects(listOf(stereoMix()) + audio.audioEffects(), emptyList()))
-                .build()
-        }
-        return EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO)).addItems(items).build()
     }
 
     /**
@@ -313,11 +309,10 @@ internal class Media3ExportJob(
      */
     private fun canvasSize(aspect: CanvasAspect): Pair<Int, Int> {
         val shortSide = mainSources.maxOf { minOf(it.displayWidth, it.displayHeight) }
-        fun even(value: Double) = (Math.round(value / 2) * 2).toInt()
         return if (aspect.width >= aspect.height) {
-            even(shortSide * aspect.width.toDouble() / aspect.height) to even(shortSide.toDouble())
+            evenPixels(shortSide * aspect.width.toDouble() / aspect.height) to evenPixels(shortSide.toDouble())
         } else {
-            even(shortSide.toDouble()) to even(shortSide * aspect.height.toDouble() / aspect.width)
+            evenPixels(shortSide.toDouble()) to evenPixels(shortSide * aspect.height.toDouble() / aspect.width)
         }
     }
 
@@ -340,9 +335,6 @@ internal class Media3ExportJob(
         }
         return EngineException(code, message ?: errorCodeName, this)
     }
-
-    private fun Throwable.isOutOfSpace(): Boolean =
-        generateSequence(this) { it.cause }.any { it.message?.contains("ENOSPC") == true }
 
     private companion object {
         const val TAG = "Media3ExportJob"

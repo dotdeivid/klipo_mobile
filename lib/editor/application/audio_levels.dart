@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../engine/engine_failure.dart';
-import '../../engine/video_engine.dart';
+import '../../engine/engine_providers.dart';
 
 /// Source time covered by each value of [audioLevelsProvider].
 const audioLevelStepUs = 50000;
@@ -19,7 +19,7 @@ final audioLevelsProvider = FutureProvider.family<Uint8List, String>((
 ) async {
   try {
     return await ref
-        .watch(videoEngineProvider)
+        .watch(mediaProbeProvider)
         .audioLevels(uri, stepUs: audioLevelStepUs);
   } on EngineFailure catch (failure) {
     if (failure.kind == EngineFailureKind.noAudio ||

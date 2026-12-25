@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import '../../engine/video_engine.dart';
+import '../../engine/generated/engine_api.g.dart' show ClipMessage;
 import '../domain/clip.dart';
 import '../domain/clip_transform.dart';
 import '../domain/project.dart';

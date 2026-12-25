@@ -3,72 +3,16 @@ import 'dart:math' as math;
 import 'clip.dart';
 import 'clip_transform.dart';
 import 'project.dart';
+import 'project_queries.dart';
+
+export 'project_queries.dart';
 
 /// Shortest clip an edit may produce.
 const minClipDurationUs = 100000;
 
 /// Non-destructive edits. Each returns a new [Project], or the same instance
 /// when the edit does not apply (unknown clip, nothing to change, invalid cut).
-/// A frame of a clip's source, identified independently of the timeline.
-class SourcePoint {
-  const SourcePoint(this.clipId, this.sourceUs);
-
-  final String clipId;
-  final int sourceUs;
-}
-
 extension ProjectEdits on Project {
-  int indexOfClip(String clipId) => clips.indexWhere((c) => c.id == clipId);
-
-  int indexOfAudio(String audioId) => audios.indexWhere((a) => a.id == audioId);
-
-  bool isAudio(String id) => indexOfAudio(id) >= 0;
-
-  /// The video clip or audio with [id], or null.
-  Clip? findClip(String id) {
-    for (final clip in clips) {
-      if (clip.id == id) return clip;
-    }
-    for (final audio in audios) {
-      if (audio.id == id) return audio;
-    }
-    return null;
-  }
-
-  /// Timeline position where the audio at [index] starts.
-  int audioStartUs(int index) =>
-      audios.take(index).fold(0, (sum, audio) => sum + audio.durationUs);
-
-  /// Timeline position where the clip at [index] starts.
-  int clipStartUs(int index) =>
-      clips.take(index).fold(0, (sum, clip) => sum + clip.durationUs);
-
-  /// The source frame shown at the timeline [positionUs], so it can be found
-  /// again after an edit moves it.
-  SourcePoint? sourceAt(int positionUs) {
-    final location = locate(positionUs);
-    if (location == null) return null;
-    final clip = clips[location.clipIndex];
-    return SourcePoint(
-      clip.id,
-      clip.startUs + clip.sourceOffset(location.offsetUs),
-    );
-  }
-
-  /// Timeline position of [point]. If its frame was trimmed away, the closest
-  /// kept frame of the same clip; null if the clip no longer exists.
-  int? positionOf(SourcePoint point) {
-    final index = indexOfClip(point.clipId);
-    if (index < 0) return null;
-    final clip = clips[index];
-    // Just before the end, so it stays on the clip's last frame.
-    final lastUs = math.max(clip.startUs, clip.endUs - 1000);
-    return clipStartUs(index) +
-        clip.timelineOffset(
-          point.sourceUs.clamp(clip.startUs, lastUs) - clip.startUs,
-        );
-  }
-
   /// Moves the start of a clip or audio to [startUs] of its source. Inward trims, outward
   /// recovers trimmed media down to the clip's [Clip.limitStartUs].
   Project trimStart(String clipId, int startUs) => _replace(clipId, (clip) {
@@ -103,15 +47,16 @@ extension ProjectEdits on Project {
   /// Removes a clip or an audio; the following ones move back, leaving no
   /// gap. The last remaining clip cannot be removed; audios always can.
   Project remove(String clipId) {
-    final audioIndex = indexOfAudio(clipId);
-    if (audioIndex >= 0) {
-      return copyWith(
-        audios: [...audios.take(audioIndex), ...audios.skip(audioIndex + 1)],
-      );
-    }
-    final index = indexOfClip(clipId);
-    if (index < 0 || clips.length == 1) return this;
-    return copyWith(clips: [...clips.take(index), ...clips.skip(index + 1)]);
+    final slot = locateItem(clipId);
+    if (slot == null) return this;
+    if (!slot.isAudio && clips.length == 1) return this;
+    final remaining = [
+      ...slot.track.take(slot.index),
+      ...slot.track.skip(slot.index + 1),
+    ];
+    return slot.isAudio
+        ? copyWith(audios: remaining)
+        : copyWith(clips: remaining);
   }
 
   /// Places clip [clipId] on the canvas with [transform].
@@ -153,27 +98,12 @@ extension ProjectEdits on Project {
     return this;
   }
 
-  /// The speed every video clip shares, or null when they differ or there
-  /// are only pictures.
-  double? get commonSpeed {
-    double? speed;
-    for (final clip in clips) {
-      if (clip.isImage) continue;
-      if (speed != null && clip.speed != speed) return null;
-      speed = clip.speed;
-    }
-    return speed;
-  }
-
   /// Places a copy of clip or audio [clipId] right after it.
   Project duplicate(String clipId, {String Function() newId = newClipId}) {
-    final audioIndex = indexOfAudio(clipId);
-    if (audioIndex >= 0) {
-      return copyWith(audios: _duplicateIn(audios, audioIndex, newId));
-    }
-    final index = indexOfClip(clipId);
-    if (index < 0) return this;
-    return copyWith(clips: _duplicateIn(clips, index, newId));
+    final slot = locateItem(clipId);
+    if (slot == null) return this;
+    final edited = _duplicateIn(slot.track, slot.index, newId);
+    return slot.isAudio ? copyWith(audios: edited) : copyWith(clips: edited);
   }
 
   /// Moves video clip [clipId] to position [toIndex] of the strip (an index
@@ -199,15 +129,11 @@ extension ProjectEdits on Project {
 
   /// Applies [edit] to the clip or audio [clipId].
   Project _replace(String clipId, Clip Function(Clip clip) edit) {
-    final audioIndex = indexOfAudio(clipId);
-    if (audioIndex >= 0) {
-      final edited = _replaceIn(audios, audioIndex, edit);
-      return edited == null ? this : copyWith(audios: edited);
-    }
-    final index = indexOfClip(clipId);
-    if (index < 0) return this;
-    final edited = _replaceIn(clips, index, edit);
-    return edited == null ? this : copyWith(clips: edited);
+    final slot = locateItem(clipId);
+    if (slot == null) return this;
+    final edited = _replaceIn(slot.track, slot.index, edit);
+    if (edited == null) return this;
+    return slot.isAudio ? copyWith(audios: edited) : copyWith(clips: edited);
   }
 }
 

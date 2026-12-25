@@ -3,15 +3,14 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../engine/generated/engine_api.g.dart';
-import '../../engine/video_engine.dart';
+import '../../engine/engine_providers.dart';
 import '../data/settings_store.dart';
 
 final settingsStoreProvider = Provider<SettingsStore>((ref) {
-  final engine = ref.watch(videoEngineProvider);
+  final storage = ref.watch(projectStorageProvider);
   // Next to the projects directory, in the app's private files.
   return SettingsStore(() async {
-    final projects = Directory(await engine.projectsDirectory());
+    final projects = Directory(await storage.projectsDirectory());
     return File('${projects.parent.path}/settings.json');
   });
 });
@@ -38,15 +37,11 @@ class ThemeModeController extends Notifier<ThemeMode> {
   /// the theme here for the next start.
   void _applyToSystem() {
     ref
-        .read(appSettingsApiProvider)
+        .read(systemThemeProvider)
         .setDarkTheme(state == ThemeMode.dark)
         .catchError((Object _) {});
   }
 }
-
-final appSettingsApiProvider = Provider<AppSettingsApi>(
-  (ref) => AppSettingsApi(),
-);
 
 final themeModeProvider = NotifierProvider<ThemeModeController, ThemeMode>(
   ThemeModeController.new,

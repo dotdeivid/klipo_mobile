@@ -1,18 +1,19 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../engine/video_engine.dart';
+import '../../engine/engine_providers.dart';
 import '../domain/clip.dart';
 
 /// Picks sounds and turns them into whole audios for the audio row.
 class AudioImporter {
-  AudioImporter(this._engine);
+  AudioImporter(this._picker, this._probe);
 
-  final VideoEngine _engine;
+  final MediaPickerPort _picker;
+  final MediaProbe _probe;
 
   /// Audio files from the file picker, in the order returned; null when the
   /// user cancels.
   Future<List<Clip>?> pickFiles() async {
-    final uris = await _engine.pickAudios();
+    final uris = await _picker.pickAudios();
     if (uris.isEmpty) return null;
     return [for (final uri in uris) await _audioOf(uri)];
   }
@@ -21,12 +22,12 @@ class AudioImporter {
   /// video's file; null when the user cancels. Fails with
   /// `EngineFailureKind.noAudio` when the video has no sound.
   Future<Clip?> extractFromVideo() async {
-    final uri = await _engine.pickVideoFile();
+    final uri = await _picker.pickVideoFile();
     return uri == null ? null : _audioOf(uri);
   }
 
   Future<Clip> _audioOf(String uri) async {
-    final source = await _engine.probeAudio(uri);
+    final source = await _probe.probeAudio(uri);
     return Clip(
       id: newClipId(),
       sourceUri: source.uri,
@@ -39,5 +40,8 @@ class AudioImporter {
 }
 
 final audioImporterProvider = Provider<AudioImporter>(
-  (ref) => AudioImporter(ref.watch(videoEngineProvider)),
+  (ref) => AudioImporter(
+    ref.watch(mediaPickerProvider),
+    ref.watch(mediaProbeProvider),
+  ),
 );
