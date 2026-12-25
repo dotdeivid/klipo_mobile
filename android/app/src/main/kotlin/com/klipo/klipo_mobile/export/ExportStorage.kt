@@ -24,8 +24,11 @@ internal object ExportStorage {
      * Whether [copies] of the output fit on the disk. Each video clip is
      * estimated at its source's bytes per second over its length on the
      * timeline (speed included), pictures at the picture bitrate, plus the
-     * mixed sound and 20% for re-encoding. Computed in doubles: large files
-     * times long durations would overflow a Long.
+     * mixed sound and 20% for re-encoding; a reduced output ([pixelRatio],
+     * output pixels over native pixels) scales the video bytes, as the encoder
+     * does with the bitrate. The cache directory is checked only when a
+     * temporary copy is made ([copies] above one). Computed in doubles: large
+     * files times long durations would overflow a Long.
      */
     fun hasRoomFor(
         context: Context,
@@ -33,6 +36,7 @@ internal object ExportStorage {
         audios: List<EngineClip>,
         sourceDurationsUs: Map<String, Long>,
         copies: Int,
+        pixelRatio: Double = 1.0,
     ): Boolean {
         val videoBytes = clips.sumOf { clip ->
             if (clip.isImage) return@sumOf PICTURE_BYTES_PER_US * clip.durationUs
@@ -41,8 +45,12 @@ internal object ExportStorage {
             if (sourceDurationUs <= 0) sourceBytes else sourceBytes / sourceDurationUs * clip.durationUs
         }
         val soundBytes = if (audios.isEmpty()) 0.0 else AUDIO_BYTES_PER_US * clips.sumOf { it.durationUs }
-        val needed = (videoBytes + soundBytes) * 1.2 * copies + SAFETY_MARGIN_BYTES
-        val volumes = listOf(context.cacheDir, Environment.getExternalStorageDirectory())
+        val needed = (videoBytes * pixelRatio.coerceIn(0.0, 1.0) + soundBytes) * 1.2 * copies + SAFETY_MARGIN_BYTES
+        val volumes = if (copies > 1) {
+            listOf(context.cacheDir, Environment.getExternalStorageDirectory())
+        } else {
+            listOf(Environment.getExternalStorageDirectory())
+        }
         return volumes.all { StatFs(it.path).availableBytes.toDouble() >= needed }
     }
 

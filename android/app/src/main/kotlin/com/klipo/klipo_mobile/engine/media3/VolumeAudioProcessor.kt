@@ -88,22 +88,59 @@ internal class VolumeAudioProcessor(
         const val SHORT_MAX = Short.MAX_VALUE.toFloat()
         const val SHORT_SCALE = 32768f
 
-        /** Level above which a boosted sample is bent instead of cut off. */
-        const val KNEE = 0.8f
-
         /**
          * Keeps a boosted sample ([gain] above 1) under full scale with a soft
-         * curve above [KNEE], instead of clipping it, which distorts. At or
+         * curve above the knee, instead of clipping it, which distorts. At or
          * below unity gain samples cannot overflow and pass unchanged.
          */
         fun softLimit(sample: Float, gain: Float): Float {
             if (gain <= 1f) return sample
-            val level = abs(sample)
-            if (level <= KNEE) return sample
-            val room = 1f - KNEE
-            val bent = KNEE + room * tanh((level - KNEE) / room)
-            return if (sample < 0) -bent else bent
+            return bend(sample)
         }
+    }
+}
+
+/** Level above which [bend] curves a sample instead of cutting it off. */
+private const val LIMITER_KNEE = 0.8f
+
+/** Soft curve above the knee that keeps a sample under full scale; unchanged below it. */
+internal fun bend(sample: Float): Float {
+    val level = abs(sample)
+    if (level <= LIMITER_KNEE) return sample
+    val room = 1f - LIMITER_KNEE
+    val bent = LIMITER_KNEE + room * tanh((level - LIMITER_KNEE) / room)
+    return if (sample < 0) -bent else bent
+}
+
+/**
+ * Master soft limiter for the summed tracks: the mix of a loud video and a
+ * loud music track can reach 2.0 and clip. Transparent below the knee.
+ */
+@OptIn(UnstableApi::class)
+internal class MasterLimiter : BaseAudioProcessor() {
+    override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
+        if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT &&
+            inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT
+        ) {
+            throw UnhandledAudioFormatException(inputAudioFormat)
+        }
+        return inputAudioFormat
+    }
+
+    override fun queueInput(inputBuffer: ByteBuffer) {
+        if (!inputBuffer.hasRemaining()) return
+        val output = replaceOutputBuffer(inputBuffer.remaining())
+        if (inputAudioFormat.encoding == C.ENCODING_PCM_16BIT) {
+            while (inputBuffer.hasRemaining()) {
+                val sample = bend(inputBuffer.short / 32768f) * 32768f
+                output.putShort(sample.coerceIn(Short.MIN_VALUE.toFloat(), Short.MAX_VALUE.toFloat()).toInt().toShort())
+            }
+        } else {
+            while (inputBuffer.hasRemaining()) {
+                output.putFloat(bend(inputBuffer.float).coerceIn(-1f, 1f))
+            }
+        }
+        output.flip()
     }
 }
 

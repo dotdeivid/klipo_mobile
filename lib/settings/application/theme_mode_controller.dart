@@ -1,3 +1,4 @@
+import 'dart:developer' as developer;
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,7 +40,9 @@ class ThemeModeController extends Notifier<ThemeMode> {
     ref
         .read(systemThemeProvider)
         .setDarkTheme(state == ThemeMode.dark)
-        .catchError((Object _) {});
+        .catchError((Object error) {
+          developer.log('Theme sync failed: $error', name: 'klipo.settings');
+        });
   }
 }
 

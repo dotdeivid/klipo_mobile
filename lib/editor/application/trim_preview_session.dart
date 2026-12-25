@@ -6,6 +6,10 @@ import '../domain/project_edits.dart';
 import 'editor_controller.dart';
 import 'playback_plan.dart';
 
+/// How far past its end a picture's trim preview reaches, instead of the
+/// full hour a picture can be stretched to.
+const maxPhotoTrimPreviewUs = 10 * 60 * 1000000;
+
 /// Preview state of a trim drag: while a handle is dragged the edited clip
 /// plays its whole trimmable range, so the preview can show frames that are
 /// currently trimmed away.
@@ -27,7 +31,7 @@ class TrimPreviewSession {
     final clips = [...trim.base.clips];
     clips[index] = clip.copyWith(
       startUs: clip.limitStartUs,
-      endUs: clip.limitEndUs,
+      endUs: _previewEndUs(clip),
     );
     return (
       plan: PlaybackPlan.ofClips(clips, merge: false),
@@ -39,11 +43,21 @@ class TrimPreviewSession {
   ClipLocation edgeLocation(TrimSession trim, Project draft) {
     final base = trim.base.clips[trim.base.indexOfClip(trim.clipId)];
     final clip = draft.clips[draft.indexOfClip(trim.clipId)];
+    // A picture stretched past its bounded preview shows the preview's end.
+    final previewUs = base
+        .copyWith(startUs: base.limitStartUs, endUs: _previewEndUs(base))
+        .durationUs;
     return ClipLocation(
       trim.base.indexOfClip(trim.clipId),
-      _edgeOffsetUs(base, clip, trim.edge),
+      _edgeOffsetUs(base, clip, trim.edge).clamp(0, previewUs),
     );
   }
+
+  /// End of [clip]'s expanded range while it is trimmed: a picture reaches
+  /// [maxPhotoTrimPreviewUs] past its end instead of the full hour.
+  static int _previewEndUs(Clip clip) => clip.isImage
+      ? math.min(clip.limitEndUs, clip.endUs + maxPhotoTrimPreviewUs)
+      : clip.limitEndUs;
 
   /// Ends the trim: the timeline position in [project] of the frame the
   /// playhead was on, or null if it is gone (or there was none).

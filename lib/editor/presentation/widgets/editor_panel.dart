@@ -13,12 +13,17 @@ final editorPanelNavigatorKey = GlobalKey<NavigatorState>(
 final _panelOpen = ValueNotifier<bool>(false);
 
 class _PanelObserver extends NavigatorObserver {
+  bool _disposed = false;
+
+  /// After this, late notifications no longer touch [_panelOpen].
+  void dispose() => _disposed = true;
+
   void _sync() {
     final open = navigator?.canPop() ?? false;
     // Notifying mid-transition would rebuild during a frame.
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _panelOpen.value = open,
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_disposed) _panelOpen.value = open;
+    });
   }
 
   @override
@@ -63,11 +68,34 @@ Future<T?> showEditorPanel<T>(
 
 /// Space above the timeline in the side layout: the shortcuts, or the open
 /// tool panel on top of them.
-class EditorSidePanel extends ConsumerWidget {
+class EditorSidePanel extends StatefulWidget {
   const EditorSidePanel({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  State<EditorSidePanel> createState() => _EditorSidePanelState();
+}
+
+class _EditorSidePanelState extends State<EditorSidePanel> {
+  final _observer = _PanelObserver();
+
+  @override
+  void initState() {
+    super.initState();
+    // A fresh navigator has no panel open, whatever the last one left.
+    _panelOpen.value = false;
+  }
+
+  @override
+  void dispose() {
+    // Unmounting (rotation, leaving) never pops the panel: reset by hand so
+    // Back is not left blocked for the next one.
+    _observer.dispose();
+    _panelOpen.value = false;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return ValueListenableBuilder<bool>(
       valueListenable: _panelOpen,
       builder: (context, open, _) => PopScope(
@@ -78,7 +106,7 @@ class EditorSidePanel extends ConsumerWidget {
         },
         child: Navigator(
           key: editorPanelNavigatorKey,
-          observers: [_PanelObserver()],
+          observers: [_observer],
           onGenerateRoute: (_) => PageRouteBuilder<void>(
             pageBuilder: (context, _, _) => const _Shortcuts(),
           ),

@@ -391,6 +391,7 @@ class EditorController extends Notifier<EditorState> {
   /// Points the selected clip or audio at [source] (see
   /// [ProjectEdits.replaceSource]). One history step.
   void replaceSelected(Clip source) {
+    if (state.trim != null) return;
     final clipId = state.selectedClipId;
     if (clipId == null) return;
     _commitKeepingSelection(state.project.replaceSource(clipId, source));

@@ -2,6 +2,17 @@ import 'package:flutter/rendering.dart';
 
 import '../domain/overlay.dart';
 
+/// Longest side, in pixels, a rendered text PNG may have: larger bitmaps can
+/// exceed the GPU's texture size in the export.
+const maxOverlayPngSide = 4096;
+
+/// Factor (at most 1) that brings a box of [size] within [maxSide] on its
+/// longest side.
+double overlayPngScale(Size size, {int maxSide = maxOverlayPngSide}) {
+  final longest = size.width > size.height ? size.width : size.height;
+  return longest > maxSide ? maxSide / longest : 1;
+}
+
 /// How a text overlay is laid out and painted. The preview and the PNG the
 /// export renders both use it, so they match: every measure is a multiple of
 /// [fontSize], which makes the result independent of the resolution it is
@@ -55,13 +66,27 @@ class OverlayTextLayout {
 
   void dispose() => _painter.dispose();
 
-  /// Size of the box of [content] at [fontSize], without keeping a layout.
-  static Size measure(TextContent content, double fontSize) {
-    final layout = OverlayTextLayout(content, fontSize: fontSize);
-    final size = layout.size;
-    layout.dispose();
-    return size;
+  static const _cacheLimit = 24;
+  static final _cache = <(TextContent, double), OverlayTextLayout>{};
+
+  /// A shared layout of [content] at [fontSize]: measuring a box and painting
+  /// it in the same frame lay the text out once. Owned by the cache; callers
+  /// must not dispose it.
+  static OverlayTextLayout cached(TextContent content, double fontSize) {
+    final key = (content, fontSize);
+    final hit = _cache.remove(key);
+    final layout = hit ?? OverlayTextLayout(content, fontSize: fontSize);
+    // Re-inserted last: the oldest entry is the first one in the map.
+    _cache[key] = layout;
+    if (_cache.length > _cacheLimit) {
+      _cache.remove(_cache.keys.first)!.dispose();
+    }
+    return layout;
   }
+
+  /// Size of the box of [content] at [fontSize].
+  static Size measure(TextContent content, double fontSize) =>
+      cached(content, fontSize).size;
 }
 
 /// Paints a text overlay at [fontSize] into its box.
@@ -73,9 +98,7 @@ class OverlayTextPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final layout = OverlayTextLayout(content, fontSize: fontSize);
-    layout.paint(canvas);
-    layout.dispose();
+    OverlayTextLayout.cached(content, fontSize).paint(canvas);
   }
 
   @override

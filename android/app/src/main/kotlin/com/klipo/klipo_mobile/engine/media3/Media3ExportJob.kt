@@ -10,6 +10,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import android.graphics.Matrix
+import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.OverlayEffect
@@ -91,6 +92,7 @@ internal class Media3ExportJob(
         handler.removeCallbacksAndMessages(null)
         transformer?.cancel()
         transformer = null
+        releaseOverlays()
     }
 
     override fun onCompleted(composition: Composition, exportResult: ExportResult) {
@@ -251,15 +253,26 @@ internal class Media3ExportJob(
             }
         }
         return Composition.Builder(sequences)
-            .setHdrMode(Composition.HDR_MODE_KEEP_HDR)
+            // Overlays are SDR bitmaps: drawing them over HDR frames distorts
+            // the colors, so with overlays HDR sources are tone-mapped to SDR.
+            .setHdrMode(
+                if (overlays.isEmpty()) {
+                    Composition.HDR_MODE_KEEP_HDR
+                } else {
+                    Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL
+                },
+            )
             .apply {
                 // Composition effects run on the composed canvas frame, after
                 // every clip is fitted and placed, so overlays use canvas
                 // coordinates. Without overlays nothing is added.
-                if (overlays.isNotEmpty()) {
-                    // One effect per overlay: a single OverlayEffect with several
-                    // bitmaps mixed up their textures on the device.
-                    setEffects(Effects(emptyList(), overlays.map { OverlayEffect(listOf(it)) }))
+                // The master limiter only matters when audios are summed in.
+                val audioEffects = if (audios.isNotEmpty()) listOf<AudioProcessor>(MasterLimiter()) else emptyList()
+                // One effect per overlay: a single OverlayEffect with several
+                // bitmaps mixed up their textures on the device.
+                val videoEffects = overlays.map { OverlayEffect(listOf(it)) }
+                if (audioEffects.isNotEmpty() || videoEffects.isNotEmpty()) {
+                    setEffects(Effects(audioEffects, videoEffects))
                 }
             }
             .build()
@@ -353,11 +366,17 @@ internal class Media3ExportJob(
         }
     }
 
+    /** Lets go of the overlay bitmaps; each is recycled once the GL side has too. */
+    private fun releaseOverlays() {
+        overlays.forEach { (it as? TimedBitmapOverlay)?.finish() }
+    }
+
     private inline fun finish(report: () -> Unit) {
         if (finished) return
         finished = true
         handler.removeCallbacksAndMessages(null)
         transformer = null
+        releaseOverlays()
         report()
     }
 

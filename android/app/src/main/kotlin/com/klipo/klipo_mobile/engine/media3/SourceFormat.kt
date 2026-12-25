@@ -66,7 +66,8 @@ internal data class SourceFormat(
                 } else {
                     0
                 }
-                val quarterTurn = rotation == 90 || rotation == 270
+                // KEY_ROTATION can be negative (-90) or above 360 on some containers.
+                val quarterTurn = (((rotation % 360) + 360) % 360).let { it == 90 || it == 270 }
                 return SourceFormat(
                     displayWidth = if (quarterTurn) height else width,
                     displayHeight = if (quarterTurn) width else height,

@@ -13,14 +13,20 @@ import '../domain/export_resolution.dart';
 Future<void> showExportDialog(BuildContext context, WidgetRef ref) async {
   final controller = ref.read(exportProvider.notifier);
   final project = ref.read(editorProvider).project;
-  final picked = await showDialog<List<ExportResolution>>(
-    context: context,
-    builder: (_) => _ResolutionChooser(
-      nativeShortSide: controller.nativeShortSide(project),
-    ),
-  );
-  if (picked == null || !context.mounted) return;
-  controller.start(project, resolutions: picked);
+  // An export still running in the background (e.g. after the activity was
+  // recreated) shows its progress instead of asking again.
+  final running = await controller.attachToRunning();
+  if (!context.mounted) return;
+  if (!running) {
+    final picked = await showDialog<List<ExportResolution>>(
+      context: context,
+      builder: (_) => _ResolutionChooser(
+        nativeShortSide: controller.nativeShortSide(project),
+      ),
+    );
+    if (picked == null || !context.mounted) return;
+    controller.start(project, resolutions: picked);
+  }
   await showDialog<void>(
     context: context,
     barrierDismissible: false,

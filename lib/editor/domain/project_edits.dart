@@ -159,8 +159,9 @@ extension ProjectEdits on Project {
   /// Sets the speed effects of video clip [clipId]: a ramp in of [inUs] of
   /// timeline from 1x to [inSpeed], and a ramp out of [outUs] from the body
   /// speed to [outSpeed]; 0 applies the speed at once. The speeds default to
-  /// the clip's speed (or 2x at 1x) for a new ramp in and to 1x for a new ramp
-  /// out. Each length is clamped to what fits next to the other, and
+  /// the clip's speed (or 2x at 1x) for a new ramp in, and for a new ramp out
+  /// to 1x from a body at another speed or 2x from a body at 1x. Each length
+  /// is clamped to what fits next to the other, and
   /// anything not given is kept. Does nothing on pictures and audios.
   Project setSpeedRamps(
     String clipId, {
@@ -182,7 +183,12 @@ extension ProjectEdits on Project {
                 : (clip.speed != 1 ? clip.speed : 2)),
       );
       var speedOut = limit(
-        outSpeed ?? (rampOut > 0 ? clip.speedRampOutSpeed : 1),
+        // A new ramp out always changes something: back to 1x from a
+        // faster or slower body, or to 2x from a body at 1x.
+        outSpeed ??
+            (rampOut > 0
+                ? clip.speedRampOutSpeed
+                : (clip.curve.bodySpeed != 1 ? 1 : 2)),
       );
       if (inUs != null) {
         rampIn = inUs.clamp(
@@ -207,12 +213,15 @@ extension ProjectEdits on Project {
           ),
         );
       }
-      return clip.copyWith(
+      final ramped = clip.copyWith(
         speedRampInUs: rampIn,
         speedRampInSpeed: speedIn,
         speedRampOutUs: rampOut,
         speedRampOutSpeed: speedOut,
       );
+      // Like a plain speed change, never leave the clip shorter than the
+      // minimum: keep the previous ramps instead.
+      return ramped.durationUs < minClipDurationUs ? clip : ramped;
     });
   }
 

@@ -52,6 +52,8 @@ internal class AudioLevels(private val context: Context, cacheDir: File) {
             val peaks = Peaks(stepUs, durationUs)
             val decoder = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
             codec = decoder
+            // Peaks read 16-bit samples; ask the codec for that, not its own choice.
+            format.setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
             decoder.configure(format, null, null, 0)
             decoder.start()
 

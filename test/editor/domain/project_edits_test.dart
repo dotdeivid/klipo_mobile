@@ -590,6 +590,24 @@ void main() {
             .round(),
         20,
       ),
+      'a new ramp out also defaults to 2x': (
+        (clip(
+                  Project([fakeClip(id: 'a')])
+                      .setSpeedRamps('a', outUs: 1000000),
+                  'a',
+                ).speedRampOutSpeed *
+                10)
+            .round(),
+        20,
+      ),
+      'a ramp that would shrink the clip below the minimum is ignored': (
+        Project([fakeClip(id: 'a', endUs: 150000)])
+            .setSpeedRamps('a', inUs: 100000, inSpeed: 4)
+            .clips
+            .first
+            .durationUs,
+        150000,
+      ),
       'a split keeps the body speed in the second part': (
         (clip(split, 'b').speed * 10).round(),
         20,

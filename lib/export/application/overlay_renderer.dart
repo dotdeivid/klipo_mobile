@@ -25,8 +25,17 @@ final overlayRendererProvider = Provider<OverlayRenderer>(
       ),
 );
 
-/// Width in pixels of the PNG at [path], read from its header.
+/// Width the layout of each rendered PNG has before any downscale; the file
+/// itself may be smaller (see [overlayPngScale]).
+final _layoutWidths = <String, int>{};
+var _pruned = false;
+
+/// Width in pixels of the text at [path] at scale 1, which is the PNG's own
+/// width unless it was downscaled to fit [maxOverlayPngSide]; the overlay is
+/// sized from it, so a capped PNG still ends up the size the preview shows.
 Future<int> pngWidth(String path) async {
+  final layoutWidth = _layoutWidths[path];
+  if (layoutWidth != null) return layoutWidth;
   final file = await File(path).open();
   try {
     final header = await file.read(24);
@@ -59,10 +68,15 @@ Future<String> renderOverlayPng(
     content,
     fontSize: content.sizeFraction * canvasPx.height,
   );
-  final width = layout.size.width.ceil();
-  final height = layout.size.height.ceil();
+  final layoutWidth = layout.size.width.ceil();
+  // Drawn smaller when the box is too large; the overlay is stretched back.
+  final scale = overlayPngScale(layout.size);
+  final width = (layout.size.width * scale).ceil();
+  final height = (layout.size.height * scale).ceil();
   final recorder = ui.PictureRecorder();
-  layout.paint(ui.Canvas(recorder));
+  final canvas = ui.Canvas(recorder);
+  if (scale < 1) canvas.scale(scale);
+  layout.paint(canvas);
   layout.dispose();
   final picture = recorder.endRecording();
   final image = await picture.toImage(width, height);
@@ -73,8 +87,28 @@ Future<String> renderOverlayPng(
   final folder =
       directory ?? Directory('${Directory.systemTemp.path}/klipo_overlays');
   await folder.create(recursive: true);
+  if (!_pruned) {
+    _pruned = true;
+    await _pruneOld(folder);
+  }
   final key = Object.hash(content, canvasPx.width, canvasPx.height);
   final file = File('${folder.path}/text_${key.toUnsigned(32)}.png');
   await file.writeAsBytes(data.buffer.asUint8List(), flush: true);
+  _layoutWidths[file.path] = layoutWidth;
   return file.path;
+}
+
+/// Deletes PNGs of past sessions, once per run: every export rewrites the
+/// files it uses, so only stale ones are old.
+Future<void> _pruneOld(Directory folder) async {
+  final limit = DateTime.now().subtract(const Duration(hours: 1));
+  try {
+    await for (final entry in folder.list()) {
+      if (entry is File && (await entry.lastModified()).isBefore(limit)) {
+        await entry.delete();
+      }
+    }
+  } on FileSystemException {
+    // Cleaning up is best effort.
+  }
 }

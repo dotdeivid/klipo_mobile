@@ -18,7 +18,9 @@ class ProjectRepository {
 
   Future<void> _serial(Future<void> Function() action) {
     final next = _last.then((_) => action());
-    _last = next.catchError((Object _) {});
+    _last = next.catchError((Object error) {
+      developer.log('A queued write failed: $error', name: 'klipo.projects');
+    });
     return next;
   }
 

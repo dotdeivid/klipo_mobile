@@ -20,7 +20,9 @@ import com.klipo.klipo_mobile.engine.EngineException
 import com.klipo.klipo_mobile.engine.ExportJob
 import com.klipo.klipo_mobile.engine.ExportListener
 import com.klipo.klipo_mobile.engine.ExportWarning
+import com.klipo.klipo_mobile.engine.MediaInfo
 import com.klipo.klipo_mobile.engine.isOutOfSpace
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -42,7 +44,18 @@ class ExportService : Service() {
     private var job: ExportJob? = null
     private var output: ExportOutput? = null
     private var lastNotifiedPercent = -1
+
+    // State of the output being exported; the batch runs them one by one.
     private var done = false
+    private var finished: CompletableDeferred<Unit>? = null
+    private var index = 0
+    private var total = 1
+    private var label = ""
+
+    // Set when the rest of the batch must be skipped (cancelled or timed out).
+    private var aborted = false
+    private var saved = 0
+    private var failed = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -55,61 +68,121 @@ class ExportService : Service() {
             return START_NOT_STICKY
         }
         ExportCoordinator.service = this
-        scope.launch { export(request) }
+        scope.launch { exportAll(request) }
         return START_NOT_STICKY
     }
 
-    fun cancelExport() {
-        job?.cancel()
-        fail(EngineException(EngineErrorCode.CANCELLED, "Export cancelled"))
-    }
+    fun cancelExport() = abort(EngineException(EngineErrorCode.CANCELLED, "Export cancelled"))
 
     override fun onTimeout(startId: Int, fgsType: Int) {
         // The system limits how long media processing may run in the background.
+        abort(EngineException(EngineErrorCode.EXPORT_FAILED, "Export timed out"))
+    }
+
+    /** Stops the current output and skips the rest of the batch. */
+    private fun abort(error: EngineException) {
+        aborted = true
         job?.cancel()
-        fail(EngineException(EngineErrorCode.EXPORT_FAILED, "Export timed out"))
+        if (!done) {
+            fail(error)
+        } else if (index < total - 1) {
+            // Between two outputs: Dart still waits for the next one.
+            ExportCoordinator.finish()
+            repeat(if (error.code == EngineErrorCode.CANCELLED) 1 else total - 1 - index) {
+                ExportCoordinator.events?.onFailed(error)
+            }
+        }
     }
 
     override fun onDestroy() {
         job?.cancel()
         if (!done) discardOutput()
         ExportStorage.clearTemp(this)
+        ExportCoordinator.finish()
         if (ExportCoordinator.service === this) ExportCoordinator.service = null
         scope.cancel()
         super.onDestroy()
     }
 
-    private suspend fun export(request: ExportRequest) {
+    /** Exports every target in turn inside this one foreground session. */
+    private suspend fun exportAll(request: ExportRequest) {
+        total = request.targets.size
+        for ((i, target) in request.targets.withIndex()) {
+            if (aborted) break
+            beginTarget(i, target)
+            exportOne(request, target)
+        }
+        finishBatch()
+    }
+
+    private fun beginTarget(i: Int, target: ExportTarget) {
+        index = i
+        done = false
+        job = null
+        output = null
+        lastNotifiedPercent = -1
+        finished = CompletableDeferred()
+        label = target.targetShortSide?.let { "${it}p" } ?: "Original"
+        ExportCoordinator.currentIndex = i
+        ExportCoordinator.currentPercent = 0
+        notify(notification(0))
+    }
+
+    /** Runs one target and returns once it ended, saved or failed. */
+    private suspend fun exportOne(request: ExportRequest, target: ExportTarget) {
         val clips = request.clips
         try {
             ExportStorage.clearTemp(this)
-            val target = withContext(Dispatchers.IO) {
-                val target = ExportOutput.create(this@ExportService, request.fileName ?: displayName())
-                val durations = clips.filterNot { it.isImage }.map { it.sourceUri }.distinct()
-                    .associateWith { engine.probe(it).durationUs }
-                if (!ExportStorage.hasRoomFor(this@ExportService, clips, request.audios, durations, target.copies)) {
-                    target.discard()
+            val created = withContext(Dispatchers.IO) {
+                val created = ExportOutput.create(this@ExportService, target.fileName ?: displayName())
+                val sources = clips.filterNot { it.isImage }.map { it.sourceUri }.distinct()
+                val infos = sources.associateWith { engine.probe(it) }
+                val durations = infos.mapValues { it.value.durationUs }
+                val ratio = pixelRatio(infos.values, target.targetShortSide)
+                if (!ExportStorage.hasRoomFor(this@ExportService, clips, request.audios, durations, created.copies, ratio)) {
+                    created.discard()
                     throw EngineException(EngineErrorCode.NO_SPACE, "Not enough free space")
                 }
-                target
+                created
             }
-            output = target
+            output = created
             if (done) {
                 discardOutput()
-                return
+            } else {
+                job = engine.startExport(clips, request.audios, request.canvas, target.targetShortSide, request.overlays, created.path, Listener(created))
             }
-            job = engine.startExport(clips, request.audios, request.canvas, request.targetShortSide, request.overlays, target.path, Listener(target))
         } catch (e: EngineException) {
             fail(e)
         } catch (e: IOException) {
             fail(EngineException(EngineErrorCode.EXPORT_FAILED, e.message ?: "Cannot create the output", e))
         }
+        finished?.await()
+    }
+
+    /** Output pixels over native pixels, from the largest video's short side. */
+    private fun pixelRatio(infos: Collection<MediaInfo>, targetShortSide: Int?): Double {
+        if (targetShortSide == null) return 1.0
+        val native = infos.maxOfOrNull { minOf(it.width, it.height) } ?: return 1.0
+        if (native <= 0 || targetShortSide >= native) return 1.0
+        val factor = targetShortSide.toDouble() / native
+        return factor * factor
+    }
+
+    /** Ends the session: one summary notification for the whole batch. */
+    private fun finishBatch() {
+        ExportCoordinator.finish()
+        when {
+            saved > 0 -> notifyResultIfInBackground(if (saved > 1) "Videos guardados en la galería" else "Video guardado en la galería")
+            failed > 0 -> notifyResultIfInBackground("No se pudo exportar el video")
+        }
+        stop()
     }
 
     private inner class Listener(private val target: ExportOutput) : ExportListener {
         override fun onProgress(percent: Int) {
             if (done || percent == lastNotifiedPercent) return
             lastNotifiedPercent = percent
+            ExportCoordinator.currentPercent = percent
             notify(notification(percent))
             ExportCoordinator.events?.onProgress(percent)
         }
@@ -136,20 +209,26 @@ class ExportService : Service() {
         if (done) return
         done = true
         output = null
-        ExportCoordinator.finish()
+        saved++
+        // The last one frees the coordinator before Dart hears about it.
+        if (index == total - 1) ExportCoordinator.finish()
         ExportCoordinator.events?.onCompleted(uri, warnings)
-        notifyResultIfInBackground("Video guardado en la galería")
-        stop()
+        finished?.complete(Unit)
     }
 
     private fun fail(error: EngineException) {
         if (done) return
         done = true
         discardOutput()
-        ExportCoordinator.finish()
+        if (error.code != EngineErrorCode.CANCELLED) failed++
+        if (error.code == EngineErrorCode.CANCELLED) aborted = true
+        if (aborted || index == total - 1) ExportCoordinator.finish()
         ExportCoordinator.events?.onFailed(error)
-        if (error.code != EngineErrorCode.CANCELLED) notifyResultIfInBackground("No se pudo exportar el video")
-        stop()
+        // A timeout skips the rest of the batch: report each skipped output.
+        if (aborted && error.code != EngineErrorCode.CANCELLED) {
+            repeat(total - 1 - index) { ExportCoordinator.events?.onFailed(error) }
+        }
+        finished?.complete(Unit)
     }
 
     private fun discardOutput() {
@@ -202,7 +281,13 @@ class ExportService : Service() {
     private fun notification(percent: Int?): Notification {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_export)
-            .setContentTitle(if (percent == null) "Guardando en la galería" else "Exportando video")
+            .setContentTitle(
+                when {
+                    percent == null -> "Guardando en la galería"
+                    total > 1 -> "Exportando ${index + 1} de $total · $label"
+                    else -> "Exportando video"
+                },
+            )
             .setContentText(percent?.let { "$it %" })
             .setProgress(100, percent ?: 100, percent == null)
             // Android 12+ otherwise waits up to 10 s before showing it, so
