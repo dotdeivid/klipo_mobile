@@ -125,7 +125,9 @@ internal class Media3ExportJob(
         val clip = clips.singleOrNull()?.takeUnless { it.isImage || it.hasFades || it.speed != 1f } ?: return listOf(Mode.REENCODE)
         val source = sources.getValue(clip.sourceUri)
         return when {
-            clip.startUs == 0L && clip.endUs >= source.durationUs -> listOf(Mode.COPY, Mode.REENCODE)
+            // A copy keeps the original sound, so the volume must be unchanged.
+            clip.startUs == 0L && clip.endUs >= source.durationUs && clip.volume == 1f ->
+                listOf(Mode.COPY, Mode.REENCODE)
             // An edit list keeps the trimmed media in the file; processed
             // sound would not line up with it.
             source.isMp4 && clip.volume == 1f -> listOf(Mode.EDIT_LIST_TRIM, Mode.REENCODE)
@@ -172,7 +174,8 @@ internal class Media3ExportJob(
             Mode.COPY -> Unit
             Mode.EDIT_LIST_TRIM -> builder.experimentalSetMp4EditListTrimEnabled(true)
             Mode.REENCODE -> {
-                val source = sources.values.maxBy { it.videoBitrate }
+                // Pictures have no bitrate of their own; videos set it.
+                val source = mainSources.maxBy { it.videoBitrate }
                 val bitrate = maxOf(source.videoBitrate, MIN_BITRATE)
                 builder
                     .setVideoMimeType(targetVideoMimeType())
@@ -260,6 +263,12 @@ internal class Media3ExportJob(
         Presentation.createForWidthAndHeight(width, height, Presentation.LAYOUT_SCALE_TO_FIT)
     }
 
+    /** Sources that set the output's size and bitrate: the videos, or the pictures when there are only pictures. */
+    private val mainSources: List<SourceFormat> by lazy {
+        val used = clips.map { sources.getValue(it.sourceUri) }
+        used.filterNot { it.isImage }.ifEmpty { used }
+    }
+
     /** Size of the composed frame, or null when the video is written as is. */
     private val outputSize: Pair<Int, Int>? by lazy {
         // Pictures are drawn at their reduced size, never their full resolution.
@@ -270,8 +279,8 @@ internal class Media3ExportJob(
             !needsFrame -> null
             canvas != null -> canvasSize(canvas)
             else -> {
-                val first = sources.getValue(clips.first().sourceUri)
-                first.displayWidth to first.displayHeight
+                val largest = mainSources.maxBy { it.displayWidth.toLong() * it.displayHeight }
+                largest.displayWidth to largest.displayHeight
             }
         }
     }
@@ -298,13 +307,12 @@ internal class Media3ExportJob(
     }
 
     /**
-     * Output size of the canvas: its short side matches the short side of
-     * the first video, so the main subject keeps its resolution (a 1080p
-     * video on 9:16 gives 1080x1920).
+     * Output size of the canvas: its short side matches the largest short
+     * side among the videos, so none loses resolution (a 1080p video on 9:16
+     * gives 1080x1920).
      */
     private fun canvasSize(aspect: CanvasAspect): Pair<Int, Int> {
-        val source = sources.getValue(clips.first().sourceUri)
-        val shortSide = minOf(source.displayWidth, source.displayHeight)
+        val shortSide = mainSources.maxOf { minOf(it.displayWidth, it.displayHeight) }
         fun even(value: Double) = (Math.round(value / 2) * 2).toInt()
         return if (aspect.width >= aspect.height) {
             even(shortSide * aspect.width.toDouble() / aspect.height) to even(shortSide.toDouble())

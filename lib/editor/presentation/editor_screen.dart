@@ -5,6 +5,7 @@ import '../../app/failure_messages.dart';
 import '../../export/presentation/export_dialog.dart';
 import '../application/editor_controller.dart';
 import '../application/playback_controller.dart';
+import '../application/reorder_controller.dart';
 import 'timeline/timeline_view.dart';
 import 'widgets/edit_toolbar.dart';
 import 'widgets/preview_view.dart';
@@ -68,10 +69,15 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
             Padding(
               padding: const EdgeInsets.only(right: 12),
               child: FilledButton(
-                onPressed: () {
-                  ref.read(playbackProvider.notifier).pause();
-                  showExportDialog(context, ref);
-                },
+                // Waits while a clip is trimmed or being moved.
+                onPressed:
+                    ref.watch(reorderingProvider) ||
+                        ref.watch(editorProvider.select((s) => s.trim != null))
+                    ? null
+                    : () {
+                        ref.read(playbackProvider.notifier).pause();
+                        showExportDialog(context, ref);
+                      },
                 child: const Text('Exportar'),
               ),
             ),

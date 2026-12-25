@@ -141,6 +141,15 @@ class EditorController extends Notifier<EditorState> {
   bool splitAt(int positionUs) {
     if (state.trim != null) return false;
     final project = state.project;
+    // With a video clip selected, only that clip is split.
+    final selected = state.selectedClipId;
+    if (selected != null && !state.audioSelected) {
+      final location = project.locate(positionUs);
+      if (location == null ||
+          project.clips[location.clipIndex].id != selected) {
+        return false;
+      }
+    }
     final split = state.audioSelected
         ? project.splitAudioAt(positionUs)
         : project.splitAt(positionUs);

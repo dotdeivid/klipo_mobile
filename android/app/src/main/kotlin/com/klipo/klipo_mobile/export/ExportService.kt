@@ -84,9 +84,9 @@ class ExportService : Service() {
             ExportStorage.clearTemp(this)
             val target = withContext(Dispatchers.IO) {
                 val target = ExportOutput.create(this@ExportService, displayName())
-                val durations = clips.map { it.sourceUri }.distinct()
+                val durations = clips.filterNot { it.isImage }.map { it.sourceUri }.distinct()
                     .associateWith { engine.probe(it).durationUs }
-                if (!ExportStorage.hasRoomFor(this@ExportService, clips, durations, target.copies)) {
+                if (!ExportStorage.hasRoomFor(this@ExportService, clips, request.audios, durations, target.copies)) {
                     target.discard()
                     throw EngineException(EngineErrorCode.NO_SPACE, "Not enough free space")
                 }

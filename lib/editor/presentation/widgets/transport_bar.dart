@@ -1,11 +1,14 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/time/time_format.dart';
 import '../../application/editor_controller.dart';
 import '../../application/playback_controller.dart';
+import '../../application/reorder_controller.dart';
 
-/// Play/pause button and current/total time.
+/// Play/pause button, current/total time and undo/redo.
 class TransportBar extends StatelessWidget {
   const TransportBar({super.key});
 
@@ -14,7 +17,13 @@ class TransportBar extends StatelessWidget {
     return const Padding(
       padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Row(
-        children: [_PlayPauseButton(), SizedBox(width: 8), _TimeLabel()],
+        children: [
+          _PlayPauseButton(),
+          SizedBox(width: 8),
+          _TimeLabel(),
+          Spacer(),
+          _UndoRedo(),
+        ],
       ),
     );
   }
@@ -45,8 +54,40 @@ class _TimeLabel extends ConsumerWidget {
       editorProvider.select((s) => s.project.durationUs),
     );
     return Text(
-      '${formatTimecode(positionUs)} / ${formatTimecode(durationUs)}',
+      // Past the video's end (over a longer audio) nothing plays: the
+      // position shown stops at the end.
+      '${formatTimecode(math.min(positionUs, durationUs))} / '
+      '${formatTimecode(durationUs)}',
       style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
+    );
+  }
+}
+
+class _UndoRedo extends ConsumerWidget {
+  const _UndoRedo();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final editor = ref.read(editorProvider.notifier);
+    final reordering = ref.watch(reorderingProvider);
+    final canUndo =
+        !reordering && ref.watch(editorProvider.select((s) => s.canUndo));
+    final canRedo =
+        !reordering && ref.watch(editorProvider.select((s) => s.canRedo));
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: 'Deshacer',
+          onPressed: canUndo ? editor.undo : null,
+          icon: const Icon(Icons.undo),
+        ),
+        IconButton(
+          tooltip: 'Rehacer',
+          onPressed: canRedo ? editor.redo : null,
+          icon: const Icon(Icons.redo),
+        ),
+      ],
     );
   }
 }

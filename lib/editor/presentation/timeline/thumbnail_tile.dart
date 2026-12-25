@@ -31,8 +31,27 @@ class _ThumbnailTileState extends ConsumerState<ThumbnailTile> {
   @override
   void initState() {
     super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(ThumbnailTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A tile is reused when zoom or speed changes the frame it shows.
+    if (oldWidget.uri != widget.uri ||
+        oldWidget.timeUs != widget.timeUs ||
+        oldWidget.minShortEdgePx != widget.minShortEdgePx ||
+        oldWidget.exact != widget.exact) {
+      _request?.cancel();
+      _request = null;
+      _load();
+    }
+  }
+
+  /// Shows the cached frame, or the nearest one while the exact frame loads.
+  void _load() {
     final loader = ref.read(thumbnailLoaderProvider);
-    _bytes = loader.peek(
+    final cached = loader.peek(
       ThumbnailLoader.keyOf(
         widget.uri,
         widget.timeUs,
@@ -40,8 +59,13 @@ class _ThumbnailTileState extends ConsumerState<ThumbnailTile> {
         widget.exact,
       ),
     );
-    if (_bytes != null) return;
-    _bytes = loader.nearest(widget.uri, widget.timeUs, widget.minShortEdgePx);
+    if (cached != null) {
+      _bytes = cached;
+      return;
+    }
+    _bytes =
+        loader.nearest(widget.uri, widget.timeUs, widget.minShortEdgePx) ??
+        _bytes;
     final request = loader.load(
       uri: widget.uri,
       timeUs: widget.timeUs,
@@ -50,7 +74,9 @@ class _ThumbnailTileState extends ConsumerState<ThumbnailTile> {
     );
     _request = request;
     request.bytes.then((bytes) {
-      if (mounted && bytes != null) setState(() => _bytes = bytes);
+      if (mounted && identical(_request, request) && bytes != null) {
+        setState(() => _bytes = bytes);
+      }
     });
   }
 

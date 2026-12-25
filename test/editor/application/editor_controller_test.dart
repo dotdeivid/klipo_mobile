@@ -51,4 +51,20 @@ void main() {
     expect(state.focusUs, isNull, reason: 'the playhead stays');
     expect(project.clips.single.id, 'v');
   });
+
+  test('Dividir only splits the selected clip', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final editor = container.read(editorProvider.notifier);
+    editor.open(Project([fakeClip(id: 'a'), fakeClip(id: 'b')]));
+    editor.toggleSelection('b');
+
+    expect(editor.splitAt(4000000), isFalse, reason: 'the cursor is on a');
+    expect(container.read(editorProvider).project.clips.length, 2);
+    expect(editor.splitAt(14000000), isTrue);
+    expect(
+      container.read(editorProvider).project.clips.map((c) => c.durationUs),
+      [10000000, 4000000, 6000000],
+    );
+  });
 }

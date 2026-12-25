@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/time/time_format.dart';
 import '../../application/editor_controller.dart';
 import '../../application/playback_controller.dart';
+import '../../application/reorder_controller.dart';
 import '../../domain/project.dart';
 import '../../domain/clip.dart' as domain;
 import '../../domain/project_edits.dart';
@@ -104,6 +105,9 @@ class _TimelineViewState extends ConsumerState<TimelineView>
   bool _reorderSettled = false;
   Timer? _reorderScroll;
 
+  /// Whether the running trim started from a long press on a handle.
+  bool _longPressTrim = false;
+
   int _reportedPositionUs = 0;
 
   /// Whether the last native report moved forward. Right after play the
@@ -187,8 +191,8 @@ class _TimelineViewState extends ConsumerState<TimelineView>
             onScaleEnd: _onScaleEnd,
             onLongPressStart: _onLongPressStart,
             onLongPressMoveUpdate: _onLongPressMoveUpdate,
-            onLongPressEnd: (_) => _endReorder(),
-            onLongPressCancel: _endReorder,
+            onLongPressEnd: (_) => _endLongPress(),
+            onLongPressCancel: _endLongPress,
             child: ClipRect(
               child: Stack(
                 children: [
@@ -529,8 +533,16 @@ class _TimelineViewState extends ConsumerState<TimelineView>
   void _onLongPressStart(LongPressStartDetails details) {
     final project = _layout.project;
     final y = details.localPosition.dy;
-    if (_trimming ||
-        project.clips.length < 2 ||
+    if (_trimming || _gesture != _Gesture.none) return;
+    // A finger resting on a trim handle wins over the trim's own gesture
+    // after a while; it keeps trimming instead of moving the clip.
+    final edge = _handleAt(details.localPosition);
+    if (edge != null) {
+      _longPressTrim = true;
+      _beginTrim(edge, details.localPosition.dx);
+      return;
+    }
+    if (project.clips.length < 2 ||
         y < _stripTop ||
         y > _stripTop + _stripHeight) {
       return;
@@ -543,6 +555,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
     _follow.stop();
     ref.read(playbackProvider.notifier).pause();
     HapticFeedback.mediumImpact();
+    ref.read(reorderingProvider.notifier).set(true);
     final fingerX = details.localPosition.dx;
     setState(() {
       _reorderId = project.clips[location.clipIndex].id;
@@ -566,6 +579,10 @@ class _TimelineViewState extends ConsumerState<TimelineView>
   }
 
   void _onLongPressMoveUpdate(LongPressMoveUpdateDetails details) {
+    if (_longPressTrim) {
+      _updateTrim(details.localPosition.dx);
+      return;
+    }
     if (_reorderId == null) return;
     setState(() {
       _reorderFingerX = details.localPosition.dx;
@@ -607,6 +624,24 @@ class _TimelineViewState extends ConsumerState<TimelineView>
     return slot.round().clamp(0, count - 1);
   }
 
+  void _endLongPress() {
+    // Cancelled before it started (another gesture won): nothing of its own
+    // to end.
+    if (_longPressTrim) {
+      _longPressTrim = false;
+      _endTrimGesture();
+      return;
+    }
+    _endReorder();
+  }
+
+  /// Drops the held clip without moving it.
+  void _cancelReorder() {
+    if (!mounted || _reorderId == null) return;
+    _reorderTo = _reorderFrom;
+    _endReorder();
+  }
+
   void _endReorder() {
     final clipId = _reorderId;
     if (clipId == null) return;
@@ -614,6 +649,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
     _reorderScroll = null;
     final to = _reorderTo;
     setState(() => _reorderId = null);
+    ref.read(reorderingProvider.notifier).set(false);
     if (to != _reorderFrom) {
       ref.read(editorProvider.notifier).moveClip(clipId, to);
     }
@@ -624,6 +660,12 @@ class _TimelineViewState extends ConsumerState<TimelineView>
   Widget _buildReorder(int shortEdgePx) {
     final project = _layout.project;
     final clips = project.clips;
+    final from = clips.indexWhere((c) => c.id == _reorderId);
+    if (from < 0) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => _cancelReorder());
+      return const SizedBox.shrink();
+    }
+    _reorderFrom = from;
     final stripLeftPx = _halfViewport - _scrollPx.value;
     final squares = <Widget>[];
     var rest = 0;
@@ -649,7 +691,8 @@ class _TimelineViewState extends ConsumerState<TimelineView>
         ),
       );
     }
-    final held = clips[_reorderFrom];
+    // The held clip by id: the strip may have changed since it was picked.
+    final held = clips.firstWhere((c) => c.id == _reorderId);
     squares.add(
       AnimatedPositioned(
         key: ValueKey(held.id),
@@ -723,6 +766,8 @@ class _TimelineViewState extends ConsumerState<TimelineView>
   }
 
   void _onScaleStart(ScaleStartDetails details) {
+    // While a clip is held, other fingers neither pinch nor scroll.
+    if (_reorderId != null) return;
     _stopFling();
     _pinchStartPxPerSecond = _pxPerSecond!;
     if (details.pointerCount >= 2) {
@@ -731,17 +776,27 @@ class _TimelineViewState extends ConsumerState<TimelineView>
     }
     final edge = _handleAt(details.localFocalPoint);
     if (edge != null && _gesture == _Gesture.none) {
-      _gesture = _Gesture.trim;
-      _follow.stop();
-      final clipId = _selectedClipId!;
-      final clip = _layout.project.findClip(clipId)!;
-      _trimStartFocalX = details.localFocalPoint.dx;
-      _trimBaseEdgeUs = edge == TrimEdge.start ? clip.startUs : clip.endUs;
-      _trimSpeed = clip.speed;
-      ref.read(editorProvider.notifier).beginTrim(clipId, edge);
+      _beginTrim(edge, details.localFocalPoint.dx);
       return;
     }
     _beginGesture(_Gesture.scroll);
+  }
+
+  void _beginTrim(TrimEdge edge, double focalX) {
+    _gesture = _Gesture.trim;
+    _follow.stop();
+    final clipId = _selectedClipId!;
+    final clip = _layout.project.findClip(clipId)!;
+    _trimStartFocalX = focalX;
+    _trimBaseEdgeUs = edge == TrimEdge.start ? clip.startUs : clip.endUs;
+    _trimSpeed = clip.speed;
+    ref.read(editorProvider.notifier).beginTrim(clipId, edge);
+  }
+
+  void _endTrimGesture() {
+    _gesture = _Gesture.none;
+    // The playback controller moves the playhead to the edited edge.
+    ref.read(editorProvider.notifier).endTrim();
   }
 
   /// Enters scroll or pinch, starting a scrub if none is running.
@@ -756,6 +811,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
   }
 
   void _onScaleUpdate(ScaleUpdateDetails details) {
+    if (_reorderId != null) return;
     switch (_gesture) {
       case _Gesture.trim:
         _updateTrim(details.localFocalPoint.dx);
@@ -804,12 +860,11 @@ class _TimelineViewState extends ConsumerState<TimelineView>
     // Lifting one finger of a pinch restarts the gesture with the other one.
     if (details.pointerCount > 0) return;
     final gesture = _gesture;
-    _gesture = _Gesture.none;
     if (gesture == _Gesture.trim) {
-      // The playback controller moves the playhead to the edited edge.
-      ref.read(editorProvider.notifier).endTrim();
+      _endTrimGesture();
       return;
     }
+    _gesture = _Gesture.none;
     final velocity = -details.velocity.pixelsPerSecond.dx;
     if (gesture == _Gesture.scroll && velocity.abs() >= _minFlingVelocity) {
       _flinging = true;
