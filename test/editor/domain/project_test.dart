@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:klipo_mobile/editor/domain/canvas_format.dart';
+import 'package:klipo_mobile/editor/domain/overlay.dart';
 import 'package:klipo_mobile/editor/domain/project.dart';
 
 import '../../helpers/clip_faker.dart';
@@ -26,5 +28,43 @@ void main() {
       expect(project.locate(position), expected, reason: name);
     }
     expect(Project().locate(0), isNull, reason: 'empty project');
+  });
+
+  test('hasContentPastVideo flags audios or overlays past the video', () {
+    final video = [fakeClip(sourceDurationUs: 5000000)];
+    Overlay text(int startUs, int durationUs) => Overlay(
+      id: 'o$startUs',
+      content: const TextContent(text: 'a'),
+      startUs: startUs,
+      durationUs: durationUs,
+    );
+    final cases = <String, (Project, bool)>{
+      'nothing past the end': (
+        Project(
+          video,
+          CanvasFormat.original,
+          false,
+          [fakeClip(sourceDurationUs: 5000000)],
+          [text(1000000, 4000000)],
+        ),
+        false,
+      ),
+      'audio past the end': (
+        Project(video, CanvasFormat.original, false, [
+          fakeClip(sourceDurationUs: 3000000)
+              .copyWith(timelineStartUs: 4000000),
+        ]),
+        true,
+      ),
+      'overlay past the end': (
+        Project(video, CanvasFormat.original, false, const [], [
+          text(4000000, 2000000),
+        ]),
+        true,
+      ),
+    };
+    for (final MapEntry(key: name, value: (p, expected)) in cases.entries) {
+      expect(p.hasContentPastVideo, expected, reason: name);
+    }
   });
 }

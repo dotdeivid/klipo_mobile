@@ -5,6 +5,7 @@ import '../../application/editor_controller.dart';
 import '../../application/playback_controller.dart';
 import '../../domain/clip.dart';
 import '../../domain/project_edits.dart';
+import 'editor_panel.dart';
 
 /// Lets the user set the volume of clip or audio [clipId], from 0 (silent) to 200 %.
 Future<void> showVolumeSheet(
@@ -12,9 +13,8 @@ Future<void> showVolumeSheet(
   WidgetRef ref,
   String clipId,
 ) {
-  return showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
+  return showEditorPanel<void>(
+    context,
     builder: (context) => _VolumeSheet(clipId: clipId),
   );
 }

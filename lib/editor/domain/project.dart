@@ -85,6 +85,12 @@ class Project {
   /// are longer. Past the video's end nothing plays nor is exported.
   int get timelineEndUs => math.max(durationUs, audiosDurationUs);
 
+  /// Whether an audio or overlay runs past the video's end, where the export
+  /// cuts it.
+  bool get hasContentPastVideo =>
+      audiosDurationUs > durationUs ||
+      overlays.any((o) => o.startUs + o.durationUs > durationUs);
+
   /// Finds the clip under [positionUs]. A position on a cut belongs to the
   /// clip that starts there; the end of the timeline belongs to the last clip.
   /// Returns null for an empty project.

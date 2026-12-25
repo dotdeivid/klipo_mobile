@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../application/overlay_text_layout.dart';
 import '../../domain/overlay.dart';
+import 'editor_panel.dart';
 
 /// Swatches for the text and for its background box (ARGB).
 const _textColors = [
@@ -50,22 +51,25 @@ const _maxSize = 0.15;
 /// Lets the user write a text and style it: font, size, color and an optional
 /// background box. Emojis come from the system keyboard. Returns the content
 /// or null when dismissed; [initial] prefills it to edit an existing text.
+/// [onChanged] gets every edit, so the preview can follow it live.
 Future<TextContent?> showTextOverlaySheet(
   BuildContext context, {
   TextContent? initial,
+  ValueChanged<TextContent>? onChanged,
 }) {
-  return showModalBottomSheet<TextContent>(
-    context: context,
+  return showEditorPanel<TextContent>(
+    context,
     isScrollControlled: true,
-    showDragHandle: true,
-    builder: (context) => _TextOverlaySheet(initial: initial),
+    builder: (context) =>
+        _TextOverlaySheet(initial: initial, onChanged: onChanged),
   );
 }
 
 class _TextOverlaySheet extends StatefulWidget {
-  const _TextOverlaySheet({this.initial});
+  const _TextOverlaySheet({this.initial, this.onChanged});
 
   final TextContent? initial;
+  final ValueChanged<TextContent>? onChanged;
 
   @override
   State<_TextOverlaySheet> createState() => _TextOverlaySheetState();
@@ -85,6 +89,12 @@ class _TextOverlaySheetState extends State<_TextOverlaySheet> {
   }
 
   TextContent get _content => _style.copyWith(text: _text.text);
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    widget.onChanged?.call(_content);
+  }
 
   @override
   Widget build(BuildContext context) {

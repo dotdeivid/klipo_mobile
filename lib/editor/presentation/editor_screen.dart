@@ -9,6 +9,7 @@ import '../application/playback_controller.dart';
 import '../application/reorder_controller.dart';
 import 'timeline/timeline_view.dart';
 import 'widgets/edit_toolbar.dart';
+import 'widgets/editor_panel.dart';
 import 'widgets/preview_view.dart';
 import 'widgets/transport_bar.dart';
 
@@ -63,6 +64,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     // A tablet held sideways: room for the tools beside the video.
     final wide = size.shortestSide >= 600 && size.width > size.height;
     final side = ref.watch(editorSideLayoutProvider);
+    // Read above the Scaffold, which hides the keyboard from its body.
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
 
     return PopScope(
       // Going back to home saves the project.
@@ -96,8 +99,14 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                     ref.watch(reorderingProvider) ||
                         ref.watch(editorProvider.select((s) => s.trim != null))
                     ? null
-                    : () {
+                    : () async {
                         ref.read(playbackProvider.notifier).pause();
+                        final project = ref.read(editorProvider).project;
+                        if (project.hasContentPastVideo &&
+                            !await _confirmContentCut(context)) {
+                          return;
+                        }
+                        if (!context.mounted) return;
                         showExportDialog(context, ref);
                       },
                 child: const Text('Exportar'),
@@ -108,10 +117,10 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
         body: SafeArea(
           top: false,
           child: wide && side
-              ? const Row(
+              ? Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
+                    const Expanded(
                       child: Column(
                         children: [
                           Expanded(child: PreviewView()),
@@ -119,17 +128,22 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                         ],
                       ),
                     ),
-                    VerticalDivider(width: 1),
+                    const VerticalDivider(width: 1),
                     Expanded(
                       child: Column(
                         children: [
-                          Expanded(
-                            child: Align(
-                              alignment: Alignment.bottomCenter,
-                              child: TimelineView(),
-                            ),
+                          const Expanded(child: EditorSidePanel()),
+                          // While typing, the panel takes the whole column.
+                          Visibility(
+                            visible: !typing,
+                            maintainState: true,
+                            child: const TimelineView(),
                           ),
-                          EditToolbar(),
+                          Visibility(
+                            visible: !typing,
+                            maintainState: true,
+                            child: const EditToolbar(),
+                          ),
                         ],
                       ),
                     ),
@@ -148,3 +162,30 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     );
   }
 }
+
+/// Warns that what runs past the video's end is left out of the export;
+/// true to export anyway.
+Future<bool> _confirmContentCut(BuildContext context) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text(
+          'Hay fragmentos de recursos fuera de la línea de tiempo',
+        ),
+        content: const Text(
+          'Los audios, textos o imágenes que pasan el final del video no '
+          'saldrán en el resultado final al exportar.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Continuar'),
+          ),
+        ],
+      ),
+    ) ??
+    false;
