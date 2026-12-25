@@ -106,6 +106,66 @@ extension ProjectEdits on Project {
     return slot.isAudio ? copyWith(audios: edited) : copyWith(clips: edited);
   }
 
+  /// Points clip or audio [clipId] at another file, [source] as just
+  /// imported (a whole video, picture or sound), keeping its place, its
+  /// placement on the canvas, volume and fades and, between videos, its
+  /// speed. Used to relink a file that was moved or deleted.
+  ///
+  /// A video of the same length is taken as the same file and keeps the
+  /// exact trim. Otherwise the clip keeps its length on the timeline,
+  /// from the same point of the new video when it is long enough or from
+  /// its start, and is shorter when the new source is.
+  Project replaceSource(String clipId, Clip source) {
+    final slot = locateItem(clipId);
+    if (slot == null) return this;
+    final track = slot.track;
+    final index = slot.index;
+    final old = track[index];
+    final sameFile =
+        !old.isImage &&
+        !source.isImage &&
+        source.sourceDurationUs == old.sourceDurationUs;
+    final Clip replaced;
+    if (sameFile) {
+      replaced = source.copyWith(
+        startUs: old.startUs,
+        endUs: old.endUs,
+        limitStartUs: old.limitStartUs,
+        limitEndUs: old.limitEndUs,
+        speed: old.speed,
+      );
+    } else {
+      final speed = old.isImage || source.isImage ? 1.0 : old.speed;
+      // Source time that fills the clip's length at that speed.
+      final wantedUs = math.min(
+        (old.durationUs * speed).round(),
+        source.sourceDurationUs,
+      );
+      final fromUs = !old.isImage && !source.isImage ? old.startUs : 0;
+      final startUs = fromUs + wantedUs <= source.sourceDurationUs ? fromUs : 0;
+      replaced = source.copyWith(
+        startUs: startUs,
+        endUs: startUs + wantedUs,
+        speed: speed,
+      );
+    }
+    final edited = replaced.copyWith(
+      id: old.id,
+      transform: old.transform,
+      volume: old.volume,
+      fadeInUs: old.fadeInUs,
+      fadeOutUs: old.fadeOutUs,
+    );
+    final replacedTrack = [
+      ...track.take(index),
+      edited,
+      ...track.skip(index + 1),
+    ];
+    return slot.isAudio
+        ? copyWith(audios: replacedTrack)
+        : copyWith(clips: replacedTrack);
+  }
+
   /// Moves video clip [clipId] to position [toIndex] of the strip (an index
   /// of the strip without the clip). Out-of-range indexes are clamped.
   Project moveClip(String clipId, int toIndex) {

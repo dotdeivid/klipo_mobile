@@ -337,4 +337,92 @@ void main() {
     }
     expect(project.moveClip('p', 1), same(project));
   });
+
+  test('replaceSource relinks a clip and keeps its edits', () {
+    // "a" shows [2s, 8s] of a 10 s video at 2x, with volume and fades.
+    final edited = Project([trimmed(), fakeClip(id: 'b')])
+        .setSpeed('a', 2)
+        .setVolume('a', 0.5)
+        .setFades('a', fadeInUs: 500000, fadeOutUs: 500000);
+    Clip video(int durationUs) =>
+        fakeClip(id: 'new', sourceUri: 'moved', sourceDurationUs: durationUs);
+
+    // (source, expected (start, end, speed, length on the timeline)).
+    final cases = <String, (Clip, (int, int, double, int))>{
+      'the same file moved keeps the trim': (
+        video(10000000),
+        (2000000, 8000000, 2.0, 3000000),
+      ),
+      'a longer video keeps the length from the same point': (
+        video(20000000),
+        (2000000, 8000000, 2.0, 3000000),
+      ),
+      'a video too short from that point starts at 0': (
+        video(7000000),
+        (0, 6000000, 2.0, 3000000),
+      ),
+      'a shorter video makes the clip shorter': (
+        video(4000000),
+        (0, 4000000, 2.0, 2000000),
+      ),
+      'a picture keeps the length at its own speed': (
+        fakeClip(id: 'new', sourceUri: 'moved', isImage: true),
+        (0, 3000000, 1.0, 3000000),
+      ),
+    };
+    for (final MapEntry(key: name, value: (source, expected))
+        in cases.entries) {
+      final clip = edited.replaceSource('a', source).clips.first;
+      expect(
+        (clip.startUs, clip.endUs, clip.speed, clip.durationUs),
+        expected,
+        reason: name,
+      );
+      expect(
+        (clip.id, clip.sourceUri, clip.volume, clip.isImage),
+        ('a', 'moved', 0.5, source.isImage),
+        reason: '$name: same clip, new file, same volume',
+      );
+      expect(clip.fadeInUs + clip.fadeOutUs <= clip.durationUs, isTrue);
+    }
+    expect(
+      edited.replaceSource('b', video(4000000)).clips.first,
+      edited.clips.first,
+      reason: 'other clips are untouched',
+    );
+    expect(edited.replaceSource('missing', video(1)), same(edited));
+
+    // An audio showing [1s, 4s] of a 5 s song, relinked or swapped.
+    final withAudio = edited.copyWith(
+      audios: [fakeClip(id: 's', startUs: 1000000, endUs: 4000000)],
+    );
+    Clip song(int durationUs) => fakeClip(
+      id: 'new',
+      sourceUri: 'song',
+      sourceDurationUs: durationUs,
+      name: 'Tema',
+    );
+    final audioCases = <String, (Clip, (int, int))>{
+      'the same song moved keeps the trim': (
+        song(10000000),
+        (1000000, 4000000),
+      ),
+      'another song keeps the length from the same point': (
+        song(20000000),
+        (1000000, 4000000),
+      ),
+    };
+    for (final MapEntry(key: name, value: (source, expected))
+        in audioCases.entries) {
+      final replaced = withAudio.replaceSource('s', source);
+      final audio = replaced.audios.single;
+      expect((audio.startUs, audio.endUs), expected, reason: name);
+      expect(
+        (audio.id, audio.sourceUri, audio.name),
+        ('s', 'song', 'Tema'),
+        reason: '$name: same audio, new file and name',
+      );
+      expect(replaced.clips, withAudio.clips, reason: '$name: clips');
+    }
+  });
 }
