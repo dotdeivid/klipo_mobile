@@ -6,7 +6,7 @@ import '../../editor/application/playback_controller.dart';
 import '../../editor/application/playback_plan.dart';
 import '../../editor/domain/project.dart';
 import '../../engine/engine_failure.dart';
-import '../../engine/video_engine.dart';
+import '../../engine/engine_providers.dart';
 
 sealed class ExportState {
   const ExportState();
@@ -39,7 +39,7 @@ class ExportController extends Notifier<ExportState> {
   @override
   ExportState build() {
     final subscription = ref
-        .read(videoEngineProvider)
+        .read(exportEngineProvider)
         .exportEvents
         .listen(_onEvent);
     ref.onDispose(subscription.cancel);
@@ -56,7 +56,7 @@ class ExportController extends Notifier<ExportState> {
     ];
     try {
       await ref
-          .read(videoEngineProvider)
+          .read(exportEngineProvider)
           .startExport(
             messages(plan.items),
             audios: messages(plan.audioItems),
@@ -71,7 +71,7 @@ class ExportController extends Notifier<ExportState> {
     }
   }
 
-  Future<void> cancel() => ref.read(videoEngineProvider).cancelExport();
+  Future<void> cancel() => ref.read(exportEngineProvider).cancelExport();
 
   /// Back to idle once the result has been shown.
   void dismiss() {

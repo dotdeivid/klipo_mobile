@@ -1,58 +1,34 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'engine_failure.dart';
+import 'engine_ports.dart';
+import 'export_events.dart';
 import 'generated/engine_api.g.dart';
 
+export 'export_events.dart';
 export 'generated/engine_api.g.dart'
-    show ClipMessage, MediaInfoMessage, PlaybackStateMessage, VideoSizeMessage;
-
-/// Something the export had to change to succeed on this device.
-sealed class ExportWarning {
-  const ExportWarning();
-}
-
-class ResolutionReduced extends ExportWarning {
-  const ResolutionReduced(this.outputHeight);
-
-  final int outputHeight;
-}
-
-class HdrToSdr extends ExportWarning {
-  const HdrToSdr();
-}
-
-sealed class ExportEvent {
-  const ExportEvent();
-}
-
-class ExportProgress extends ExportEvent {
-  const ExportProgress(this.percent);
-
-  final int percent;
-}
-
-class ExportCompleted extends ExportEvent {
-  const ExportCompleted(this.uri, this.warnings);
-
-  /// content:// URI of the video saved in the gallery.
-  final String uri;
-  final List<ExportWarning> warnings;
-}
-
-class ExportFailed extends ExportEvent {
-  const ExportFailed(this.failure);
-
-  final EngineFailure failure;
-}
+    show
+        AudioSourceMessage,
+        ClipMessage,
+        MediaInfoMessage,
+        PlaybackStateMessage,
+        VideoSizeMessage;
 
 /// Dart client of the native video engine.
 ///
 /// Wraps the Pigeon APIs, turns platform errors into [EngineFailure] and
 /// exposes native events as streams.
-class VideoEngine implements EngineEventsApi {
+class VideoEngine
+    implements
+        EngineEventsApi,
+        PlaybackEngine,
+        MediaPickerPort,
+        MediaProbe,
+        ThumbnailSource,
+        ExportEngine,
+        ProjectStorage {
   VideoEngine({VideoPickerApi? picker, EngineApi? api})
     : _picker = picker ?? VideoPickerApi(),
       _api = api ?? EngineApi() {
@@ -66,45 +42,59 @@ class VideoEngine implements EngineEventsApi {
   final _failures = StreamController<EngineFailure>.broadcast();
   final _exportEvents = StreamController<ExportEvent>.broadcast();
 
+  @override
   Stream<PlaybackStateMessage> get playbackStates => _playbackStates.stream;
+  @override
   Stream<VideoSizeMessage> get videoSizes => _videoSizes.stream;
+  @override
   Stream<EngineFailure> get failures => _failures.stream;
+  @override
   Stream<ExportEvent> get exportEvents => _exportEvents.stream;
 
   /// Opens the gallery picker for a video or photo. Null when cancelled.
+  @override
   Future<String?> pickMedia() => _guard(_picker.pickMedia);
 
   /// Opens the gallery picker for several videos and photos. Empty when
   /// cancelled.
+  @override
   Future<List<String>> pickManyMedia() => _guard(_picker.pickManyMedia);
 
   /// Opens the file picker for a video, which gives its real name. Null when
   /// cancelled.
+  @override
   Future<String?> pickVideoFile() => _guard(_picker.pickVideoFile);
 
   /// Opens the system file picker for audio files. Empty when cancelled.
+  @override
   Future<List<String>> pickAudios() => _guard(_picker.pickAudios);
 
   /// Releases the lasting read access to every picked file not in [uris].
+  @override
   Future<void> keepReadAccessOnly(Set<String> uris) =>
       _guard(() => _picker.keepReadAccessOnly(uris.toList()));
 
+  @override
   Future<MediaInfoMessage> probe(String uri) => _guard(() => _api.probe(uri));
 
   /// The sound of [uri]; fails with [EngineFailureKind.noAudio] if it has none.
+  @override
   Future<AudioSourceMessage> probeAudio(String uri) =>
       _guard(() => _api.probeAudio(uri));
 
   /// Loudness of the sound of [uri]: one byte (0 silent, 255 loudest) per
   /// [stepUs] of the source.
+  @override
   Future<Uint8List> audioLevels(String uri, {required int stepUs}) =>
       _guard(() => _api.audioLevels(uri, stepUs));
 
   /// Creates the preview player and returns its texture id.
+  @override
   Future<int> createPreview() => _guard(_api.createPreview);
 
   /// Frames are fitted into a black canvas of [canvasAspectRatio]; [audios]
   /// play back to back from the start.
+  @override
   Future<void> setClips(
     List<ClipMessage> clips, {
     List<ClipMessage> audios = const [],
@@ -121,18 +111,23 @@ class VideoEngine implements EngineEventsApi {
     ),
   );
 
+  @override
   Future<void> play() => _guard(_api.play);
 
+  @override
   Future<void> pause() => _guard(_api.pause);
 
+  @override
   Future<void> seekTo(int clipIndex, int positionInClipUs) =>
       _guard(() => _api.seekTo(clipIndex, positionInClipUs));
 
+  @override
   Future<void> setScrubbing(bool enabled) =>
       _guard(() => _api.setScrubbing(enabled));
 
   /// Changes the gain of each loaded clip and audio, and mutes the clips,
   /// live.
+  @override
   Future<void> setVolumes(
     List<double> volumes, {
     List<double> audioVolumes = const [],
@@ -141,6 +136,7 @@ class VideoEngine implements EngineEventsApi {
 
   /// JPEG bytes of a frame. Fails with [EngineFailureKind.cancelled] after
   /// [cancelThumbnail].
+  @override
   Future<Uint8List> thumbnail({
     required int requestId,
     required String uri,
@@ -151,18 +147,22 @@ class VideoEngine implements EngineEventsApi {
     () => _api.thumbnail(requestId, uri, timeUs, minShortEdgePx, exact),
   );
 
+  @override
   Future<void> cancelThumbnail(int requestId) =>
       _guard(() => _api.cancelThumbnail(requestId));
 
+  @override
   Future<void> disposePreview() => _guard(_api.disposePreview);
 
   /// Private directory where projects are saved.
+  @override
   Future<String> projectsDirectory() => _guard(_api.projectsDirectory);
 
   /// Starts exporting [clips], with [audios] mixed in, to the gallery; follow it in [exportEvents].
   /// The video is fitted in a black frame of [canvasAspectWidth] by
   /// [canvasAspectHeight]; both 0 keep its shape. Frees the preview decoders:
   /// reload the preview when it ends.
+  @override
   Future<void> startExport(
     List<ClipMessage> clips, {
     List<ClipMessage> audios = const [],
@@ -174,6 +174,7 @@ class VideoEngine implements EngineEventsApi {
   );
 
   /// Stops the export; it then ends with [EngineFailureKind.cancelled].
+  @override
   Future<void> cancelExport() => _guard(_api.cancelExport);
 
   @override
@@ -223,9 +224,3 @@ class VideoEngine implements EngineEventsApi {
     }
   }
 }
-
-final videoEngineProvider = Provider<VideoEngine>((ref) {
-  final engine = VideoEngine();
-  ref.onDispose(engine.dispose);
-  return engine;
-});

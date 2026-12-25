@@ -76,18 +76,6 @@ class Project {
   /// Returns null for an empty project.
   ClipLocation? locate(int positionUs) => locateIn(clips, positionUs);
 
-  /// Timeline position of [offsetUs] inside the clip at [clipIndex].
-  /// Out-of-range values are clamped.
-  int globalPosition(int clipIndex, int offsetUs) {
-    if (clips.isEmpty) return 0;
-    final index = clipIndex.clamp(0, clips.length - 1);
-    var positionUs = 0;
-    for (var i = 0; i < index; i++) {
-      positionUs += clips[i].durationUs;
-    }
-    return positionUs + offsetUs.clamp(0, clips[index].durationUs);
-  }
-
   @override
   bool operator ==(Object other) {
     if (other is! Project ||

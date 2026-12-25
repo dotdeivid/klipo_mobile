@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../engine/video_engine.dart';
+import '../../engine/engine_providers.dart';
 import '../domain/clip.dart';
 
 /// Videos and pictures the user picked, ready to be placed on the timeline.
@@ -16,25 +16,26 @@ class ImportedVideos {
 /// Picks videos and pictures with the system picker and turns them into
 /// clips: a whole video, or a picture shown for [defaultImageDurationUs].
 class VideoImporter {
-  VideoImporter(this._engine);
+  VideoImporter(this._picker, this._probe);
 
-  final VideoEngine _engine;
+  final MediaPickerPort _picker;
+  final MediaProbe _probe;
 
   /// One video or picture, or null when the user cancels.
   Future<ImportedVideos?> pickOne() async {
-    final uri = await _engine.pickMedia();
-    return uri == null ? null : _probe([uri]);
+    final uri = await _picker.pickMedia();
+    return uri == null ? null : _load([uri]);
   }
 
   /// Several videos and pictures in the order chosen, or null when the user
   /// cancels.
   Future<ImportedVideos?> pickMany() async {
-    final uris = await _engine.pickManyMedia();
-    return uris.isEmpty ? null : _probe(uris);
+    final uris = await _picker.pickManyMedia();
+    return uris.isEmpty ? null : _load(uris);
   }
 
-  Future<ImportedVideos> _probe(List<String> uris) async {
-    final infos = [for (final uri in uris) await _engine.probe(uri)];
+  Future<ImportedVideos> _load(List<String> uris) async {
+    final infos = [for (final uri in uris) await _probe.probe(uri)];
     return ImportedVideos([
       for (final info in infos)
         if (info.isImage)
@@ -66,5 +67,8 @@ class VideoImporter {
 }
 
 final videoImporterProvider = Provider<VideoImporter>(
-  (ref) => VideoImporter(ref.watch(videoEngineProvider)),
+  (ref) => VideoImporter(
+    ref.watch(mediaPickerProvider),
+    ref.watch(mediaProbeProvider),
+  ),
 );

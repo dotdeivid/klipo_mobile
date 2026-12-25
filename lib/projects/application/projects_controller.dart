@@ -5,12 +5,12 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../editor/domain/project.dart';
-import '../../engine/video_engine.dart';
+import '../../engine/engine_providers.dart';
 import '../data/project_repository.dart';
 import '../domain/saved_project.dart';
 
 final projectRepositoryProvider = Provider<ProjectRepository>((ref) {
-  final engine = ref.watch(videoEngineProvider);
+  final engine = ref.watch(projectStorageProvider);
   return ProjectRepository(
     () async => Directory(await engine.projectsDirectory()),
   );
@@ -54,7 +54,7 @@ class ProjectsController extends AsyncNotifier<List<SavedProject>> {
     try {
       final uris = await ref.read(projectRepositoryProvider).sourceUris();
       if (uris == null) return;
-      await ref.read(videoEngineProvider).keepReadAccessOnly(uris);
+      await ref.read(mediaPickerProvider).keepReadAccessOnly(uris);
     } on Object catch (error) {
       developer.log('Could not release file access: $error', name: 'klipo');
     }

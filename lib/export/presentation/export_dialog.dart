@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/failure_messages.dart';
 import '../../editor/application/editor_controller.dart';
 import '../../engine/engine_failure.dart';
-import '../../engine/video_engine.dart';
+import '../../engine/export_events.dart';
 import '../application/export_controller.dart';
 
 /// Starts exporting the current project and shows its progress until the

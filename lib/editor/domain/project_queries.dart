@@ -1,0 +1,91 @@
+import 'dart:math' as math;
+
+import 'clip.dart';
+import 'project.dart';
+
+/// A frame of a clip's source, identified independently of the timeline.
+class SourcePoint {
+  const SourcePoint(this.clipId, this.sourceUs);
+
+  final String clipId;
+  final int sourceUs;
+}
+
+/// Read-only questions about a [Project].
+extension ProjectQueries on Project {
+  int indexOfClip(String clipId) => clips.indexWhere((c) => c.id == clipId);
+
+  int indexOfAudio(String audioId) => audios.indexWhere((a) => a.id == audioId);
+
+  bool isAudio(String id) => indexOfAudio(id) >= 0;
+
+  /// The video clip or audio with [id], or null.
+  Clip? findClip(String id) => switch (locateItem(id)) {
+    final slot? => slot.track[slot.index],
+    null => null,
+  };
+
+  /// Timeline position where the audio at [index] starts.
+  int audioStartUs(int index) =>
+      audios.take(index).fold(0, (sum, audio) => sum + audio.durationUs);
+
+  /// Timeline position where the clip at [index] starts.
+  int clipStartUs(int index) =>
+      clips.take(index).fold(0, (sum, clip) => sum + clip.durationUs);
+
+  /// The source frame shown at the timeline [positionUs], so it can be found
+  /// again after an edit moves it.
+  SourcePoint? sourceAt(int positionUs) {
+    final location = locate(positionUs);
+    if (location == null) return null;
+    final clip = clips[location.clipIndex];
+    return SourcePoint(
+      clip.id,
+      clip.startUs + clip.sourceOffset(location.offsetUs),
+    );
+  }
+
+  /// Timeline position of [point]. If its frame was trimmed away, the closest
+  /// kept frame of the same clip; null if the clip no longer exists.
+  int? positionOf(SourcePoint point) {
+    final index = indexOfClip(point.clipId);
+    if (index < 0) return null;
+    final clip = clips[index];
+    // Just before the end, so it stays on the clip's last frame.
+    final lastUs = math.max(clip.startUs, clip.endUs - 1000);
+    return clipStartUs(index) +
+        clip.timelineOffset(
+          point.sourceUs.clamp(clip.startUs, lastUs) - clip.startUs,
+        );
+  }
+
+  /// The speed every video clip shares, or null when they differ or there
+  /// are only pictures.
+  double? get commonSpeed {
+    double? speed;
+    for (final clip in clips) {
+      if (clip.isImage) continue;
+      if (speed != null && clip.speed != speed) return null;
+      speed = clip.speed;
+    }
+    return speed;
+  }
+}
+
+/// Where an id lives: [track] is the project's clips or audios, [isAudio]
+/// tells which one.
+typedef ItemSlot = ({List<Clip> track, int index, bool isAudio});
+
+extension ProjectLocator on Project {
+  /// The track and index of the clip or audio [id]; audios are looked up
+  /// first. Null when there is none.
+  ItemSlot? locateItem(String id) {
+    final audioIndex = indexOfAudio(id);
+    if (audioIndex >= 0) {
+      return (track: audios, index: audioIndex, isAudio: true);
+    }
+    final index = indexOfClip(id);
+    if (index >= 0) return (track: clips, index: index, isAudio: false);
+    return null;
+  }
+}

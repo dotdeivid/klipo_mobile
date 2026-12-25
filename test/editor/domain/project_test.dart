@@ -27,27 +27,4 @@ void main() {
     }
     expect(Project().locate(0), isNull, reason: 'empty project');
   });
-
-  test('globalPosition is the inverse of locate and clamps', () {
-    final cases = <String, (int, int, int)>{
-      'first clip': (0, 500000, 500000),
-      'start of second clip': (1, 0, 2000000),
-      'inside third clip': (2, 250000, 5250000),
-      'offset past clip end clamps': (1, 9000000, 5000000),
-      'index past last clamps': (7, 0, 5000000),
-    };
-    for (final MapEntry(key: name, value: (index, offset, expected))
-        in cases.entries) {
-      expect(project.globalPosition(index, offset), expected, reason: name);
-    }
-    for (final position in [0, 1999999, 2000000, 5500000, 6000000]) {
-      final location = project.locate(position)!;
-      expect(
-        project.globalPosition(location.clipIndex, location.offsetUs),
-        position,
-        reason: 'round trip at $position',
-      );
-    }
-    expect(project.durationUs, 6000000);
-  });
 }

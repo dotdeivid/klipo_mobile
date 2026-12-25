@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/editor/domain/canvas_format.dart';
 import 'package:klipo_mobile/editor/domain/project.dart';
 import 'package:klipo_mobile/engine/engine_failure.dart';
-import 'package:klipo_mobile/engine/video_engine.dart';
+import 'package:klipo_mobile/engine/engine_providers.dart';
 import 'package:klipo_mobile/export/application/export_controller.dart';
 
 import '../../helpers/clip_faker.dart';
