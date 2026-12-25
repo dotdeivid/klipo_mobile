@@ -165,4 +165,108 @@ void main() {
     expect(appended.canvas, CanvasFormat.square);
     expect(project.append([]).clips, project.clips);
   });
+
+  test('setVolume changes the sound of one clip', () {
+    final project = Project([fakeClip(id: 'a'), fakeClip(id: 'b')]);
+    final cases = <String, (double, double)>{
+      'lower': (0.4, 0.4),
+      'zero silences': (0, 0),
+      'louder is capped': (5, maxClipVolume),
+      'never negative': (-1, 0),
+    };
+    for (final MapEntry(key: name, value: (requested, expected))
+        in cases.entries) {
+      final edited = project.setVolume('a', requested);
+      expect(edited.clips.first.volume, expected, reason: name);
+      expect(edited.clips.last, project.clips.last, reason: '$name: b intact');
+    }
+    expect(
+      identical(project.setVolume('a', 1), project),
+      isTrue,
+      reason: 'no change returns the same project',
+    );
+  });
+
+  test('audio edits change only the audio row', () {
+    // Video: one 10 s clip. Audios: m [0, 6s) then n [6s, 10s).
+    final project = Project([fakeClip(id: 'v')]).appendAudios([
+      fakeClip(id: 'm', sourceDurationUs: 6000000, name: 'Song'),
+      fakeClip(id: 'n', sourceDurationUs: 4000000),
+    ]);
+    final cases = <String, (Project, List<(String, int, int)>)>{
+      'split cuts the audio under the position': (
+        project.splitAudioAt(2000000, newId: () => 'm2'),
+        [('m', 0, 2000000), ('m2', 2000000, 6000000), ('n', 0, 4000000)],
+      ),
+      'split on a cut does nothing': (
+        project.splitAudioAt(6000000),
+        [('m', 0, 6000000), ('n', 0, 4000000)],
+      ),
+      'trim works on audios': (
+        project.trimEnd('m', 3000000),
+        [('m', 0, 3000000), ('n', 0, 4000000)],
+      ),
+      'every audio can be removed': (project.remove('m').remove('n'), []),
+    };
+    for (final MapEntry(key: name, value: (edited, expected))
+        in cases.entries) {
+      expect(
+        edited.audios.map((a) => (a.id, a.startUs, a.endUs)),
+        expected,
+        reason: name,
+      );
+      expect(edited.clips, project.clips, reason: '$name: video intact');
+    }
+    final louder = project.setVolume('n', 1.5);
+    expect(louder.audios.last.volume, 1.5);
+    expect(louder.audios.first.name, 'Song');
+    expect(project.remove('v'), same(project), reason: 'last video stays');
+  });
+
+  test('fades fit the clip and stay at its edges', () {
+    // A 10 s video and a 3 s picture.
+    final project = Project([
+      fakeClip(id: 'v'),
+      fakeClip(id: 'p', isImage: true),
+    ]).setFades('v', fadeInUs: 4000000, fadeOutUs: 4000000);
+    final cases = <String, (Project, String, (int, int))>{
+      'fades are kept': (project, 'v', (4000000, 4000000)),
+      'a fade never passes the other': (
+        project.setFades('v', fadeOutUs: 9000000),
+        'v',
+        (4000000, 6000000),
+      ),
+      'a trim shortens both fades alike': (
+        project.trimEnd('v', 4000000),
+        'v',
+        (2000000, 2000000),
+      ),
+      'the first piece keeps the fade in': (
+        project.splitAt(5000000, newId: () => 'v2'),
+        'v',
+        (4000000, 0),
+      ),
+      'the second piece keeps the fade out': (
+        project.splitAt(5000000, newId: () => 'v2'),
+        'v2',
+        (0, 4000000),
+      ),
+    };
+    for (final MapEntry(key: name, value: (edited, id, expected))
+        in cases.entries) {
+      final clip = edited.findClip(id)!;
+      expect((clip.fadeInUs, clip.fadeOutUs), expected, reason: name);
+    }
+
+    // Pieces of a picture can still be stretched, unlike a video's.
+    final split = project.splitAt(11000000, newId: () => 'p2');
+    expect(
+      [
+        for (final clip in split.clips.skip(1))
+          (clip.isImage, clip.limitStartUs, clip.limitEndUs),
+      ],
+      [(true, 0, maxImageDurationUs), (true, 0, maxImageDurationUs)],
+    );
+    expect(split.trimEnd('p', 20000000).clips[1].durationUs, 20000000);
+  });
 }

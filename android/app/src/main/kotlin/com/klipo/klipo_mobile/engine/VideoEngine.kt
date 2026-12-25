@@ -8,6 +8,15 @@ interface VideoEngine {
     /** Reads the technical description of a source video. Throws [EngineException]. */
     suspend fun probe(uri: String): MediaInfo
 
+    /** Reads the sound of [uri]; throws [EngineException] with NO_AUDIO when it has none. */
+    suspend fun probeAudio(uri: String): AudioSource
+
+    /**
+     * Loudness of the sound of [uri]: one byte (0 silent, 255 loudest peak)
+     * per [stepUs] of the source. Off the main thread, cached on disk.
+     */
+    suspend fun audioLevels(uri: String, stepUs: Long): ByteArray
+
     /** Creates a preview player that renders into [surface]. */
     fun createPreview(surface: PreviewSurface, listener: PreviewListener): VideoPreview
 
@@ -19,7 +28,8 @@ interface VideoEngine {
     suspend fun thumbnail(uri: String, timeUs: Long, minShortEdgePx: Int, exact: Boolean): ByteArray
 
     /**
-     * Exports [clips] to an MP4 file at [outputPath], with as little
+     * Exports [clips], with [audios] mixed in from the start, to an MP4 file
+     * at [outputPath], with as little
      * re-encoding as the edit allows. With a [canvas], the video is fitted
      * and centered in a frame of that shape, letterboxed in black; without
      * one, the output keeps the video's shape. Must be called from the main
@@ -27,6 +37,7 @@ interface VideoEngine {
      */
     suspend fun startExport(
         clips: List<EngineClip>,
+        audios: List<EngineClip>,
         canvas: CanvasAspect?,
         outputPath: String,
         listener: ExportListener,
@@ -38,8 +49,18 @@ interface VideoEngine {
 
 /** A player for the edited sequence of clips. Must be used from the main thread. */
 interface VideoPreview {
-    /** Replaces the playlist and moves to [positionInClipUs] of [clipIndex]. */
-    fun setClips(clips: List<EngineClip>, clipIndex: Int, positionInClipUs: Long)
+    /**
+     * Replaces the clips and moves to [positionInClipUs] of [clipIndex].
+     * Frames are fitted into a black canvas of [canvasAspectRatio]. [audios]
+     * play back to back from the start, mixed with the sound of the clips.
+     */
+    fun setClips(
+        clips: List<EngineClip>,
+        audios: List<EngineClip>,
+        clipIndex: Int,
+        positionInClipUs: Long,
+        canvasAspectRatio: Double,
+    )
 
     fun play()
 
@@ -49,6 +70,12 @@ interface VideoPreview {
 
     /** Optimizes the player for frequent seeks while the user drags. */
     fun setScrubbing(enabled: Boolean)
+
+    /**
+     * Changes the gain of each clip and audio of the last [setClips], and
+     * mutes the clips, without interrupting playback.
+     */
+    fun setVolumes(volumes: List<Float>, audioVolumes: List<Float>, muted: Boolean)
 
     /** Stops playback and frees its decoders; [setClips] prepares it again. */
     fun releaseDecoders()

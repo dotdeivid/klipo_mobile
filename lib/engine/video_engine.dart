@@ -71,22 +71,51 @@ class VideoEngine implements EngineEventsApi {
   Stream<EngineFailure> get failures => _failures.stream;
   Stream<ExportEvent> get exportEvents => _exportEvents.stream;
 
-  /// Opens the system picker. Returns null when the user cancels.
-  Future<String?> pickVideo() => _guard(_picker.pickVideo);
+  /// Opens the gallery picker for a video or photo. Null when cancelled.
+  Future<String?> pickMedia() => _guard(_picker.pickMedia);
 
-  /// Opens the system picker for several videos. Empty when cancelled.
-  Future<List<String>> pickVideos() => _guard(_picker.pickVideos);
+  /// Opens the gallery picker for several videos and photos. Empty when
+  /// cancelled.
+  Future<List<String>> pickManyMedia() => _guard(_picker.pickManyMedia);
+
+  /// Opens the file picker for a video, which gives its real name. Null when
+  /// cancelled.
+  Future<String?> pickVideoFile() => _guard(_picker.pickVideoFile);
+
+  /// Opens the system file picker for audio files. Empty when cancelled.
+  Future<List<String>> pickAudios() => _guard(_picker.pickAudios);
 
   Future<MediaInfoMessage> probe(String uri) => _guard(() => _api.probe(uri));
+
+  /// The sound of [uri]; fails with [EngineFailureKind.noAudio] if it has none.
+  Future<AudioSourceMessage> probeAudio(String uri) =>
+      _guard(() => _api.probeAudio(uri));
+
+  /// Loudness of the sound of [uri]: one byte (0 silent, 255 loudest) per
+  /// [stepUs] of the source.
+  Future<Uint8List> audioLevels(String uri, {required int stepUs}) =>
+      _guard(() => _api.audioLevels(uri, stepUs));
 
   /// Creates the preview player and returns its texture id.
   Future<int> createPreview() => _guard(_api.createPreview);
 
+  /// Frames are fitted into a black canvas of [canvasAspectRatio]; [audios]
+  /// play back to back from the start.
   Future<void> setClips(
     List<ClipMessage> clips, {
+    List<ClipMessage> audios = const [],
     int clipIndex = 0,
     int positionInClipUs = 0,
-  }) => _guard(() => _api.setClips(clips, clipIndex, positionInClipUs));
+    required double canvasAspectRatio,
+  }) => _guard(
+    () => _api.setClips(
+      clips,
+      audios,
+      clipIndex,
+      positionInClipUs,
+      canvasAspectRatio,
+    ),
+  );
 
   Future<void> play() => _guard(_api.play);
 
@@ -97,6 +126,14 @@ class VideoEngine implements EngineEventsApi {
 
   Future<void> setScrubbing(bool enabled) =>
       _guard(() => _api.setScrubbing(enabled));
+
+  /// Changes the gain of each loaded clip and audio, and mutes the clips,
+  /// live.
+  Future<void> setVolumes(
+    List<double> volumes, {
+    List<double> audioVolumes = const [],
+    required bool muted,
+  }) => _guard(() => _api.setVolumes(volumes, audioVolumes, muted));
 
   /// JPEG bytes of a frame. Fails with [EngineFailureKind.cancelled] after
   /// [cancelThumbnail].
@@ -118,16 +155,18 @@ class VideoEngine implements EngineEventsApi {
   /// Private directory where projects are saved.
   Future<String> projectsDirectory() => _guard(_api.projectsDirectory);
 
-  /// Starts exporting [clips] to the gallery; follow it in [exportEvents].
+  /// Starts exporting [clips], with [audios] mixed in, to the gallery; follow it in [exportEvents].
   /// The video is fitted in a black frame of [canvasAspectWidth] by
   /// [canvasAspectHeight]; both 0 keep its shape. Frees the preview decoders:
   /// reload the preview when it ends.
   Future<void> startExport(
     List<ClipMessage> clips, {
+    List<ClipMessage> audios = const [],
     int canvasAspectWidth = 0,
     int canvasAspectHeight = 0,
   }) => _guard(
-    () => _api.startExport(clips, canvasAspectWidth, canvasAspectHeight),
+    () =>
+        _api.startExport(clips, audios, canvasAspectWidth, canvasAspectHeight),
   );
 
   /// Stops the export; it then ends with [EngineFailureKind.cancelled].

@@ -68,6 +68,9 @@ class PlaybackController extends Notifier<PlaybackViewState> {
   /// Plan of the latest load requested, which may still be queued.
   PlaybackPlan _requestedPlan = PlaybackPlan(const []);
 
+  /// Video mute last sent to the player; it outlives loads.
+  bool _requestedMuted = false;
+
   // Latest pending seek: a timeline position, or an explicit item location.
   int? _pendingTimelineUs;
   ClipLocation? _pendingLocation;
@@ -135,6 +138,10 @@ class PlaybackController extends Notifier<PlaybackViewState> {
   void _onEditorChanged(EditorState? previous, EditorState next) {
     final previousTrim = previous?.trim;
     final trim = next.trim;
+    if (trim != null && trim.base.isAudio(trim.clipId)) {
+      // An audio has no frames to show: the player reloads when it ends.
+      return;
+    }
     if (previousTrim == null && trim != null) {
       _beginTrimPreview(trim);
     } else if (trim != null) {
@@ -151,14 +158,20 @@ class PlaybackController extends Notifier<PlaybackViewState> {
           targetUs = next.project.positionOf(anchor) ?? targetUs;
         }
       }
-      final positionUs = targetUs.clamp(0, next.project.durationUs);
+      final positionUs = targetUs.clamp(0, next.project.timelineEndUs);
       final plan = PlaybackPlan.of(next.project);
-      if (plan.sameItemsAs(_requestedPlan)) {
-        // Same playlist (e.g. a clip was only moved on the canvas): keep the
-        // player as is, at most move the playhead.
+      final muted = next.project.videoMuted;
+      if (plan.sameRangesAs(_requestedPlan)) {
+        // Same playlist (e.g. a clip was only moved on the canvas, or only
+        // the sound changed): keep the player as is, at most move the
+        // playhead and change the volumes.
+        if (!plan.sameItemsAs(_requestedPlan) || muted != _requestedMuted) {
+          _setVolumes(plan, muted);
+        }
         if (positionUs != currentUs) scrubTo(positionUs);
         return;
       }
+      if (muted != _requestedMuted) _setVolumes(_requestedPlan, muted);
       _load(plan, positionUs);
     }
   }
@@ -222,9 +235,26 @@ class PlaybackController extends Notifier<PlaybackViewState> {
     _enqueue(() {
       _loadedPlan = plan;
       return _engine.setClips(
-        _toMessages(plan),
+        _toMessages(plan.items),
+        audios: _toMessages(plan.audioItems),
         clipIndex: target.clipIndex,
         positionInClipUs: target.offsetUs,
+        canvasAspectRatio: ref.read(editorProvider).project.canvasAspectRatio,
+      );
+    });
+  }
+
+  /// Applies the volumes of [plan], whose ranges are the loaded ones, and
+  /// the video mute, without reloading.
+  void _setVolumes(PlaybackPlan plan, bool muted) {
+    _requestedPlan = plan;
+    _requestedMuted = muted;
+    _enqueue(() {
+      _loadedPlan = plan;
+      return _engine.setVolumes(
+        [for (final item in plan.items) item.volume],
+        audioVolumes: [for (final item in plan.audioItems) item.volume],
+        muted: muted,
       );
     });
   }
@@ -278,14 +308,20 @@ class PlaybackController extends Notifier<PlaybackViewState> {
     // While scrubbing or trimming the UI drives the position; native reports
     // would make it jump back.
     if (_scrubbing) return;
-    ref
-        .read(playbackPositionProvider.notifier)
-        .set(
-          _loadedPlan.timelinePosition(
-            message.clipIndex,
-            message.positionInClipUs,
-          ),
-        );
+    final reportedUs = _loadedPlan.timelinePosition(
+      message.clipIndex,
+      message.positionInClipUs,
+    );
+    // Past the video's end (over a longer audio) the player rests near the
+    // last frame, reporting a slightly earlier position: keep the playhead
+    // where the user left it.
+    final int currentUs = ref.read(playbackPositionProvider);
+    final videoEndUs = _loadedPlan.timelinePosition(
+      _loadedPlan.items.length - 1,
+      1 << 62,
+    );
+    if (!message.isPlaying && currentUs > videoEndUs) return;
+    ref.read(playbackPositionProvider.notifier).set(reportedUs);
   }
 
   void _onVideoSize(VideoSizeMessage message) {
@@ -301,18 +337,9 @@ class PlaybackController extends Notifier<PlaybackViewState> {
   void _onFailure(EngineFailure failure) =>
       state = state.copyWith(failure: failure);
 
-  static List<ClipMessage> _toMessages(PlaybackPlan plan) => [
-    for (final item in plan.items)
-      ClipMessage(
-        sourceUri: item.sourceUri,
-        startUs: item.startUs,
-        endUs: item.endUs,
-        // The preview draws placement in Flutter.
-        scale: 1,
-        rotationDegrees: 0,
-        offsetX: 0,
-        offsetY: 0,
-      ),
+  /// Items carry no placement: the preview draws it in Flutter.
+  static List<ClipMessage> _toMessages(List<PlaybackItem> items) => [
+    for (final item in items) item.toMessage(),
   ];
 }
 

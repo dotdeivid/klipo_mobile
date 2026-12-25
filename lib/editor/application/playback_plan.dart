@@ -1,25 +1,73 @@
+import 'dart:math' as math;
+
+import '../../engine/video_engine.dart';
 import '../domain/clip.dart';
 import '../domain/clip_transform.dart';
 import '../domain/project.dart';
 
-/// One item of the native playlist: a range of a source and where it starts
-/// on the timeline.
+/// One item of the native playlist: a range of a source (or a picture),
+/// where it starts on the timeline, the gain of its sound and its fades.
 class PlaybackItem {
   const PlaybackItem({
     required this.sourceUri,
+    required this.sourceDurationUs,
     required this.startUs,
     required this.endUs,
     required this.timelineStartUs,
     this.transform = ClipTransform.identity,
+    this.volume = 1,
+    this.isImage = false,
+    this.fadeInUs = 0,
+    this.fadeOutUs = 0,
   });
 
   final String sourceUri;
+  final int sourceDurationUs;
   final int startUs;
   final int endUs;
   final int timelineStartUs;
   final ClipTransform transform;
+  final double volume;
+  final bool isImage;
+  final int fadeInUs;
+  final int fadeOutUs;
 
   int get durationUs => endUs - startUs;
+
+  /// The same item ending at [endUs] of its source, with [fadeOutUs] at its
+  /// new end; the fade in is shortened if it no longer fits.
+  PlaybackItem cutAt(int endUs, {required int fadeOutUs}) {
+    final length = endUs - startUs;
+    final fadeOut = math.min(fadeOutUs, length);
+    return PlaybackItem(
+      sourceUri: sourceUri,
+      sourceDurationUs: sourceDurationUs,
+      startUs: startUs,
+      endUs: endUs,
+      timelineStartUs: timelineStartUs,
+      transform: transform,
+      volume: volume,
+      isImage: isImage,
+      fadeInUs: math.min(fadeInUs, length - fadeOut),
+      fadeOutUs: fadeOut,
+    );
+  }
+
+  /// The message sent to the engine.
+  ClipMessage toMessage() => ClipMessage(
+    sourceUri: sourceUri,
+    sourceDurationUs: sourceDurationUs,
+    startUs: startUs,
+    endUs: endUs,
+    volume: volume,
+    scale: transform.scale,
+    rotationDegrees: transform.rotationDegrees,
+    offsetX: transform.offsetX,
+    offsetY: transform.offsetY,
+    isImage: isImage,
+    fadeInUs: fadeInUs,
+    fadeOutUs: fadeOutUs,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -28,75 +76,162 @@ class PlaybackItem {
       other.startUs == startUs &&
       other.endUs == endUs &&
       other.timelineStartUs == timelineStartUs &&
-      other.transform == transform;
+      other.transform == transform &&
+      other.volume == volume &&
+      other.isImage == isImage &&
+      other.fadeInUs == fadeInUs &&
+      other.fadeOutUs == fadeOutUs;
 
   @override
-  int get hashCode =>
-      Object.hash(sourceUri, startUs, endUs, timelineStartUs, transform);
+  int get hashCode => Object.hash(
+    sourceUri,
+    startUs,
+    endUs,
+    timelineStartUs,
+    transform,
+    volume,
+    isImage,
+    fadeInUs,
+    fadeOutUs,
+  );
 }
 
-/// How a project is played. Consecutive clips that continue the same source
-/// exactly where the previous one ends (a split with nothing removed) become a
-/// single item, so playback crosses the cut without seeking.
+/// How a project is played. Consecutive video clips that continue the same
+/// source exactly where the previous one ends (a split with nothing removed)
+/// become a single item, so playback crosses the cut without seeking; not
+/// when a fade sits on the cut. [audioItems]
+/// play back to back from the start and are cut where the video ends.
 class PlaybackPlan {
-  PlaybackPlan(List<PlaybackItem> items) : items = List.unmodifiable(items);
+  PlaybackPlan(
+    List<PlaybackItem> items, [
+    List<PlaybackItem> audioItems = const [],
+  ]) : items = List.unmodifiable(items),
+       audioItems = List.unmodifiable(audioItems);
 
-  /// For the preview, which draws each clip's transform itself: items do
-  /// not carry it, so moving a clip does not reload the player.
+  /// For the preview, which draws each clip's transform itself and applies
+  /// the project's video mute live: items carry neither, so moving a clip or
+  /// muting does not reload the player.
   factory PlaybackPlan.of(Project project) =>
-      PlaybackPlan.ofClips(project.clips, merge: true);
+      PlaybackPlan.ofClips(project.clips, merge: true, audios: project.audios);
 
   /// For the export: contiguous clips are joined only when they are placed
   /// the same way, and each item carries its transform.
-  factory PlaybackPlan.forExport(Project project) =>
-      PlaybackPlan.ofClips(project.clips, merge: true, withTransforms: true);
+  factory PlaybackPlan.forExport(Project project) => PlaybackPlan.ofClips(
+    project.clips,
+    merge: true,
+    withTransforms: true,
+    videoMuted: project.videoMuted,
+    audios: project.audios,
+  );
 
-  /// One item per clip unless [merge] joins contiguous ones.
+  /// One item per clip unless [merge] joins contiguous ones. Clips are only
+  /// joined when they sound the same.
   factory PlaybackPlan.ofClips(
     List<Clip> clips, {
     required bool merge,
     bool withTransforms = false,
+    bool videoMuted = false,
+    List<Clip> audios = const [],
+  }) {
+    final items = _itemsOf(
+      clips,
+      merge: merge,
+      withTransforms: withTransforms,
+      volumeOf: (clip) => videoMuted ? 0.0 : clip.volume,
+    );
+    final videoEndUs = clips.fold(0, (sum, clip) => sum + clip.durationUs);
+    final audioItems = <PlaybackItem>[
+      for (final item in _itemsOf(audios, merge: merge, volumeOf: _ownVolume))
+        if (item.timelineStartUs < videoEndUs)
+          item.timelineStartUs + item.durationUs <= videoEndUs
+              ? item
+              // Cut at the video's end, which keeps nothing of a fade out.
+              : item.cutAt(
+                  item.startUs + videoEndUs - item.timelineStartUs,
+                  fadeOutUs: 0,
+                ),
+    ];
+    return PlaybackPlan(items, audioItems);
+  }
+
+  final List<PlaybackItem> items;
+  final List<PlaybackItem> audioItems;
+
+  bool sameItemsAs(PlaybackPlan other) =>
+      _sameLists(items, other.items, (a, b) => a == b) &&
+      _sameLists(audioItems, other.audioItems, (a, b) => a == b);
+
+  /// Whether both plans play the same ranges, whatever their volumes: then
+  /// a volume change can be applied without loading the player again.
+  bool sameRangesAs(PlaybackPlan other) =>
+      _sameLists(items, other.items, _sameRange) &&
+      _sameLists(audioItems, other.audioItems, _sameRange);
+
+  static double _ownVolume(Clip clip) => clip.volume;
+
+  static bool _sameRange(PlaybackItem a, PlaybackItem b) =>
+      a.sourceUri == b.sourceUri &&
+      a.startUs == b.startUs &&
+      a.endUs == b.endUs &&
+      a.timelineStartUs == b.timelineStartUs &&
+      a.transform == b.transform &&
+      a.isImage == b.isImage &&
+      a.fadeInUs == b.fadeInUs &&
+      a.fadeOutUs == b.fadeOutUs;
+
+  static bool _sameLists(
+    List<PlaybackItem> a,
+    List<PlaybackItem> b,
+    bool Function(PlaybackItem a, PlaybackItem b) same,
+  ) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!same(a[i], b[i])) return false;
+    }
+    return true;
+  }
+
+  static List<PlaybackItem> _itemsOf(
+    List<Clip> clips, {
+    required bool merge,
+    bool withTransforms = false,
+    required double Function(Clip clip) volumeOf,
   }) {
     final items = <PlaybackItem>[];
     var timelineUs = 0;
     for (final clip in clips) {
       final last = items.isEmpty ? null : items.last;
+      final volume = volumeOf(clip);
       if (merge &&
           last != null &&
+          !last.isImage &&
+          !clip.isImage &&
+          last.fadeOutUs == 0 &&
+          clip.fadeInUs == 0 &&
           last.sourceUri == clip.sourceUri &&
           last.endUs == clip.startUs &&
+          last.volume == volume &&
           (!withTransforms || last.transform == clip.transform)) {
-        items.last = PlaybackItem(
-          sourceUri: last.sourceUri,
-          startUs: last.startUs,
-          endUs: clip.endUs,
-          timelineStartUs: last.timelineStartUs,
-          transform: last.transform,
-        );
+        items.last = last.cutAt(clip.endUs, fadeOutUs: clip.fadeOutUs);
       } else {
         items.add(
           PlaybackItem(
             sourceUri: clip.sourceUri,
+            sourceDurationUs: clip.sourceDurationUs,
             startUs: clip.startUs,
             endUs: clip.endUs,
             timelineStartUs: timelineUs,
             transform: withTransforms ? clip.transform : ClipTransform.identity,
+            volume: volume,
+            isImage: clip.isImage,
+            fadeInUs: clip.fadeInUs,
+            fadeOutUs: clip.fadeOutUs,
           ),
         );
       }
       timelineUs += clip.durationUs;
     }
-    return PlaybackPlan(items);
-  }
-
-  final List<PlaybackItem> items;
-
-  bool sameItemsAs(PlaybackPlan other) {
-    if (other.items.length != items.length) return false;
-    for (var i = 0; i < items.length; i++) {
-      if (other.items[i] != items[i]) return false;
-    }
-    return true;
+    return items;
   }
 
   /// Item and offset under the timeline [positionUs]. A position on a cut

@@ -30,4 +30,25 @@ void main() {
       expect(state.focusUs, expectedUs, reason: name);
     }
   });
+
+  test('a selected audio is split and deleted instead of a clip', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final editor = container.read(editorProvider.notifier);
+    editor.open(Project([fakeClip(id: 'v')]));
+    editor.appendAudios([fakeClip(id: 'm', sourceDurationUs: 6000000)]);
+    editor.toggleSelection('m');
+
+    expect(editor.splitAt(2000000), isTrue);
+    var project = container.read(editorProvider).project;
+    expect(project.clips.single.id, 'v', reason: 'the video is not split');
+    expect(project.audios.map((a) => a.durationUs), [2000000, 4000000]);
+
+    editor.deleteSelected(playheadUs: 3000000);
+    final state = container.read(editorProvider);
+    project = state.project;
+    expect(project.audios.map((a) => a.durationUs), [4000000]);
+    expect(state.focusUs, isNull, reason: 'the playhead stays');
+    expect(project.clips.single.id, 'v');
+  });
 }

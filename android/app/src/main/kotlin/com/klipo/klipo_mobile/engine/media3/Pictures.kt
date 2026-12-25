@@ -1,0 +1,109 @@
+package com.klipo.klipo_mobile.engine.media3
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.media.ExifInterface
+import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.transformer.EditedMediaItem
+import com.klipo.klipo_mobile.engine.EngineClip
+import com.klipo.klipo_mobile.engine.EngineErrorCode
+import com.klipo.klipo_mobile.engine.EngineException
+import kotlin.math.max
+
+/** Still pictures (photos) used as clips. */
+internal object Pictures {
+    /** Frames per second written for a picture. */
+    const val FRAME_RATE = 30
+
+    /** Long side a picture is reduced to when it sets the output size. */
+    const val MAX_LONG_SIDE = 1920
+
+    fun isImage(context: Context, uri: String): Boolean =
+        context.contentResolver.getType(Uri.parse(uri))?.startsWith("image/") == true
+
+    /** Width and height as displayed, after the photo's orientation. */
+    fun displaySize(context: Context, uri: String): Pair<Int, Int> {
+        val parsed = Uri.parse(uri)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        val orientation = try {
+            context.contentResolver.openInputStream(parsed)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            context.contentResolver.openInputStream(parsed)?.use {
+                ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            } ?: ExifInterface.ORIENTATION_NORMAL
+        } catch (e: SecurityException) {
+            throw EngineException(EngineErrorCode.PERMISSION_LOST, "No permission to read $uri", e)
+        } catch (e: Exception) {
+            throw EngineException(EngineErrorCode.UNSUPPORTED_FILE, "Cannot open $uri", e)
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw EngineException(EngineErrorCode.UNSUPPORTED_FILE, "Not a picture: $uri")
+        }
+        val quarterTurn = orientation in QUARTER_TURNS
+        return if (quarterTurn) bounds.outHeight to bounds.outWidth else bounds.outWidth to bounds.outHeight
+    }
+
+    /** The picture, upright, with its long side at most [maxLongSide]. */
+    fun decode(context: Context, uri: String, maxLongSide: Int): Bitmap = try {
+        val source = ImageDecoder.createSource(context.contentResolver, Uri.parse(uri))
+        ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            val longSide = max(info.size.width, info.size.height)
+            if (longSide > maxLongSide) {
+                val scale = maxLongSide.toDouble() / longSide
+                decoder.setTargetSize(
+                    max(1, (info.size.width * scale).toInt()),
+                    max(1, (info.size.height * scale).toInt()),
+                )
+            }
+            // Thumbnails are compressed again: software memory is enough.
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        }
+    } catch (e: SecurityException) {
+        throw EngineException(EngineErrorCode.PERMISSION_LOST, "No permission to read $uri", e)
+    } catch (e: Exception) {
+        throw EngineException(EngineErrorCode.UNSUPPORTED_FILE, "Cannot decode $uri", e)
+    }
+
+    private val QUARTER_TURNS = setOf(
+        ExifInterface.ORIENTATION_ROTATE_90,
+        ExifInterface.ORIENTATION_ROTATE_270,
+        ExifInterface.ORIENTATION_TRANSPOSE,
+        ExifInterface.ORIENTATION_TRANSVERSE,
+    )
+}
+
+/** The clip's range of its source: the trimmed video, or the picture for the clip's length. */
+@OptIn(UnstableApi::class)
+internal fun EngineClip.mediaItem(): MediaItem {
+    val builder = MediaItem.Builder().setUri(sourceUri)
+    return if (isImage) {
+        builder.setImageDurationMs(durationUs / 1000).build()
+    } else {
+        builder.setClippingConfiguration(
+            MediaItem.ClippingConfiguration.Builder()
+                .setStartPositionUs(startUs)
+                .setEndPositionUs(endUs)
+                .build(),
+        ).build()
+    }
+}
+
+/**
+ * Starts an [EditedMediaItem] for the clip. A video declares its whole
+ * source length (CompositionPlayer needs it); a picture lasts the clip's
+ * length at [Pictures.FRAME_RATE].
+ */
+@OptIn(UnstableApi::class)
+internal fun EngineClip.editedItem(declareDuration: Boolean): EditedMediaItem.Builder {
+    val builder = EditedMediaItem.Builder(mediaItem())
+    if (isImage) {
+        builder.setFrameRate(Pictures.FRAME_RATE)
+    } else if (declareDuration) {
+        builder.setDurationUs(sourceDurationUs)
+    }
+    return builder
+}

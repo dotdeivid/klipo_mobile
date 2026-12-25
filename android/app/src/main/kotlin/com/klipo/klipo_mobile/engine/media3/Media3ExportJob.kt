@@ -37,7 +37,7 @@ import com.klipo.klipo_mobile.engine.ExportWarning
  * cuts exact:
  * - one untouched clip: copy the streams (no re-encoding);
  * - one trimmed clip from an MP4: copy and trim with an MP4 edit list;
- * - anything else: re-encode once, on hardware, at no less than the source
+ * - anything else (also when audios are mixed in): re-encode once, on hardware, at no less than the source
  *   bitrate, in H.265 when the source is H.265.
  * When a lighter way fails, the next one is tried. HDR is kept when the
  * device can, otherwise Transformer converts it to SDR.
@@ -46,6 +46,7 @@ import com.klipo.klipo_mobile.engine.ExportWarning
 internal class Media3ExportJob(
     private val context: Context,
     private val clips: List<EngineClip>,
+    private val audios: List<EngineClip>,
     private val canvas: CanvasAspect?,
     private val sources: Map<String, SourceFormat>,
     private val outputPath: String,
@@ -119,12 +120,15 @@ internal class Media3ExportJob(
 
     private fun chooseModes(): List<Mode> {
         // Composing on a canvas always draws new frames.
-        if (canvasPresentation != null) return listOf(Mode.REENCODE)
-        val clip = clips.singleOrNull() ?: return listOf(Mode.REENCODE)
+        // Mixing audios in produces a new soundtrack.
+        if (canvasPresentation != null || audios.isNotEmpty()) return listOf(Mode.REENCODE)
+        val clip = clips.singleOrNull()?.takeUnless { it.isImage || it.hasFades } ?: return listOf(Mode.REENCODE)
         val source = sources.getValue(clip.sourceUri)
         return when {
             clip.startUs == 0L && clip.endUs >= source.durationUs -> listOf(Mode.COPY, Mode.REENCODE)
-            source.isMp4 -> listOf(Mode.EDIT_LIST_TRIM, Mode.REENCODE)
+            // An edit list keeps the trimmed media in the file; processed
+            // sound would not line up with it.
+            source.isMp4 && clip.volume == 1f -> listOf(Mode.EDIT_LIST_TRIM, Mode.REENCODE)
             else -> listOf(Mode.REENCODE)
         }
     }
@@ -196,19 +200,27 @@ internal class Media3ExportJob(
     }
 
     private fun buildComposition(mode: Mode): Composition {
-        val items = clips.map { clip ->
-            val mediaItem = MediaItem.Builder().setUri(clip.sourceUri)
-            if (mode != Mode.COPY) {
-                mediaItem.setClippingConfiguration(
-                    MediaItem.ClippingConfiguration.Builder()
-                        .setStartPositionUs(clip.startUs)
-                        .setEndPositionUs(clip.endUs)
-                        .build(),
-                )
+        val starts = timelineStarts(clips)
+        val items = clips.mapIndexed { index, clip ->
+            val edited = if (mode == Mode.COPY) {
+                EditedMediaItem.Builder(MediaItem.fromUri(clip.sourceUri))
+            } else {
+                clip.editedItem(declareDuration = false)
             }
-            val edited = EditedMediaItem.Builder(mediaItem.build())
-            val videoEffects = listOfNotNull(canvasPresentation, placement(clip.transform))
-            if (videoEffects.isNotEmpty()) edited.setEffects(Effects(listOf(), videoEffects))
+            val videoEffects = listOfNotNull(
+                canvasPresentation,
+                placement(clip.transform),
+                clip.fadeEffect(starts[index]),
+            )
+            // Re-encoding mixes the sound, in stereo.
+            val audioEffects = if (mode == Mode.REENCODE) {
+                listOf(stereoMix()) + clip.audioEffects()
+            } else {
+                clip.audioEffects()
+            }
+            if (videoEffects.isNotEmpty() || audioEffects.isNotEmpty()) {
+                edited.setEffects(Effects(audioEffects, videoEffects))
+            }
             edited.build()
         }
         // With audio in the sequence, Transformer fills videos that have none
@@ -218,9 +230,24 @@ internal class Media3ExportJob(
         } else {
             setOf(C.TRACK_TYPE_VIDEO)
         }
-        return Composition.Builder(EditedMediaItemSequence.Builder(trackTypes).addItems(items).build())
+        val sequences = buildList {
+            add(EditedMediaItemSequence.Builder(trackTypes).addItems(items).build())
+            if (audios.isNotEmpty()) add(audioSequence())
+        }
+        return Composition.Builder(sequences)
             .setHdrMode(Composition.HDR_MODE_KEEP_HDR)
             .build()
+    }
+
+    /** The audios back to back from the start; only their sound is read. */
+    private fun audioSequence(): EditedMediaItemSequence {
+        val items = audios.map { audio ->
+            audio.editedItem(declareDuration = false)
+                .setRemoveVideo(true)
+                .setEffects(Effects(listOf(stereoMix()) + audio.audioEffects(), emptyList()))
+                .build()
+        }
+        return EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO)).addItems(items).build()
     }
 
     /**
@@ -235,8 +262,9 @@ internal class Media3ExportJob(
 
     /** Size of the composed frame, or null when the video is written as is. */
     private val outputSize: Pair<Int, Int>? by lazy {
+        // Pictures are drawn at their reduced size, never their full resolution.
         val needsFrame = canvas != null ||
-            clips.any { !it.transform.isIdentity } ||
+            clips.any { !it.transform.isIdentity || it.isImage } ||
             sources.values.map { it.displayWidth to it.displayHeight }.distinct().size > 1
         when {
             !needsFrame -> null

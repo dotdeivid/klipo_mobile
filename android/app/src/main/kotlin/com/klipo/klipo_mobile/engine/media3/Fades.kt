@@ -1,0 +1,49 @@
+package com.klipo.klipo_mobile.engine.media3
+
+import androidx.annotation.OptIn
+import androidx.media3.common.Effect
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.RgbMatrix
+import com.klipo.klipo_mobile.engine.EngineClip
+
+/**
+ * Gain at [positionUs] of a clip of [durationUs] that fades in over [fadeInUs]
+ * and out over [fadeOutUs]: 0 at the clip's edges, 1 in between.
+ */
+internal fun fadeGain(positionUs: Long, durationUs: Long, fadeInUs: Long, fadeOutUs: Long): Float {
+    var gain = 1f
+    if (fadeInUs > 0 && positionUs < fadeInUs) gain = minOf(gain, positionUs.toFloat() / fadeInUs)
+    val fromEndUs = durationUs - positionUs
+    if (fadeOutUs > 0 && fromEndUs < fadeOutUs) gain = minOf(gain, fromEndUs.toFloat() / fadeOutUs)
+    return gain.coerceIn(0f, 1f)
+}
+
+/**
+ * Darkens [clip]'s frames to black at its fades. Frames arrive with timeline
+ * times, in the preview and in the export alike, so the clip's position is
+ * the frame time minus where the clip starts on the timeline,
+ * [timelineStartUs].
+ */
+@OptIn(UnstableApi::class)
+internal class FadeToBlack(private val clip: EngineClip, private val timelineStartUs: Long) : RgbMatrix {
+    private val matrix = FloatArray(16).apply { this[15] = 1f }
+
+    override fun getMatrix(presentationTimeUs: Long, useHdr: Boolean): FloatArray {
+        val gain = fadeGain(presentationTimeUs - timelineStartUs, clip.durationUs, clip.fadeInUs, clip.fadeOutUs)
+        matrix[0] = gain
+        matrix[5] = gain
+        matrix[10] = gain
+        return matrix
+    }
+}
+
+/** The video effect for the fades of [this] clip, placed at [timelineStartUs]; null without fades. */
+@OptIn(UnstableApi::class)
+internal fun EngineClip.fadeEffect(timelineStartUs: Long): Effect? =
+    if (hasFades) FadeToBlack(this, timelineStartUs) else null
+
+/** Where each of [clips] starts when they play back to back from 0. */
+internal fun timelineStarts(clips: List<EngineClip>): LongArray =
+    LongArray(clips.size + 1).also { starts ->
+        for (i in clips.indices) starts[i + 1] = starts[i] + clips[i].durationUs
+    }

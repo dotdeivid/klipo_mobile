@@ -50,23 +50,16 @@ class ExportController extends Notifier<ExportState> {
     if (state is ExportRunning) return;
     state = const ExportRunning(0);
     // Contiguous pieces of one source, placed alike, are a single cut.
-    final clips = [
-      for (final item in PlaybackPlan.forExport(project).items)
-        ClipMessage(
-          sourceUri: item.sourceUri,
-          startUs: item.startUs,
-          endUs: item.endUs,
-          scale: item.transform.scale,
-          rotationDegrees: item.transform.rotationDegrees,
-          offsetX: item.transform.offsetX,
-          offsetY: item.transform.offsetY,
-        ),
+    final plan = PlaybackPlan.forExport(project);
+    List<ClipMessage> messages(List<PlaybackItem> items) => [
+      for (final item in items) item.toMessage(),
     ];
     try {
       await ref
           .read(videoEngineProvider)
           .startExport(
-            clips,
+            messages(plan.items),
+            audios: messages(plan.audioItems),
             canvasAspectWidth: project.canvas.aspectWidth,
             canvasAspectHeight: project.canvas.aspectHeight,
           );

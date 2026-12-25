@@ -8,17 +8,23 @@ import '../../../core/time/time_format.dart';
 import '../../application/editor_controller.dart';
 import '../../application/playback_controller.dart';
 import '../../domain/project.dart';
+import '../../domain/clip.dart' as domain;
 import '../../domain/project_edits.dart';
+import '../editor_actions.dart';
+import 'audio_waveform.dart';
 import 'thumbnail_tile.dart';
 import 'timeline_layout.dart';
 
 enum _Gesture { none, scroll, pinch, trim }
 
-/// Thumbnail strip under a fixed, centered playhead.
+/// Thumbnail strip under a fixed, centered playhead, with a time ruler on
+/// top, a button to mute every video before the first clip and one to add
+/// videos after the last. Below it, the audio row: audios back to back from
+/// the start, dimmed past the video's end, where they are cut.
 ///
 /// Dragging moves the strip and scrubs the preview, a fling keeps it moving,
-/// and a pinch zooms around the playhead. Tapping a clip selects it; dragging
-/// one of its handles trims it. During playback the strip follows the
+/// and a pinch zooms around the playhead. Tapping a clip or audio selects
+/// it; dragging one of its handles trims it. During playback the strip follows the
 /// position. Scrolling only moves a transform: the tiles are rebuilt only
 /// when the visible window crosses half a viewport.
 class TimelineView extends ConsumerStatefulWidget {
@@ -30,9 +36,15 @@ class TimelineView extends ConsumerStatefulWidget {
 
 class _TimelineViewState extends ConsumerState<TimelineView>
     with TickerProviderStateMixin {
-  static const _height = 96.0;
+  static const _rulerHeight = 20.0;
   static const _stripHeight = 56.0;
-  static const _stripTop = (_height - _stripHeight) / 2;
+  static const _stripTop = _rulerHeight + 8;
+  static const _audioHeight = 40.0;
+  static const _audioTop = _stripTop + _stripHeight + 8;
+  static const _height = _audioTop + _audioHeight + 8;
+  static const _addButtonGapPx = 10.0;
+  static const _muteButtonSizePx = 36.0;
+  static const _muteButtonGapPx = 12.0;
   static const _clipGapPx = 1.0;
   static const _handleWidthPx = 14.0;
   static const _handleHitSlopPx = 18.0;
@@ -64,6 +76,8 @@ class _TimelineViewState extends ConsumerState<TimelineView>
   late TimelineLayout _layout;
   Project? _laidOutProject;
   String? _selectedClipId;
+  bool _videoMuted = false;
+  bool _trimming = false;
 
   _Gesture _gesture = _Gesture.none;
   bool _flinging = false;
@@ -98,6 +112,11 @@ class _TimelineViewState extends ConsumerState<TimelineView>
     final editor = ref.watch(editorProvider);
     final project = editor.project;
     _selectedClipId = editor.selectedClipId;
+    // Silent when muted or when every video is at 0 %.
+    _videoMuted =
+        project.videoMuted ||
+        project.clips.every((clip) => clip.isImage || clip.volume == 0);
+    _trimming = editor.trim != null;
     ref.listen(playbackProvider.select((s) => s.isPlaying), (_, isPlaying) {
       if (isPlaying) {
         if (!_follow.isActive) _follow.start();
@@ -118,7 +137,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
       builder: (context, constraints) {
         _viewportWidth = constraints.maxWidth;
         // Zoom limits stay fixed while a trim changes the duration.
-        if (_gesture != _Gesture.trim) _updateZoomLimits(project.durationUs);
+        if (_gesture != _Gesture.trim) _updateZoomLimits(project.timelineEndUs);
         _layout = TimelineLayout(
           project: project,
           pxPerSecond: _pxPerSecond!,
@@ -140,14 +159,14 @@ class _TimelineViewState extends ConsumerState<TimelineView>
               .ceil(),
         );
 
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapUp: _onTapUp,
-          onScaleStart: _onScaleStart,
-          onScaleUpdate: _onScaleUpdate,
-          onScaleEnd: _onScaleEnd,
-          child: SizedBox(
-            height: _height,
+        return SizedBox(
+          height: _height,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapUp: _onTapUp,
+            onScaleStart: _onScaleStart,
+            onScaleUpdate: _onScaleUpdate,
+            onScaleEnd: _onScaleEnd,
             child: ClipRect(
               child: Stack(
                 children: [
@@ -167,6 +186,14 @@ class _TimelineViewState extends ConsumerState<TimelineView>
                       ),
                     ),
                   ),
+                  // Outside the moving layer so they stay tappable wherever
+                  // the strip is.
+                  Positioned.fill(
+                    child: AnimatedBuilder(
+                      animation: _scrollPx,
+                      builder: (context, _) => _buildStripButtons(),
+                    ),
+                  ),
                   const Center(child: _Playhead(height: _height)),
                 ],
               ),
@@ -181,92 +208,222 @@ class _TimelineViewState extends ConsumerState<TimelineView>
     // Half a viewport of margin on each side of what is visible.
     final fromPx = (window - 2) * _halfViewport;
     final toPx = (window + 3) * _halfViewport;
+    final totalPx = _layout.scrollWidthPx;
+    final rulerFromPx = math.max(0.0, fromPx);
+    final rulerToPx = math.min(totalPx, toPx);
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        for (final span in _layout.visibleClips(fromPx, toPx))
+        if (rulerToPx > rulerFromPx)
           Positioned(
-            key: ValueKey(span.clip.id),
-            left: span.leftPx + _clipGapPx,
-            top: _stripTop,
-            width: math.max(0, span.widthPx - 2 * _clipGapPx),
-            height: _stripHeight,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Positioned.fill(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        for (final tile in span.tiles)
-                          Positioned(
-                            key: ValueKey(tile.timeUs),
-                            left: tile.leftPx - _clipGapPx,
-                            top: 0,
-                            bottom: 0,
-                            // Slight overlap hides seams between tiles.
-                            width: tile.widthPx + 0.5,
-                            child: ThumbnailTile(
-                              uri: span.clip.sourceUri,
-                              timeUs: tile.timeUs,
-                              minShortEdgePx: shortEdgePx,
-                              exact: _layout.exactFrames,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
+            left: rulerFromPx,
+            top: 0,
+            width: rulerToPx - rulerFromPx,
+            height: _rulerHeight,
+            child: IgnorePointer(
+              child: CustomPaint(
+                painter: _RulerPainter(
+                  fromPx: rulerFromPx,
+                  pxPerSecond: _layout.pxPerSecond,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
-                if (span.activeLeftPx > 0)
-                  Positioned(
-                    left: 0,
-                    top: 0,
-                    bottom: 0,
-                    width: span.activeLeftPx,
-                    child: const _TrimmedShade(),
-                  ),
-                if (span.activeRightPx < span.widthPx)
-                  Positioned(
-                    left: span.activeRightPx,
-                    top: 0,
-                    bottom: 0,
-                    right: 0,
-                    child: const _TrimmedShade(),
-                  ),
-                if (span.clip.id == _selectedClipId) ...[
-                  Positioned(
-                    left: span.activeLeftPx,
-                    width: span.activeRightPx - span.activeLeftPx,
-                    top: 0,
-                    bottom: 0,
-                    child: const _SelectionFrame(),
-                  ),
-                  Positioned(
-                    left: span.activeLeftPx,
-                    top: 0,
-                    bottom: 0,
-                    width: _handleWidthPx,
-                    child: const _TrimHandle(edge: TrimEdge.start),
-                  ),
-                  Positioned(
-                    left: span.activeRightPx - _handleWidthPx,
-                    top: 0,
-                    bottom: 0,
-                    width: _handleWidthPx,
-                    child: const _TrimHandle(edge: TrimEdge.end),
-                  ),
-                  Positioned(
-                    right:
-                        span.widthPx - span.activeRightPx + _handleWidthPx + 4,
-                    top: 4,
-                    child: _DurationBadge(span.clip.durationUs),
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
+        for (final span in _layout.visibleClips(fromPx, toPx))
+          _spanBox(
+            span,
+            top: _stripTop,
+            height: _stripHeight,
+            content: ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  for (final tile in span.tiles)
+                    Positioned(
+                      key: ValueKey(tile.slot),
+                      left: tile.leftPx - _clipGapPx,
+                      top: 0,
+                      bottom: 0,
+                      // Slight overlap hides seams between tiles.
+                      width: tile.widthPx + 0.5,
+                      child: ThumbnailTile(
+                        uri: span.clip.sourceUri,
+                        timeUs: tile.timeUs,
+                        minShortEdgePx: shortEdgePx,
+                        exact: _layout.exactFrames,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        for (final span in _layout.visibleAudios(fromPx, toPx))
+          _spanBox(
+            span,
+            top: _audioTop,
+            height: _audioHeight,
+            content: _AudioBar(
+              name: span.clip.name ?? 'Audio',
+              inset: span.clip.id == _selectedClipId ? _handleWidthPx + 4 : 8,
+              waveform: AudioWaveform(
+                uri: span.clip.sourceUri,
+                fromUs: span.fromUs,
+                pxPerUs: _layout.pxPerUs,
+                visibleFromPx: fromPx - span.leftPx,
+                visibleToPx: toPx - span.leftPx,
+                color: Theme.of(context).colorScheme.onTertiaryContainer
+                    .withValues(alpha: 0.35),
+              ),
+            ),
+            // Past the video's end the audio is not played.
+            cutFromPx: _layout.totalWidthPx - span.leftPx,
+          ),
+      ],
+    );
+  }
+
+  /// A clip or audio with its [content], trim shades, badges and, when
+  /// selected, its frame and handles. Everything from [cutFromPx] (relative
+  /// to the span) on is dimmed.
+  Widget _spanBox(
+    ClipSpan span, {
+    required double top,
+    required double height,
+    required Widget content,
+    double? cutFromPx,
+  }) {
+    return Positioned(
+      key: ValueKey(span.clip.id),
+      left: span.leftPx + _clipGapPx,
+      top: top,
+      width: math.max(0, span.widthPx - 2 * _clipGapPx),
+      height: height,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(child: content),
+          if (span.clip.fadeInUs > 0 || span.clip.fadeOutUs > 0)
+            Positioned(
+              left: span.activeLeftPx,
+              width: span.activeRightPx - span.activeLeftPx,
+              top: 0,
+              bottom: 0,
+              child: IgnorePointer(
+                child: CustomPaint(
+                  painter: _FadePainter(
+                    fadeInPx: span.clip.fadeInUs * _layout.pxPerUs,
+                    fadeOutPx: span.clip.fadeOutUs * _layout.pxPerUs,
+                  ),
+                ),
+              ),
+            ),
+          if (cutFromPx != null && cutFromPx < span.widthPx)
+            Positioned(
+              left: math.max(0, cutFromPx),
+              top: 0,
+              bottom: 0,
+              right: 0,
+              child: const _CutShade(),
+            ),
+          if (span.activeLeftPx > 0)
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: span.activeLeftPx,
+              child: const _TrimmedShade(),
+            ),
+          if (span.activeRightPx < span.widthPx)
+            Positioned(
+              left: span.activeRightPx,
+              top: 0,
+              bottom: 0,
+              right: 0,
+              child: const _TrimmedShade(),
+            ),
+          if (span.clip.volume != 1)
+            Positioned(
+              right:
+                  span.widthPx -
+                  span.activeRightPx +
+                  (span.clip.id == _selectedClipId ? _handleWidthPx + 4 : 4),
+              bottom: 4,
+              child: _VolumeBadge(span.clip),
+            ),
+          if (span.clip.id == _selectedClipId) ...[
+            Positioned(
+              left: span.activeLeftPx,
+              width: span.activeRightPx - span.activeLeftPx,
+              top: 0,
+              bottom: 0,
+              child: const _SelectionFrame(),
+            ),
+            Positioned(
+              left: span.activeLeftPx,
+              top: 0,
+              bottom: 0,
+              width: _handleWidthPx,
+              child: const _TrimHandle(edge: TrimEdge.start),
+            ),
+            Positioned(
+              left: span.activeRightPx - _handleWidthPx,
+              top: 0,
+              bottom: 0,
+              width: _handleWidthPx,
+              child: const _TrimHandle(edge: TrimEdge.end),
+            ),
+            Positioned(
+              right: span.widthPx - span.activeRightPx + _handleWidthPx + 4,
+              top: 4,
+              child: _DurationBadge(span.clip.durationUs),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// The mute button before the first clip, the add buttons after the last
+  /// clip and audio, placed where the strip currently is.
+  Widget _buildStripButtons() {
+    final stripLeftPx = _halfViewport - _scrollPx.value;
+    final noAudios = _layout.project.audios.isEmpty;
+    return Stack(
+      children: [
+        Positioned(
+          left: stripLeftPx - _muteButtonGapPx - _muteButtonSizePx,
+          top: _stripTop + (_stripHeight - _muteButtonSizePx) / 2,
+          width: _muteButtonSizePx,
+          height: _muteButtonSizePx,
+          child: _VideoMuteButton(
+            muted: _videoMuted,
+            onPressed: _trimming
+                ? null
+                : ref.read(editorProvider.notifier).toggleVideoMuted,
+          ),
+        ),
+        Positioned(
+          left: stripLeftPx + _layout.totalWidthPx + _addButtonGapPx,
+          top: _stripTop,
+          width: _stripHeight * 0.8,
+          height: _stripHeight,
+          child: _AddButton(onPressed: () => addVideos(context, ref)),
+        ),
+        Positioned(
+          left: stripLeftPx + (noAudios ? 0 : _layout.audiosWidthPx + 10),
+          top: _audioTop,
+          height: _audioHeight,
+          child: noAudios
+              ? _AddAudioButton(
+                  onPressed: _trimming ? null : () => addAudio(context, ref),
+                )
+              : SizedBox(
+                  width: _audioHeight,
+                  child: _AddButton(onPressed: () => addAudio(context, ref)),
+                ),
+        ),
       ],
     );
   }
@@ -287,7 +444,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
   // Scrolling
 
   void _setScroll(double px, {required bool scrub}) {
-    final value = px.clamp(0.0, _layout.totalWidthPx);
+    final value = px.clamp(0.0, _layout.scrollWidthPx);
     _scrollPx.value = value;
     if (_halfViewport > 0) _window.value = (value / _halfViewport).floor();
     if (scrub) {
@@ -326,16 +483,23 @@ class _TimelineViewState extends ConsumerState<TimelineView>
     final notifier = ref.read(editorProvider.notifier);
     final x = _timelineX(details.localPosition);
     final y = details.localPosition.dy;
+    final project = _layout.project;
     final onStrip = y >= _stripTop && y <= _stripTop + _stripHeight;
-    if (!onStrip || x < 0 || x >= _layout.totalWidthPx) {
+    final onAudios = y >= _audioTop && y <= _audioTop + _audioHeight;
+    final track = onStrip
+        ? project.clips
+        : onAudios
+        ? project.audios
+        : const <domain.Clip>[];
+    final trackWidthPx = onStrip ? _layout.totalWidthPx : _layout.audiosWidthPx;
+    final location = x < 0 || x >= trackWidthPx
+        ? null
+        : locateIn(track, (x / _layout.pxPerUs).round());
+    if (location == null) {
       if (_selectedClipId != null) notifier.toggleSelection(null);
       return;
     }
-    final project = _layout.project;
-    final location = project.locate((x / _layout.pxPerUs).round());
-    if (location != null) {
-      notifier.toggleSelection(project.clips[location.clipIndex].id);
-    }
+    notifier.toggleSelection(track[location.clipIndex].id);
   }
 
   /// The handle of the selected clip under [local], if any.
@@ -343,15 +507,21 @@ class _TimelineViewState extends ConsumerState<TimelineView>
     final clipId = _selectedClipId;
     if (clipId == null) return null;
     final project = _layout.project;
-    final index = project.indexOfClip(clipId);
-    if (index < 0) return null;
+    final clip = project.findClip(clipId);
+    if (clip == null) return null;
+    final audioIndex = project.indexOfAudio(clipId);
+    final audio = audioIndex >= 0;
+    final top = audio ? _audioTop : _stripTop;
+    final height = audio ? _audioHeight : _stripHeight;
+    // The rows are close: vertically, the slop must not reach the other row.
+    const rowSlopPx = 6.0;
     final y = local.dy;
-    if (y < _stripTop - _handleHitSlopPx ||
-        y > _stripTop + _stripHeight + _handleHitSlopPx) {
-      return null;
-    }
-    final leftPx = project.clipStartUs(index) * _layout.pxPerUs;
-    final rightPx = leftPx + project.clips[index].durationUs * _layout.pxPerUs;
+    if (y < top - rowSlopPx || y > top + height + rowSlopPx) return null;
+    final startUs = audio
+        ? project.audioStartUs(audioIndex)
+        : project.clipStartUs(project.indexOfClip(clipId));
+    final leftPx = startUs * _layout.pxPerUs;
+    final rightPx = leftPx + clip.durationUs * _layout.pxPerUs;
     final x = _timelineX(local);
     const center = _handleWidthPx / 2;
     final toStart = (x - (leftPx + center)).abs();
@@ -372,7 +542,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
       _gesture = _Gesture.trim;
       _follow.stop();
       final clipId = _selectedClipId!;
-      final clip = _layout.project.clips[_layout.project.indexOfClip(clipId)];
+      final clip = _layout.project.findClip(clipId)!;
       _trimStartFocalX = details.localFocalPoint.dx;
       _trimBaseEdgeUs = edge == TrimEdge.start ? clip.startUs : clip.endUs;
       ref.read(editorProvider.notifier).beginTrim(clipId, edge);
@@ -459,7 +629,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
   }
 
   void _onFlingTick() {
-    final atBound = _fling.value <= 0 || _fling.value >= _layout.totalWidthPx;
+    final atBound = _fling.value <= 0 || _fling.value >= _layout.scrollWidthPx;
     _setScroll(_fling.value, scrub: true);
     if (atBound) {
       _stopFling();
@@ -523,6 +693,33 @@ class _DurationBadge extends StatelessWidget {
   final int durationUs;
 
   @override
+  Widget build(BuildContext context) =>
+      _Badge(child: Text(formatClipDuration(durationUs)));
+}
+
+/// The clip's own volume when it is not the original one.
+class _VolumeBadge extends StatelessWidget {
+  const _VolumeBadge(this.clip);
+
+  final domain.Clip clip;
+
+  @override
+  Widget build(BuildContext context) {
+    return _Badge(
+      child: clip.volume == 0
+          ? const Icon(Icons.volume_off, size: 13, color: Colors.white)
+          : Text('${(clip.volume * 100).round()} %'),
+    );
+  }
+}
+
+/// Small white-on-dark label drawn over the thumbnails.
+class _Badge extends StatelessWidget {
+  const _Badge({required this.child});
+
+  final Widget child;
+
+  @override
   Widget build(BuildContext context) {
     return IgnorePointer(
       child: DecoratedBox(
@@ -532,19 +729,289 @@ class _DurationBadge extends StatelessWidget {
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-          child: Text(
-            formatClipDuration(durationUs),
+          child: DefaultTextStyle(
             style: const TextStyle(
               color: Colors.white,
               fontSize: 11,
               fontWeight: FontWeight.w600,
               fontFeatures: [FontFeature.tabularFigures()],
             ),
+            child: child,
           ),
         ),
       ),
     );
   }
+}
+
+/// Mutes or restores the sound of every video; sits before the first clip.
+class _VideoMuteButton extends StatelessWidget {
+  const _VideoMuteButton({required this.muted, required this.onPressed});
+
+  final bool muted;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: muted ? 'Activar sonido de los videos' : 'Silenciar videos',
+      child: Material(
+        color: scheme.surfaceContainerHighest,
+        shape: const CircleBorder(),
+        child: InkWell(
+          onTap: onPressed,
+          customBorder: const CircleBorder(),
+          child: Icon(
+            muted ? Icons.volume_off_outlined : Icons.volume_up_outlined,
+            size: 20,
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// An audio in the audio row: its name over its waveform on a colored bar.
+/// [inset] keeps the name clear of the trim handle.
+class _AudioBar extends StatelessWidget {
+  const _AudioBar({
+    required this.name,
+    required this.inset,
+    required this.waveform,
+  });
+
+  final String name;
+  final double inset;
+  final Widget waveform;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.tertiaryContainer,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            top: 4,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: waveform,
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.only(left: inset, right: 8, top: 3),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.music_note,
+                  size: 12,
+                  color: scheme.onTertiaryContainer,
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: scheme.onTertiaryContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shows a clip's fades as dark wedges: from the bottom corner up to full
+/// height where the fade in ends, and down again over the fade out.
+class _FadePainter extends CustomPainter {
+  const _FadePainter({required this.fadeInPx, required this.fadeOutPx});
+
+  final double fadeInPx;
+  final double fadeOutPx;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final shade = Paint()..color = Colors.black.withValues(alpha: 0.45);
+    final line = Paint()
+      ..color = Colors.white
+      ..strokeWidth = 1.5
+      ..style = PaintingStyle.stroke;
+    if (fadeInPx > 0) {
+      final wedge = Path()
+        ..moveTo(0, 0)
+        ..lineTo(fadeInPx, 0)
+        ..lineTo(0, size.height)
+        ..close();
+      canvas
+        ..drawPath(wedge, shade)
+        ..drawLine(Offset(0, size.height), Offset(fadeInPx, 0), line);
+    }
+    if (fadeOutPx > 0) {
+      final right = size.width;
+      final wedge = Path()
+        ..moveTo(right, 0)
+        ..lineTo(right - fadeOutPx, 0)
+        ..lineTo(right, size.height)
+        ..close();
+      canvas
+        ..drawPath(wedge, shade)
+        ..drawLine(
+          Offset(right, size.height),
+          Offset(right - fadeOutPx, 0),
+          line,
+        );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_FadePainter old) =>
+      old.fadeInPx != fadeInPx || old.fadeOutPx != fadeOutPx;
+}
+
+/// Fades the part of an audio that passes the video's end.
+class _CutShade extends StatelessWidget {
+  const _CutShade();
+
+  @override
+  Widget build(BuildContext context) {
+    final surface = Theme.of(context).colorScheme.surface;
+    return IgnorePointer(
+      child: ClipRRect(
+        borderRadius: const BorderRadius.horizontal(right: Radius.circular(6)),
+        child: ColoredBox(color: surface.withValues(alpha: 0.65)),
+      ),
+    );
+  }
+}
+
+/// Shown in the empty audio row, where the first audio will start.
+class _AddAudioButton extends StatelessWidget {
+  const _AddAudioButton({required this.onPressed});
+
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(6),
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(6),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.add, size: 18, color: scheme.onSurfaceVariant),
+              const SizedBox(width: 6),
+              Text(
+                'Agregar audio',
+                style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Adds videos after the last clip.
+class _AddButton extends StatelessWidget {
+  const _AddButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(6),
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(6),
+        child: Icon(Icons.add, color: scheme.onSurface),
+      ),
+    );
+  }
+}
+
+/// Time marks along the strip: a labelled mark every few seconds and dots
+/// between them, spaced for the current zoom. [fromPx] is the timeline x
+/// of the painter's left edge.
+class _RulerPainter extends CustomPainter {
+  _RulerPainter({
+    required this.fromPx,
+    required this.pxPerSecond,
+    required this.color,
+  });
+
+  /// Seconds between labels; the first one that leaves enough room is used.
+  static const _labelSteps = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800];
+  static const _minLabelSpacingPx = 72.0;
+  static const _dotsPerLabel = 4;
+
+  final double fromPx;
+  final double pxPerSecond;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stepSeconds = _labelSteps.firstWhere(
+      (step) => step * pxPerSecond >= _minLabelSpacingPx,
+      orElse: () => _labelSteps.last,
+    );
+    final labelPx = stepSeconds * pxPerSecond;
+    final dotPx = labelPx / (_dotsPerLabel + 1);
+    final dot = Paint()..color = color.withValues(alpha: 0.6);
+    final first = (fromPx / dotPx).floor();
+    final last = ((fromPx + size.width) / dotPx).ceil();
+    for (var i = first; i <= last; i++) {
+      final x = i * dotPx - fromPx;
+      if (x < 0 || x > size.width) continue;
+      if (i % (_dotsPerLabel + 1) == 0) {
+        final seconds = i ~/ (_dotsPerLabel + 1) * stepSeconds;
+        final text = TextPainter(
+          text: TextSpan(
+            text: formatTimecode(seconds * Duration.microsecondsPerSecond),
+            style: TextStyle(
+              color: color,
+              fontSize: 10,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        text.paint(
+          canvas,
+          Offset(x - text.width / 2, (size.height - text.height) / 2),
+        );
+      } else {
+        canvas.drawCircle(Offset(x, size.height / 2), 1.2, dot);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RulerPainter old) =>
+      old.fromPx != fromPx ||
+      old.pxPerSecond != pxPerSecond ||
+      old.color != color;
 }
 
 /// Darkens media that the current drag is trimming away.

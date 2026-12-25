@@ -1,10 +1,14 @@
 package com.klipo.klipo_mobile.bridge
 
-import com.klipo.klipo_mobile.picker.VideoPicker
+import com.klipo.klipo_mobile.picker.MediaPicker
 
-/** Adapts the Pigeon [VideoPickerApi] to the [VideoPicker]. */
-class PickerBridge(private val picker: VideoPicker) : VideoPickerApi {
-    override suspend fun pickVideo(): String? = picker.pick()
+/** Adapts the Pigeon [VideoPickerApi] to the [MediaPicker]. */
+class PickerBridge(private val picker: MediaPicker) : VideoPickerApi {
+    override suspend fun pickMedia(): String? = picker.pick()
 
-    override suspend fun pickVideos(): List<String> = picker.pickMany()
+    override suspend fun pickManyMedia(): List<String> = picker.pickMany()
+
+    override suspend fun pickVideoFile(): String? = picker.pickVideoFile()
+
+    override suspend fun pickAudios(): List<String> = picker.pickAudios()
 }

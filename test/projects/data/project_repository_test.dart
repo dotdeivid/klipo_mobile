@@ -28,7 +28,19 @@ void main() {
             ], CanvasFormat.portrait9x16)
             .splitAt(4000000, newId: () => 'b')
             .trimEnd('b', 8000000)
-            .setTransform('b', placed);
+            .setTransform('b', placed)
+            .setVolume('a', 1.5)
+            .setVolume('b', 0)
+            .copyWith(videoMuted: true)
+            .append([
+              fakeClip(id: 'p', sourceUri: 'content://p', isImage: true),
+            ])
+            .setFades('a', fadeInUs: 1000000)
+            .appendAudios([
+              fakeClip(id: 'm', sourceUri: 'content://m', name: 'Song'),
+            ])
+            .setVolume('m', 0.5)
+            .setFades('m', fadeOutUs: 2000000);
     await repository.save(
       SavedProject(id: 'old', updatedAt: DateTime(2026, 1, 1), project: edited),
     );
@@ -53,15 +65,38 @@ void main() {
     for (final content in cases.values) {
       await File('${directory.path}/bad${n++}.json').writeAsString(content);
     }
+    // Saved before clips had sound settings.
+    await File('${directory.path}/v1.json').writeAsString(
+      '{"version":1,"id":"v1","updatedAt":"2025-01-01T00:00:00Z",'
+      '"canvas":"square","clips":[{"id":"c","sourceUri":"u",'
+      '"sourceDurationUs":10,"sourceAspectRatio":1,"startUs":0,"endUs":10,'
+      '"limitStartUs":0,"limitEndUs":10}]}',
+    );
 
     final listed = await repository.list();
-    expect(listed.map((p) => p.id), ['new', 'old'], reason: 'bad files skip');
-    final restored = listed.last.project;
+    expect(listed.map((p) => p.id), [
+      'new',
+      'old',
+      'v1',
+    ], reason: 'bad files skip');
+    final restored = listed[1].project;
     expect(restored.canvas, CanvasFormat.portrait9x16);
-    expect(restored.clips, edited.clips, reason: 'ranges and transforms');
+    expect(
+      restored.clips,
+      edited.clips,
+      reason: 'ranges, transforms, sound, pictures, fades',
+    );
+    expect(restored.audios, edited.audios);
+    expect(restored.videoMuted, isTrue);
+    final v1 = listed.last.project;
+    expect(
+      (v1.videoMuted, v1.clips.single.volume, v1.audios.length),
+      (false, 1.0, 0),
+      reason: 'version 1 files open with the original sound and no audios',
+    );
 
     await repository.delete('new');
-    expect((await repository.list()).map((p) => p.id), ['old']);
+    expect((await repository.list()).map((p) => p.id), ['old', 'v1']);
     expect(
       () => repository.save(
         SavedProject(id: '../x', updatedAt: DateTime(2026), project: edited),

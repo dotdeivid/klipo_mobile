@@ -8,6 +8,7 @@ import com.klipo.klipo_mobile.engine.EngineClip
 import com.klipo.klipo_mobile.engine.ExportWarning
 import com.klipo.klipo_mobile.export.ExportCoordinator
 import com.klipo.klipo_mobile.export.ExportEvents
+import com.klipo.klipo_mobile.export.ExportRequest
 import com.klipo.klipo_mobile.engine.EngineException
 import com.klipo.klipo_mobile.engine.PlaybackState
 import com.klipo.klipo_mobile.engine.PreviewListener
@@ -52,7 +53,14 @@ class EngineBridge(
             height = info.height.toLong(),
             rotationDegrees = info.rotationDegrees.toLong(),
             hasAudio = info.hasAudio,
+            isImage = info.isImage,
         )
+    }
+
+    override suspend fun audioLevels(uri: String, stepUs: Long): ByteArray = try {
+        engine.audioLevels(uri, stepUs)
+    } catch (e: EngineException) {
+        throw e.toApiError()
     }
 
     override fun createPreview(): Long {
@@ -63,11 +71,28 @@ class EngineBridge(
         return newProducer.id()
     }
 
-    override fun setClips(clips: List<ClipMessage>, clipIndex: Long, positionInClipUs: Long) {
+    override suspend fun probeAudio(uri: String): AudioSourceMessage {
+        val source = try {
+            engine.probeAudio(uri)
+        } catch (e: EngineException) {
+            throw e.toApiError()
+        }
+        return AudioSourceMessage(uri = source.uri, name = source.name, durationUs = source.durationUs)
+    }
+
+    override fun setClips(
+        clips: List<ClipMessage>,
+        audios: List<ClipMessage>,
+        clipIndex: Long,
+        positionInClipUs: Long,
+        canvasAspectRatio: Double,
+    ) {
         requirePreview().setClips(
-            clips.map { EngineClip(it.sourceUri, it.startUs, it.endUs) },
+            clips.map { it.toEngineClip() },
+            audios.map { it.toEngineClip() },
             clipIndex.toInt(),
             positionInClipUs,
+            canvasAspectRatio,
         )
     }
 
@@ -79,6 +104,9 @@ class EngineBridge(
         requirePreview().seekTo(clipIndex.toInt(), positionInClipUs)
 
     override fun setScrubbing(enabled: Boolean) = requirePreview().setScrubbing(enabled)
+
+    override fun setVolumes(volumes: List<Double>, audioVolumes: List<Double>, muted: Boolean) =
+        requirePreview().setVolumes(volumes.map { it.toFloat() }, audioVolumes.map { it.toFloat() }, muted)
 
     override suspend fun thumbnail(
         requestId: Long,
@@ -112,7 +140,12 @@ class EngineBridge(
         }
     }
 
-    override fun startExport(clips: List<ClipMessage>, canvasAspectWidth: Long, canvasAspectHeight: Long) {
+    override fun startExport(
+        clips: List<ClipMessage>,
+        audios: List<ClipMessage>,
+        canvasAspectWidth: Long,
+        canvasAspectHeight: Long,
+    ) {
         preview?.releaseDecoders()
         onExportStarting()
         try {
@@ -121,20 +154,10 @@ class EngineBridge(
             } else {
                 null
             }
-            val engineClips = clips.map {
-                EngineClip(
-                    sourceUri = it.sourceUri,
-                    startUs = it.startUs,
-                    endUs = it.endUs,
-                    transform = ClipTransform(
-                        scale = it.scale.toFloat(),
-                        rotationDegrees = it.rotationDegrees.toFloat(),
-                        offsetX = it.offsetX.toFloat(),
-                        offsetY = it.offsetY.toFloat(),
-                    ),
-                )
-            }
-            ExportCoordinator.start(context, engineClips, canvas)
+            ExportCoordinator.start(
+                context,
+                ExportRequest(clips.map { it.toEngineClip() }, audios.map { it.toEngineClip() }, canvas),
+            )
         } catch (e: EngineException) {
             throw e.toApiError()
         }
@@ -185,6 +208,23 @@ class EngineBridge(
 
     private fun requirePreview(): VideoPreview =
         preview ?: throw EngineApiError("no_preview", "createPreview() was not called")
+
+    private fun ClipMessage.toEngineClip() = EngineClip(
+        sourceUri = sourceUri,
+        sourceDurationUs = sourceDurationUs,
+        startUs = startUs,
+        endUs = endUs,
+        volume = volume.toFloat(),
+        transform = ClipTransform(
+            scale = scale.toFloat(),
+            rotationDegrees = rotationDegrees.toFloat(),
+            offsetX = offsetX.toFloat(),
+            offsetY = offsetY.toFloat(),
+        ),
+        isImage = isImage,
+        fadeInUs = fadeInUs,
+        fadeOutUs = fadeOutUs,
+    )
 
     private val previewListener = object : PreviewListener {
         override fun onPlaybackState(state: PlaybackState) = send {

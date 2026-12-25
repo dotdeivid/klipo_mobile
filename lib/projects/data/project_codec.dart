@@ -7,14 +7,18 @@ import '../domain/saved_project.dart';
 /// JSON form of a [SavedProject]. Bump [version] when the shape changes and
 /// keep reading the older ones.
 abstract final class ProjectCodec {
-  static const version = 1;
+  /// 2 added clip volume and the project's video mute; 3 added audios,
+  /// pictures and fades.
+  static const version = 3;
 
   static Map<String, Object?> encode(SavedProject saved) => {
     'version': version,
     'id': saved.id,
     'updatedAt': saved.updatedAt.toUtc().toIso8601String(),
     'canvas': saved.project.canvas.name,
+    'videoMuted': saved.project.videoMuted,
     'clips': [for (final clip in saved.project.clips) _encodeClip(clip)],
+    'audios': [for (final audio in saved.project.audios) _encodeClip(audio)],
   };
 
   /// Throws [FormatException] when [json] is not a project this app reads.
@@ -37,6 +41,11 @@ abstract final class ProjectCodec {
             (format) => format.name == canvasName,
             orElse: () => CanvasFormat.original,
           ),
+          json['videoMuted'] as bool? ?? false,
+          [
+            for (final audio in json['audios'] as List<Object?>? ?? const [])
+              _decodeClip(audio as Map<String, Object?>),
+          ],
         ),
       );
     } on FormatException {
@@ -56,6 +65,11 @@ abstract final class ProjectCodec {
     'endUs': clip.endUs,
     'limitStartUs': clip.limitStartUs,
     'limitEndUs': clip.limitEndUs,
+    'volume': clip.volume,
+    if (clip.name != null) 'name': clip.name,
+    if (clip.isImage) 'image': true,
+    if (clip.fadeInUs > 0) 'fadeInUs': clip.fadeInUs,
+    if (clip.fadeOutUs > 0) 'fadeOutUs': clip.fadeOutUs,
     'transform': {
       'scale': clip.transform.scale,
       'rotationDegrees': clip.transform.rotationDegrees,
@@ -75,6 +89,11 @@ abstract final class ProjectCodec {
       endUs: json['endUs'] as int,
       limitStartUs: json['limitStartUs'] as int,
       limitEndUs: json['limitEndUs'] as int,
+      volume: (json['volume'] as num?)?.toDouble() ?? 1,
+      name: json['name'] as String?,
+      isImage: json['image'] as bool? ?? false,
+      fadeInUs: json['fadeInUs'] as int? ?? 0,
+      fadeOutUs: json['fadeOutUs'] as int? ?? 0,
       transform: transform == null
           ? ClipTransform.identity
           : ClipTransform(

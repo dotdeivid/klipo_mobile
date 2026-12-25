@@ -1,6 +1,9 @@
 package com.klipo.klipo_mobile.engine
 
-/** Technical description of a source video. Times are in microseconds. */
+/**
+ * Technical description of a source video or picture. Times are in
+ * microseconds; a picture has no duration (0) and is already upright.
+ */
 data class MediaInfo(
     val uri: String,
     val durationUs: Long,
@@ -8,15 +11,35 @@ data class MediaInfo(
     val height: Int,
     val rotationDegrees: Int,
     val hasAudio: Boolean,
+    val isImage: Boolean = false,
 )
 
-/** A trimmed range of a source video, in microseconds. */
+/** The sound of a file: an audio file or the soundtrack of a video. */
+data class AudioSource(
+    val uri: String,
+    /** File name without its extension. */
+    val name: String,
+    val durationUs: Long,
+)
+
 data class EngineClip(
     val sourceUri: String,
+    /** Length of the whole source, before trimming. */
+    val sourceDurationUs: Long,
     val startUs: Long,
     val endUs: Long,
     val transform: ClipTransform = ClipTransform.IDENTITY,
-)
+    /** Gain of the clip's sound: 0 silences it, 1 keeps it, 2 doubles it. */
+    val volume: Float = 1f,
+    /** A still picture shown for [endUs] - [startUs]. */
+    val isImage: Boolean = false,
+    /** Fade from black and silence at the start, and to them at the end; 0 means none. */
+    val fadeInUs: Long = 0,
+    val fadeOutUs: Long = 0,
+) {
+    val durationUs get() = endUs - startUs
+    val hasFades get() = fadeInUs > 0 || fadeOutUs > 0
+}
 
 /**
  * Placement of a clip on the canvas, after fitting and centering it: scale
@@ -60,6 +83,7 @@ enum class EngineErrorCode(val wireName: String) {
     PLAYBACK_FAILED("playback_failed"),
     NO_SPACE("no_space"),
     EXPORT_FAILED("export_failed"),
+    NO_AUDIO("no_audio"),
     EXPORT_BUSY("export_busy"),
     CANCELLED("cancelled"),
 }

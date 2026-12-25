@@ -8,7 +8,7 @@ import android.net.Uri
 import com.klipo.klipo_mobile.engine.EngineErrorCode
 import com.klipo.klipo_mobile.engine.EngineException
 
-/** What the export needs to know about a source to choose how to write it. */
+/** What the export needs to know about a source (video or picture) to choose how to write it. */
 internal data class SourceFormat(
     val durationUs: Long,
     val videoMimeType: String,
@@ -20,11 +20,16 @@ internal data class SourceFormat(
     val displayWidth: Int,
     val displayHeight: Int,
     val hasAudio: Boolean,
+    val isImage: Boolean = false,
 ) {
     companion object {
         private val MP4_CONTAINERS = setOf("video/mp4", "video/quicktime", "video/3gpp")
 
+        /** Bitrate for videos made only of pictures: enough for sharp 1080p. */
+        private const val PICTURE_BITRATE = 8_000_000
+
         fun read(context: Context, uri: String): SourceFormat {
+            if (Pictures.isImage(context, uri)) return picture(context, uri)
             val parsed = Uri.parse(uri)
             val extractor = MediaExtractor()
             try {
@@ -74,6 +79,23 @@ internal data class SourceFormat(
             } finally {
                 extractor.release()
             }
+        }
+
+        /** A picture, reduced to [Pictures.MAX_LONG_SIDE] when it sets the output size. */
+        private fun picture(context: Context, uri: String): SourceFormat {
+            val (width, height) = Pictures.displaySize(context, uri)
+            val scale = minOf(1.0, Pictures.MAX_LONG_SIDE.toDouble() / maxOf(width, height))
+            fun even(value: Double) = maxOf(2, (Math.round(value / 2) * 2).toInt())
+            return SourceFormat(
+                durationUs = Long.MAX_VALUE,
+                videoMimeType = "image/*",
+                videoBitrate = PICTURE_BITRATE,
+                isMp4 = false,
+                displayWidth = even(width * scale),
+                displayHeight = even(height * scale),
+                hasAudio = false,
+                isImage = true,
+            )
         }
 
         /** Overall bitrate (video plus audio): an upper bound for the video. */
