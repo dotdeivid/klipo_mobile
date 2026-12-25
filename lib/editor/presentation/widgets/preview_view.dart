@@ -10,6 +10,8 @@ import '../../application/overlay_geometry.dart';
 import '../../application/overlay_gesture_controller.dart';
 import '../../application/playback_controller.dart';
 import '../../domain/clip_transform.dart';
+import '../../domain/overlay.dart';
+import '../editor_actions.dart';
 import '../../domain/transform_snapping.dart';
 import 'overlay_layer.dart';
 
@@ -154,8 +156,9 @@ class _PreviewViewState extends ConsumerState<PreviewView> {
     }
   }
 
-  /// Tapping an overlay selects it (the topmost one under the finger); with
-  /// one selected, tapping elsewhere clears the selection.
+  /// Tapping an overlay selects it (the topmost one under the finger) and,
+  /// for a text, opens its editor; with one selected, tapping elsewhere
+  /// clears the selection.
   void _tap(Offset point, Size canvas) {
     final editor = ref.read(editorProvider);
     if (editor.trim != null) return;
@@ -169,6 +172,8 @@ class _PreviewViewState extends ConsumerState<PreviewView> {
         if (editor.selectedClipId != overlay.id) {
           editing.toggleSelection(overlay.id);
         }
+        // A text opens its editor right away, like in other editors.
+        if (overlay.content is TextContent) editSelectedText(context, ref);
         return;
       }
     }
