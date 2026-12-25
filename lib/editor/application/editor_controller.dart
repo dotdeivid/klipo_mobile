@@ -287,6 +287,11 @@ class EditorController extends Notifier<EditorState> {
     );
   }
 
+  /// Moves audio [audioId] to start at [startUs] (see
+  /// [ProjectEdits.moveAudio]); it stays selected. One history step.
+  void moveAudio(String audioId, int startUs) =>
+      _commitKeepingSelection(state.project.moveAudio(audioId, startUs));
+
   /// Points the selected clip or audio at [source] (see
   /// [ProjectEdits.replaceSource]). One history step.
   void replaceSelected(Clip source) {

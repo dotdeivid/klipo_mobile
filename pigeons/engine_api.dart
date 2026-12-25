@@ -70,6 +70,7 @@ class ClipMessage {
     required this.fadeInUs,
     required this.fadeOutUs,
     required this.speed,
+    required this.timelineStartUs,
   });
 
   String sourceUri;
@@ -100,6 +101,10 @@ class ClipMessage {
   /// Playback speed: 2 plays twice as fast, so the clip lasts half as long.
   /// Fades are in timeline time, after the speed.
   double speed;
+
+  /// Where the item starts on the timeline. Audios use it to leave silent
+  /// gaps; for video clips, which play back to back, it is informational.
+  int timelineStartUs;
 }
 
 /// Size of the video as it must be displayed (already rotated).
@@ -219,11 +224,7 @@ abstract class EngineApi {
   /// Changes the sound while playing, without loading the clips again:
   /// [volumes] and [audioVolumes] have one gain per clip and audio of the
   /// last [setClips], and [muted] silences the clips (not the audios).
-  void setVolumes(
-    List<double> volumes,
-    List<double> audioVolumes,
-    bool muted,
-  );
+  void setVolumes(List<double> volumes, List<double> audioVolumes, bool muted);
 
   /// Returns a JPEG thumbnail of the frame at [timeUs] of the source video,
   /// with its short edge at least [minShortEdgePx]. When [exact] is false the

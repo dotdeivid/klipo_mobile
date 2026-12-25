@@ -18,6 +18,8 @@ import 'clip_transform.dart';
 /// source time.
 /// [fadeInUs] and [fadeOutUs] fade the clip from and to black and silence, in
 /// timeline time; together they never exceed [durationUs].
+/// [timelineStartUs] is where an audio starts on the timeline; audios sit
+/// anywhere on their row. Video clips play back to back, so it stays 0.
 /// Immutable: editing operations always return new instances.
 class Clip {
   Clip({
@@ -36,8 +38,10 @@ class Clip {
     this.fadeInUs = 0,
     this.fadeOutUs = 0,
     this.speed = 1,
+    this.timelineStartUs = 0,
   }) : limitEndUs = limitEndUs ?? sourceDurationUs {
     if (limitStartUs < 0 ||
+        timelineStartUs < 0 ||
         startUs < limitStartUs ||
         startUs >= endUs ||
         endUs > this.limitEndUs ||
@@ -92,6 +96,9 @@ class Clip {
   final int fadeOutUs;
   final double speed;
 
+  /// Where the audio starts on the timeline (always 0 for a video clip).
+  final int timelineStartUs;
+
   /// Length of the range of the source.
   int get sourceSpanUs => endUs - startUs;
 
@@ -117,6 +124,7 @@ class Clip {
     int? fadeInUs,
     int? fadeOutUs,
     double? speed,
+    int? timelineStartUs,
   }) {
     final start = startUs ?? this.startUs;
     final end = endUs ?? this.endUs;
@@ -147,6 +155,7 @@ class Clip {
       fadeInUs: fadeIn,
       fadeOutUs: fadeOut,
       speed: newSpeed,
+      timelineStartUs: timelineStartUs ?? this.timelineStartUs,
     );
   }
 
@@ -167,7 +176,8 @@ class Clip {
       other.isImage == isImage &&
       other.fadeInUs == fadeInUs &&
       other.fadeOutUs == fadeOutUs &&
-      other.speed == speed;
+      other.speed == speed &&
+      other.timelineStartUs == timelineStartUs;
 
   @override
   int get hashCode => Object.hash(
@@ -186,6 +196,7 @@ class Clip {
     fadeInUs,
     fadeOutUs,
     speed,
+    timelineStartUs,
   );
 
   @override

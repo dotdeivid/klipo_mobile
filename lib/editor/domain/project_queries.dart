@@ -26,8 +26,21 @@ extension ProjectQueries on Project {
   };
 
   /// Timeline position where the audio at [index] starts.
-  int audioStartUs(int index) =>
-      audios.take(index).fold(0, (sum, audio) => sum + audio.durationUs);
+  int audioStartUs(int index) => audios[index].timelineStartUs;
+
+  /// Where timeline [positionUs] falls on the audio row: the audio under it
+  /// and the offset inside it, or null on a gap or past the last audio.
+  /// The end of an audio belongs to the next one that starts there.
+  ClipLocation? locateAudio(int positionUs) {
+    for (var i = 0; i < audios.length; i++) {
+      final audio = audios[i];
+      if (positionUs >= audio.timelineStartUs &&
+          positionUs < audio.timelineStartUs + audio.durationUs) {
+        return ClipLocation(i, positionUs - audio.timelineStartUs);
+      }
+    }
+    return null;
+  }
 
   /// Timeline position where the clip at [index] starts.
   int clipStartUs(int index) =>

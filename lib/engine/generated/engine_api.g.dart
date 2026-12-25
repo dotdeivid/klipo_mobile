@@ -269,6 +269,7 @@ class ClipMessage {
     required this.fadeInUs,
     required this.fadeOutUs,
     required this.speed,
+    required this.timelineStartUs,
   });
 
   String sourceUri;
@@ -306,6 +307,10 @@ class ClipMessage {
   /// Fades are in timeline time, after the speed.
   double speed;
 
+  /// Where the item starts on the timeline. Audios use it to leave silent
+  /// gaps; for video clips, which play back to back, it is informational.
+  int timelineStartUs;
+
   List<Object?> _toList() {
     return <Object?>[
       sourceUri,
@@ -321,6 +326,7 @@ class ClipMessage {
       fadeInUs,
       fadeOutUs,
       speed,
+      timelineStartUs,
     ];
   }
 
@@ -344,6 +350,7 @@ class ClipMessage {
       fadeInUs: result[10]! as int,
       fadeOutUs: result[11]! as int,
       speed: result[12]! as double,
+      timelineStartUs: result[13]! as int,
     );
   }
 
@@ -368,7 +375,8 @@ class ClipMessage {
         _deepEquals(isImage, other.isImage) &&
         _deepEquals(fadeInUs, other.fadeInUs) &&
         _deepEquals(fadeOutUs, other.fadeOutUs) &&
-        _deepEquals(speed, other.speed);
+        _deepEquals(speed, other.speed) &&
+        _deepEquals(timelineStartUs, other.timelineStartUs);
   }
 
   @override
@@ -377,7 +385,7 @@ class ClipMessage {
 
   @override
   String toString() {
-    return 'ClipMessage(sourceUri: $sourceUri, sourceDurationUs: $sourceDurationUs, startUs: $startUs, endUs: $endUs, volume: $volume, scale: $scale, rotationDegrees: $rotationDegrees, offsetX: $offsetX, offsetY: $offsetY, isImage: $isImage, fadeInUs: $fadeInUs, fadeOutUs: $fadeOutUs, speed: $speed)';
+    return 'ClipMessage(sourceUri: $sourceUri, sourceDurationUs: $sourceDurationUs, startUs: $startUs, endUs: $endUs, volume: $volume, scale: $scale, rotationDegrees: $rotationDegrees, offsetX: $offsetX, offsetY: $offsetY, isImage: $isImage, fadeInUs: $fadeInUs, fadeOutUs: $fadeOutUs, speed: $speed, timelineStartUs: $timelineStartUs)';
   }
 }
 

@@ -80,6 +80,7 @@ class PlaybackItem {
     fadeInUs: fadeInUs,
     fadeOutUs: fadeOutUs,
     speed: speed,
+    timelineStartUs: timelineStartUs,
   );
 
   @override
@@ -114,8 +115,9 @@ class PlaybackItem {
 /// How a project is played. Consecutive video clips that continue the same
 /// source exactly where the previous one ends (a split with nothing removed)
 /// become a single item, so playback crosses the cut without seeking; not
-/// when a fade sits on the cut. [audioItems]
-/// play back to back from the start and are cut where the video ends.
+/// when a fade sits on the cut. [audioItems] start at their own
+/// [PlaybackItem.timelineStartUs], with silence between them, and are cut
+/// where the video ends.
 class PlaybackPlan {
   PlaybackPlan(
     List<PlaybackItem> items, [
@@ -156,7 +158,12 @@ class PlaybackPlan {
     );
     final videoEndUs = clips.fold(0, (sum, clip) => sum + clip.durationUs);
     final audioItems = <PlaybackItem>[
-      for (final item in _itemsOf(audios, merge: merge, volumeOf: _ownVolume))
+      for (final item in _itemsOf(
+        audios,
+        merge: merge,
+        volumeOf: _ownVolume,
+        placed: true,
+      ))
         if (item.timelineStartUs < videoEndUs)
           item.timelineStartUs + item.durationUs <= videoEndUs
               ? item
@@ -213,14 +220,19 @@ class PlaybackPlan {
     required bool merge,
     bool withTransforms = false,
     required double Function(Clip clip) volumeOf,
+    bool placed = false,
   }) {
     final items = <PlaybackItem>[];
     var timelineUs = 0;
     for (final clip in clips) {
+      // Audios sit at their own start; clips follow each other.
+      if (placed) timelineUs = clip.timelineStartUs;
       final last = items.isEmpty ? null : items.last;
       final volume = volumeOf(clip);
       if (merge &&
           last != null &&
+          // A gap between audios keeps them apart.
+          (!placed || last.timelineStartUs + last.durationUs == timelineUs) &&
           !last.isImage &&
           !clip.isImage &&
           last.fadeOutUs == 0 &&

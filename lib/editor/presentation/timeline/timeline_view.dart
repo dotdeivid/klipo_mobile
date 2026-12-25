@@ -16,6 +16,7 @@ import '../editor_actions.dart';
 import 'audio_waveform.dart';
 import 'thumbnail_tile.dart';
 import 'timeline_constants.dart';
+import 'timeline_audio_move_gesture.dart';
 import 'timeline_layout.dart';
 import 'timeline_reorder_gesture.dart';
 import 'timeline_scroll_controller.dart';
@@ -28,8 +29,8 @@ import 'widgets/timeline_span_box.dart';
 
 /// Thumbnail strip under a fixed, centered playhead, with a time ruler on
 /// top, a button to mute every video before the first clip and one to add
-/// videos after the last. Below it, the audio row: audios back to back from
-/// the start, dimmed past the video's end, where they are cut.
+/// videos after the last. Below it, the audio row: each audio at its own start
+/// with silent gaps, dimmed past the video's end, where they are cut.
 ///
 /// Dragging moves the strip and scrubs the preview, a fling keeps it moving,
 /// and a pinch zooms around the playhead. Tapping a clip or audio selects
@@ -54,7 +55,11 @@ class _TimelineViewState extends ConsumerState<TimelineView>
   );
   final _trimGesture = TrimGesture();
   final _reorder = ReorderGesture();
+  final _audioMove = AudioMoveGesture();
   Timer? _reorderScroll;
+
+  /// A clip or an audio is held: other fingers neither pinch nor scroll.
+  bool get _holding => _reorder.active || _audioMove.active;
 
   Project? _laidOutProject;
   String? _selectedClipId;
@@ -132,7 +137,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
             onLongPressStart: _onLongPressStart,
             onLongPressMoveUpdate: _onLongPressMoveUpdate,
             onLongPressEnd: (_) => _endLongPress(),
-            onLongPressCancel: _endLongPress,
+            onLongPressCancel: _cancelLongPress,
             child: ClipRect(
               child: Stack(
                 children: [
@@ -157,7 +162,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
                   ),
                   // Outside the moving layer so they stay tappable wherever
                   // the strip is.
-                  if (!_reorder.active)
+                  if (!_holding)
                     Positioned.fill(
                       child: AnimatedBuilder(
                         animation: _scroll.scrollPx,
@@ -246,34 +251,89 @@ class _TimelineViewState extends ConsumerState<TimelineView>
             ),
           ),
         for (final span in _layout.visibleAudios(fromPx, toPx))
-          TimelineSpanBox(
-            key: ValueKey(span.clip.id),
-            span: span,
-            pxPerUs: _layout.pxPerUs,
-            selected: span.clip.id == _selectedClipId,
-            top: TimelineMetrics.audioTop,
-            height: TimelineMetrics.audioHeight,
-            content: AudioBar(
-              name: span.clip.name ?? 'Audio',
-              inset: span.clip.id == _selectedClipId
-                  ? TimelineMetrics.handleWidthPx +
-                        TimelineMetrics.handleBadgeGapPx
-                  : 8,
-              waveform: AudioWaveform(
-                uri: span.clip.sourceUri,
-                fromUs: span.fromUs,
-                pxPerUs: _layout.pxPerUs,
-                visibleFromPx: fromPx - span.leftPx,
-                visibleToPx: toPx - span.leftPx,
-                color: Theme.of(context).colorScheme.onTertiaryContainer
-                    .withValues(alpha: TimelineMetrics.audioWaveformAlpha),
-              ),
-            ),
-            // Past the video's end the audio is not played.
-            cutFromPx: _layout.totalWidthPx - span.leftPx,
-          ),
+          if (span.clip.id != _audioMove.audioId) _audioBox(span, fromPx, toPx),
+        if (_audioMove.active) ..._buildAudioMove(fromPx, toPx),
       ],
     );
+  }
+
+  Widget _audioBox(
+    ClipSpan span,
+    double fromPx,
+    double toPx, {
+    bool selected = false,
+  }) {
+    return TimelineSpanBox(
+      key: ValueKey(span.clip.id),
+      span: span,
+      pxPerUs: _layout.pxPerUs,
+      selected: selected,
+      top: TimelineMetrics.audioTop,
+      height: TimelineMetrics.audioHeight,
+      content: AudioBar(
+        name: span.clip.name ?? 'Audio',
+        inset: selected
+            ? TimelineMetrics.handleWidthPx + TimelineMetrics.handleBadgeGapPx
+            : 8,
+        waveform: AudioWaveform(
+          uri: span.clip.sourceUri,
+          fromUs: span.fromUs,
+          pxPerUs: _layout.pxPerUs,
+          visibleFromPx: fromPx - span.leftPx,
+          visibleToPx: toPx - span.leftPx,
+          color: Theme.of(context).colorScheme.onTertiaryContainer
+              .withValues(alpha: TimelineMetrics.audioWaveformAlpha),
+        ),
+      ),
+      // Past the video's end the audio is not played.
+      cutFromPx: _layout.totalWidthPx - span.leftPx,
+    );
+  }
+
+  /// The held audio under the finger plus an outline where it would land.
+  List<Widget> _buildAudioMove(double fromPx, double toPx) {
+    final project = _layout.project;
+    final index = project.indexOfAudio(_audioMove.audioId!);
+    if (index < 0) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => _endAudioMove());
+      return const [];
+    }
+    final audio = project.audios[index];
+    final pxPerUs = _layout.pxPerUs;
+    final scheme = Theme.of(context).colorScheme;
+    final original = _layout.visibleAudios(
+      double.negativeInfinity,
+      double.infinity,
+    )[index];
+    final held = ClipSpan(
+      clip: original.clip,
+      fromUs: original.fromUs,
+      leftPx: _audioMove.startUs * pxPerUs,
+      widthPx: original.widthPx,
+      activeLeftPx: original.activeLeftPx,
+      activeRightPx: original.activeRightPx,
+      tiles: const [],
+    );
+    return [
+      Positioned(
+        left: _audioMove.landingUs * pxPerUs,
+        top: TimelineMetrics.audioTop,
+        width: audio.durationUs * pxPerUs,
+        height: TimelineMetrics.audioHeight,
+        child: IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: scheme.primary.withValues(
+                alpha: TimelineMetrics.audioLandingAlpha,
+              ),
+              border: Border.all(color: scheme.primary, width: 2),
+              borderRadius: BorderRadius.circular(TimelineMetrics.clipRadiusPx),
+            ),
+          ),
+        ),
+      ),
+      _audioBox(held, fromPx, toPx),
+    ];
   }
 
   /// The mute button before the first clip, the add buttons after the last
@@ -351,6 +411,11 @@ class _TimelineViewState extends ConsumerState<TimelineView>
       _beginTrim(edge, details.localPosition.dx);
       return;
     }
+    if (y >= TimelineMetrics.audioTop &&
+        y <= TimelineMetrics.audioTop + TimelineMetrics.audioHeight) {
+      _beginAudioMove(details.localPosition);
+      return;
+    }
     if (project.clips.length < 2 ||
         y < TimelineMetrics.stripTop ||
         y > TimelineMetrics.stripTop + TimelineMetrics.stripHeight) {
@@ -389,6 +454,11 @@ class _TimelineViewState extends ConsumerState<TimelineView>
       _updateTrim(details.localPosition.dx);
       return;
     }
+    if (_audioMove.active) {
+      _audioMove.fingerX = details.localPosition.dx;
+      _updateAudioMove();
+      return;
+    }
     if (!_reorder.active) return;
     setState(() {
       _reorder.fingerX = details.localPosition.dx;
@@ -420,7 +490,114 @@ class _TimelineViewState extends ConsumerState<TimelineView>
       _endTrimGesture();
       return;
     }
+    if (_audioMove.active) {
+      _endAudioMove(drop: true);
+      return;
+    }
     _endReorder();
+  }
+
+  /// A cancelled long press drops an audio where it was; clips keep the
+  /// reorder behaviour.
+  void _cancelLongPress() {
+    if (_audioMove.active) {
+      _endAudioMove();
+      return;
+    }
+    _endLongPress();
+  }
+
+  // Moving an audio
+
+  /// Holding an audio lifts it: it follows the finger along the audio row,
+  /// where it would land shown by an outline, until it is dropped.
+  void _beginAudioMove(Offset local) {
+    final project = _layout.project;
+    final x = _scroll.timelineX(local);
+    final fingerUs = (x / _layout.pxPerUs).round();
+    final location = x < 0 ? null : project.locateAudio(fingerUs);
+    if (location == null) return;
+    final audio = project.audios[location.clipIndex];
+    _scroll.stopFling();
+    _scroll.stopFollow();
+    ref.read(playbackProvider.notifier).pause();
+    HapticFeedback.mediumImpact();
+    ref.read(reorderingProvider.notifier).set(true);
+    setState(() {
+      _audioMove.begin(
+        id: audio.id,
+        durationUs: audio.durationUs,
+        pieceStartUs: audio.timelineStartUs,
+        fingerUs: fingerUs,
+        fingerX: local.dx,
+      );
+    });
+    _reorderScroll = Timer.periodic(
+      TimelineMetrics.reorderScrollTick,
+      (_) => _scrollAudioRow(),
+    );
+  }
+
+  /// With the finger near an edge, scrolls the timeline so far places come
+  /// into reach; the piece keeps following the finger.
+  void _scrollAudioRow() {
+    if (!_audioMove.active) return;
+    final delta = ReorderGesture.edgeScrollDelta(
+      _audioMove.fingerX,
+      _scroll.viewportWidth,
+    );
+    if (delta == 0) return;
+    _scroll.setScroll(_scroll.scrollPx.value - delta, scrub: false);
+    _updateAudioMove();
+  }
+
+  /// Places the held piece under the finger (snapped) and works out where
+  /// it would land.
+  void _updateAudioMove() {
+    final id = _audioMove.audioId;
+    if (id == null) return;
+    final project = _layout.project;
+    final pxPerUs = _layout.pxPerUs;
+    final fingerUs =
+        (_scroll.timelineX(Offset(_audioMove.fingerX, 0)) / pxPerUs).round();
+    // Edges worth snapping to: the playhead, the video's cuts, other audios.
+    final points = <int>[
+      (_scroll.scrollPx.value / pxPerUs).round(),
+      0,
+      for (var i = 0; i < project.clips.length; i++)
+        project.clipStartUs(i) + project.clips[i].durationUs,
+      for (final other in project.audios)
+        if (other.id != id) ...[
+          other.timelineStartUs,
+          other.timelineStartUs + other.durationUs,
+        ],
+    ];
+    final start = AudioMoveGesture.startAt(
+      fingerUs: fingerUs,
+      grabUs: _audioMove.grabUs,
+      durationUs: _audioMove.durationUs,
+      snapPointsUs: points,
+      radiusUs: (TimelineMetrics.audioSnapPx / pxPerUs).round(),
+    );
+    final landed = project.moveAudio(id, start);
+    final landing = landed.audios.where((a) => a.id == id).firstOrNull;
+    setState(() {
+      _audioMove.startUs = start;
+      _audioMove.landingUs = landing?.timelineStartUs ?? start;
+    });
+  }
+
+  /// Ends the move: dropped, the piece goes where the outline was; otherwise
+  /// it stays where it was.
+  void _endAudioMove({bool drop = false}) {
+    final id = _audioMove.audioId;
+    if (id == null) return;
+    _reorderScroll?.cancel();
+    _reorderScroll = null;
+    final startUs = _audioMove.startUs;
+    setState(() => _audioMove.audioId = null);
+    ref.read(reorderingProvider.notifier).set(false);
+    if (drop) ref.read(editorProvider.notifier).moveAudio(id, startUs);
   }
 
   /// Drops the held clip without moving it.
@@ -523,10 +700,14 @@ class _TimelineViewState extends ConsumerState<TimelineView>
         : onAudios
         ? project.audios
         : const <domain.Clip>[];
-    final trackWidthPx = onStrip ? _layout.totalWidthPx : _layout.audiosWidthPx;
-    final location = x < 0 || x >= trackWidthPx
+    final positionUs = (x / _layout.pxPerUs).round();
+    final location = x < 0 || (onStrip && x >= _layout.totalWidthPx)
         ? null
-        : locateIn(track, (x / _layout.pxPerUs).round());
+        : onStrip
+        ? project.locate(positionUs)
+        : onAudios
+        ? project.locateAudio(positionUs)
+        : null;
     if (location == null) {
       if (_selectedClipId != null) notifier.toggleSelection(null);
       return;
@@ -545,7 +726,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
 
   void _onScaleStart(ScaleStartDetails details) {
     // While a clip is held, other fingers neither pinch nor scroll.
-    if (_reorder.active) return;
+    if (_holding) return;
     _scroll.beginScale();
     if (details.pointerCount >= 2) {
       _scroll.beginGesture(TimelineGesture.pinch);
@@ -579,7 +760,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
   }
 
   void _onScaleUpdate(ScaleUpdateDetails details) {
-    if (_reorder.active) return;
+    if (_holding) return;
     switch (_scroll.gesture) {
       case TimelineGesture.trim:
         _updateTrim(details.localFocalPoint.dx);

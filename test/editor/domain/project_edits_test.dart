@@ -223,6 +223,110 @@ void main() {
     expect(project.remove('v'), same(project), reason: 'last video stays');
   });
 
+  test('audios sit at their start; edits leave gaps and push as needed', () {
+    // Audios of 3 s each: a [0,3), b [3,6), c [8,11) after moving it.
+    final project = Project([fakeClip(id: 'v')])
+        .appendAudios([
+          for (final id in ['a', 'b', 'c'])
+            fakeClip(id: id, sourceDurationUs: 3000000),
+        ])
+        .moveAudio('c', 8000000);
+    List<(String, int)> row(Project p) => [
+      for (final a in p.audios) (a.id, a.timelineStartUs),
+    ];
+    expect(row(project), [('a', 0), ('b', 3000000), ('c', 8000000)]);
+    expect(project.audiosDurationUs, 11000000);
+    expect(project.audioStartUs(2), 8000000);
+
+    final cases = <String, (Project, List<(String, int)>)>{
+      'remove leaves a gap': (project.remove('b'), [('a', 0), ('c', 8000000)]),
+      'move into free space moves nothing else': (
+        project.moveAudio('b', 5000000),
+        [('a', 0), ('b', 5000000), ('c', 8000000)],
+      ),
+      'move pushing a neighbour cascades only as far as it touches': (
+        project.moveAudio('a', 6000000),
+        [('b', 3000000), ('a', 6000000), ('c', 9000000)],
+      ),
+      'move is clamped to 0 and past the end is free': (
+        project.moveAudio('b', -5).moveAudio('c', 20000000),
+        [('b', 0), ('a', 3000000), ('c', 20000000)],
+      ),
+      'move inside the previous piece goes to its end': (
+        project.moveAudio('c', 4000000),
+        [('a', 0), ('b', 3000000), ('c', 6000000)],
+      ),
+      'move before the next pushes it, the rest stay': (
+        project.moveAudio('a', 2000000),
+        [('a', 2000000), ('b', 5000000), ('c', 8000000)],
+      ),
+      'duplicate pushes what follows just as needed': (
+        project.duplicate('b', newId: () => 'b2'),
+        [('a', 0), ('b', 3000000), ('b2', 6000000), ('c', 9000000)],
+      ),
+      'duplicate into free space moves nothing': (
+        project.duplicate('c', newId: () => 'c2'),
+        [('a', 0), ('b', 3000000), ('c', 8000000), ('c2', 11000000)],
+      ),
+      'split puts the second part where the first ends': (
+        project.splitAudioAt(9000000, newId: () => 'c2'),
+        [('a', 0), ('b', 3000000), ('c', 8000000), ('c2', 9000000)],
+      ),
+      'split on a gap does nothing': (
+        project.splitAudioAt(7000000),
+        row(project),
+      ),
+      'trim start keeps the right end': (
+        project.trimStart('c', 1000000),
+        [('a', 0), ('b', 3000000), ('c', 9000000)],
+      ),
+      'trim start recovers up to the previous end': (
+        project.trimStart('c', 1000000).trimStart('c', 0),
+        [('a', 0), ('b', 3000000), ('c', 8000000)],
+      ),
+      'replace keeps the start (a shorter file leaves a gap)': (
+        project.replaceSource(
+          'b',
+          fakeClip(id: 'x', sourceDurationUs: 2000000),
+        ),
+        [('a', 0), ('b', 3000000), ('c', 8000000)],
+      ),
+    };
+    for (final MapEntry(key: name, value: (edited, expected))
+        in cases.entries) {
+      expect(row(edited), expected, reason: name);
+      expect(edited.clips, project.clips, reason: '$name: video intact');
+    }
+
+    // Trims stop at the neighbours: b ends where c starts.
+    final blocked = project.moveAudio('c', 6000000);
+    expect(blocked.audioTrimLimits(1), (floorUs: 3000000, ceilingUs: 6000000));
+    expect(blocked.trimEnd('b', 1000000).audios[1].durationUs, 1000000);
+    expect(
+      blocked.trimEnd('b', 1000000).trimEnd('b', 3000000).audios[1].endUs,
+      3000000,
+    );
+    final shortened = project.trimEnd('b', 1000000).moveAudio('c', 4000000);
+    expect(
+      shortened.trimEnd('b', 3000000).audios[1].durationUs,
+      1000000,
+      reason: 'the end cannot pass the next start',
+    );
+    expect(blocked.trimStart('c', -1000000), same(blocked));
+    expect(
+      project
+          .splitAudioAt(1000000, newId: () => 'a2')
+          .trimEnd('a', 3000000)
+          .audios
+          .first
+          .endUs,
+      1000000,
+      reason: 'a split part cannot recover past the cut',
+    );
+    expect(project.locateAudio(7000000), isNull, reason: 'a gap');
+    expect(project.locateAudio(9000000)?.clipIndex, 2);
+  });
+
   test('fades fit the clip and stay at its edges', () {
     // A 10 s video and a 3 s picture.
     final project = Project([

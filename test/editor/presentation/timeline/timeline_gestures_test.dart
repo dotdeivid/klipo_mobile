@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:klipo_mobile/editor/presentation/timeline/timeline_audio_move_gesture.dart';
 import 'package:klipo_mobile/editor/presentation/timeline/timeline_constants.dart';
 import 'package:klipo_mobile/editor/presentation/timeline/timeline_reorder_gesture.dart';
 import 'package:klipo_mobile/editor/presentation/timeline/timeline_trim_gesture.dart';
@@ -33,6 +34,31 @@ void main() {
         g.scrolledRowLeft(count: 20, viewportWidth: 400),
         expected,
         reason: 'finger $finger, row $rowLeft',
+      );
+    }
+  });
+
+  test('AudioMoveGesture follows the finger, clamps at 0 and snaps', () {
+    // (fingerUs, grabUs, snap points, expected start) for a 2 s piece with a
+    // 0.1 s snap radius.
+    final cases = [
+      (5000000, 1000000, <int>[], 4000000),
+      (500000, 1000000, <int>[], 0),
+      (4050000, 1000000, [3000000], 3000000),
+      (4050000, 1000000, [5100000], 3100000),
+      (4050000, 1000000, [8000000], 3050000),
+    ];
+    for (final (finger, grab, points, expected) in cases) {
+      expect(
+        AudioMoveGesture.startAt(
+          fingerUs: finger,
+          grabUs: grab,
+          durationUs: 2000000,
+          snapPointsUs: points,
+          radiusUs: 100000,
+        ),
+        expected,
+        reason: 'finger $finger, points $points',
       );
     }
   });
