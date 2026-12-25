@@ -5,14 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../editor/application/playback_controller.dart';
 import '../../editor/domain/project.dart';
-import '../../engine/engine_failure.dart';
 import '../../engine/engine_providers.dart';
+import '../domain/export_failure.dart';
 import '../domain/export_resolution.dart';
 import 'export_request_builder.dart';
-
-export '../../engine/engine_failure.dart' show EngineFailure, EngineFailureKind;
-export '../../engine/export_events.dart'
-    show ExportWarning, HdrToSdr, ResolutionReduced;
+import '../domain/export_events.dart';
 
 sealed class ExportState {
   const ExportState();

@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
-import 'engine_failure.dart';
-import 'export_events.dart';
+import '../export/domain/export_failure.dart';
+import '../export/domain/export_events.dart';
 import 'generated/engine_api.g.dart';
 
 export 'generated/engine_api.g.dart'

@@ -11,6 +11,7 @@ import '../domain/clip.dart';
 import '../domain/overlay.dart';
 import 'widgets/editor_panel.dart';
 import 'widgets/text_overlay_sheet.dart';
+import '../../export/domain/export_failure.dart';
 
 /// Picks videos and adds them at the end of the timeline.
 Future<void> addVideos(BuildContext context, WidgetRef ref) async {

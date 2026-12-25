@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../editor/application/video_import.dart';
 import '../../editor/domain/canvas_format.dart';
 import '../../editor/domain/project.dart';
-import '../../engine/engine_failure.dart';
+import '../../export/domain/export_failure.dart';
 
 /// Creates a project from a video picked by the user.
 class NewVideoController extends Notifier<AsyncValue<void>> {

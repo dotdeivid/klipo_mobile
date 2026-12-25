@@ -10,6 +10,7 @@ import '../../projects/domain/saved_project.dart';
 import '../../settings/application/theme_mode_controller.dart';
 import 'canvas_picker_screen.dart';
 import 'widgets/projects_row.dart';
+import '../../export/domain/export_failure.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
