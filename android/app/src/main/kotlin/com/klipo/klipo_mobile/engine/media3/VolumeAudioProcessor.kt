@@ -9,6 +9,8 @@ import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import com.klipo.klipo_mobile.engine.EngineClip
 import java.nio.ByteBuffer
+import kotlin.math.abs
+import kotlin.math.tanh
 
 /**
  * Multiplies the sound by the gain [gain] returns, read for every buffer so
@@ -51,6 +53,7 @@ internal class VolumeAudioProcessor(
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
+        if (!inputBuffer.hasRemaining()) return
         val target = gain()
         val from = if (appliedGain.isNaN()) target else appliedGain
         appliedGain = target
@@ -68,10 +71,10 @@ internal class VolumeAudioProcessor(
             }
             repeat(inputAudioFormat.channelCount) {
                 if (bytesPerSample == 2) {
-                    val sample = inputBuffer.short * g
+                    val sample = softLimit(inputBuffer.short / SHORT_SCALE * g, g) * SHORT_SCALE
                     output.putShort(sample.coerceIn(SHORT_MIN, SHORT_MAX).toInt().toShort())
                 } else {
-                    output.putFloat((inputBuffer.float * g).coerceIn(-1f, 1f))
+                    output.putFloat(softLimit(inputBuffer.float * g, g).coerceIn(-1f, 1f))
                 }
             }
             frame++
@@ -83,6 +86,24 @@ internal class VolumeAudioProcessor(
     private companion object {
         const val SHORT_MIN = Short.MIN_VALUE.toFloat()
         const val SHORT_MAX = Short.MAX_VALUE.toFloat()
+        const val SHORT_SCALE = 32768f
+
+        /** Level above which a boosted sample is bent instead of cut off. */
+        const val KNEE = 0.8f
+
+        /**
+         * Keeps a boosted sample ([gain] above 1) under full scale with a soft
+         * curve above [KNEE], instead of clipping it, which distorts. At or
+         * below unity gain samples cannot overflow and pass unchanged.
+         */
+        fun softLimit(sample: Float, gain: Float): Float {
+            if (gain <= 1f) return sample
+            val level = abs(sample)
+            if (level <= KNEE) return sample
+            val room = 1f - KNEE
+            val bent = KNEE + room * tanh((level - KNEE) / room)
+            return if (sample < 0) -bent else bent
+        }
     }
 }
 

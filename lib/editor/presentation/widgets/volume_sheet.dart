@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../application/editor_controller.dart';
+import '../../application/playback_controller.dart';
 import '../../domain/clip.dart';
 import '../../domain/project_edits.dart';
 
@@ -67,7 +68,13 @@ class _VolumeSheetState extends ConsumerState<_VolumeSheet> {
                     max: maxClipVolume,
                     divisions: 40,
                     label: '$percent %',
-                    onChanged: (value) => setState(() => _dragging = value),
+                    onChanged: (value) {
+                      setState(() => _dragging = value);
+                      // Heard while dragging; committed when released.
+                      ref
+                          .read(playbackProvider.notifier)
+                          .previewVolume(widget.clipId, value);
+                    },
                     onChangeEnd: (value) {
                       ref
                           .read(editorProvider.notifier)

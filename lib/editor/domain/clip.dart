@@ -1,5 +1,4 @@
 import 'clip_transform.dart';
-import 'effect.dart';
 
 /// A trimmed range of a source video, a still picture shown for a while, or
 /// the sound of a source when it is an audio of the project. Times are in
@@ -37,9 +36,7 @@ class Clip {
     this.fadeInUs = 0,
     this.fadeOutUs = 0,
     this.speed = 1,
-    List<Effect> effects = const [],
-  }) : limitEndUs = limitEndUs ?? sourceDurationUs,
-       effects = List.unmodifiable(effects) {
+  }) : limitEndUs = limitEndUs ?? sourceDurationUs {
     if (limitStartUs < 0 ||
         startUs < limitStartUs ||
         startUs >= endUs ||
@@ -85,7 +82,6 @@ class Clip {
   final int endUs;
   final int limitStartUs;
   final int limitEndUs;
-  final List<Effect> effects;
   final double volume;
 
   /// Name shown for an audio: the file it comes from. Null for videos.
@@ -117,7 +113,6 @@ class Clip {
     int? limitStartUs,
     int? limitEndUs,
     ClipTransform? transform,
-    List<Effect>? effects,
     double? volume,
     int? fadeInUs,
     int? fadeOutUs,
@@ -146,7 +141,6 @@ class Clip {
       endUs: end,
       limitStartUs: limitStartUs ?? this.limitStartUs,
       limitEndUs: limitEndUs ?? this.limitEndUs,
-      effects: effects ?? this.effects,
       volume: volume ?? this.volume,
       name: name,
       isImage: isImage,
@@ -173,8 +167,7 @@ class Clip {
       other.isImage == isImage &&
       other.fadeInUs == fadeInUs &&
       other.fadeOutUs == fadeOutUs &&
-      other.speed == speed &&
-      _sameItems(other.effects, effects);
+      other.speed == speed;
 
   @override
   int get hashCode => Object.hash(
@@ -193,7 +186,6 @@ class Clip {
     fadeInUs,
     fadeOutUs,
     speed,
-    Object.hashAll(effects),
   );
 
   @override
@@ -218,12 +210,3 @@ int _idCounter = 0;
 /// Returns an id that is unique within the running app.
 String newClipId() =>
     '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-${_idCounter++}';
-
-bool _sameItems<T>(List<T> a, List<T> b) {
-  if (identical(a, b)) return true;
-  if (a.length != b.length) return false;
-  for (var i = 0; i < a.length; i++) {
-    if (a[i] != b[i]) return false;
-  }
-  return true;
-}

@@ -85,7 +85,8 @@ internal object Pictures {
 internal fun EngineClip.mediaItem(): MediaItem {
     val builder = MediaItem.Builder().setUri(sourceUri)
     return if (isImage) {
-        builder.setImageDurationMs(sourceSpanUs / 1000).build()
+        // Media3 takes whole milliseconds: the nearest one.
+        builder.setImageDurationMs((sourceSpanUs + 500) / 1000).build()
     } else {
         builder.setClippingConfiguration(
             MediaItem.ClippingConfiguration.Builder()

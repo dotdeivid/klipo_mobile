@@ -253,6 +253,17 @@ class PlaybackController extends Notifier<PlaybackViewState> {
 
   /// Applies the volumes of [plan], whose ranges are the loaded ones, and
   /// the video mute, without reloading.
+  /// Plays clip or audio [clipId] at [volume] without editing the project,
+  /// so a volume slider is heard while it is dragged.
+  void previewVolume(String clipId, double volume) {
+    final project = ref.read(editorProvider).project.setVolume(clipId, volume);
+    final plan = PlaybackPlan.of(project);
+    // Only the gains change: the playlist being played stays.
+    if (plan.sameRangesAs(_requestedPlan)) {
+      _setVolumes(plan, project.videoMuted);
+    }
+  }
+
   void _setVolumes(PlaybackPlan plan, bool muted) {
     _requestedPlan = plan;
     _requestedMuted = muted;
