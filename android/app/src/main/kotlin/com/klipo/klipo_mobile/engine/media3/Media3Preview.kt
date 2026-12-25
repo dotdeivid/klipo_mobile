@@ -475,8 +475,12 @@ internal class Media3Preview(
                 handler.removeCallbacks(positionTicker)
                 player.removeListener(this)
                 player.release()
-                thread.quitSafely()
+                // The decoders are free now: the next player may start.
                 releasedLatch.countDown()
+                // The released player's internal threads still post a few
+                // last events to this looper; quitting at once makes Android
+                // log each of them as sent to a dead thread.
+                handler.postDelayed({ thread.quitSafely() }, QUIT_DELAY_MS)
             }
         }
 
@@ -529,6 +533,9 @@ internal class Media3Preview(
         const val POSITION_TICK_MS = 33L
         const val RECOVERY_WINDOW_MS = 2000L
         const val DETACH_TIMEOUT_MS = 500L
+
+        /** How long a released player's thread stays up for its last events. */
+        const val QUIT_DELAY_MS = 2000L
 
         /** Longest wait for the previous player's release before building the next. */
         const val RELEASE_TIMEOUT_MS = 1000L
