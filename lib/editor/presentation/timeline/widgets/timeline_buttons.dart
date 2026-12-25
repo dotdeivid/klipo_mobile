@@ -1,0 +1,114 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../timeline_constants.dart';
+
+/// Mutes or restores the sound of every video; sits before the first clip.
+class VideoMuteButton extends StatelessWidget {
+  const VideoMuteButton({
+    required this.muted,
+    required this.onPressed,
+    super.key,
+  });
+
+  final bool muted;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: muted ? 'Activar sonido de los videos' : 'Silenciar videos',
+      child: Material(
+        color: scheme.surfaceContainerHighest,
+        shape: const CircleBorder(),
+        child: InkWell(
+          onTap: onPressed,
+          customBorder: const CircleBorder(),
+          child: Icon(
+            muted ? Icons.volume_off_outlined : Icons.volume_up_outlined,
+            size: 20,
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Background of the audio, text and picture rows. It spans the timeline
+/// even when the row is [empty], where it shows an icon and [label] at the
+/// start and tapping it adds the first item (the timeline handles the tap).
+class TimelineRowPlaceholder extends StatelessWidget {
+  const TimelineRowPlaceholder({
+    required this.icon,
+    required this.label,
+    required this.empty,
+    required this.showLabel,
+    super.key,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool empty;
+
+  /// Whether the start of the row is inside this (windowed) box.
+  final bool showLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHighest.withValues(
+            alpha: empty ? 1 : TimelineMetrics.rowBackgroundAlpha,
+          ),
+          borderRadius: BorderRadius.circular(TimelineMetrics.clipRadiusPx),
+        ),
+        child: empty && showLabel
+            ? Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(icon, size: 18, color: scheme.onSurfaceVariant),
+                      const SizedBox(width: 6),
+                      Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : null,
+      ),
+    );
+  }
+}
+
+/// Adds videos after the last clip.
+class AddButton extends StatelessWidget {
+  const AddButton({required this.onPressed, super.key});
+
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(TimelineMetrics.clipRadiusPx),
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(TimelineMetrics.clipRadiusPx),
+        child: Icon(Icons.add, color: scheme.onSurface),
+      ),
+    );
+  }
+}

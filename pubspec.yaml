@@ -9,12 +9,89 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_riverpod: ^3.5.0
   material_ui: ^1.1.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  pigeon: ^31.1.0
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/fonts/licenses/
+  fonts:
+    - family: Poppins
+      fonts:
+        - asset: assets/fonts/poppins/Poppins-Bold.ttf
+    - family: Bebas Neue
+      fonts:
+        - asset: assets/fonts/bebasneue/BebasNeue-Regular.ttf
+    - family: Archivo Black
+      fonts:
+        - asset: assets/fonts/archivoblack/ArchivoBlack-Regular.ttf
+    - family: Oswald
+      fonts:
+        - asset: assets/fonts/oswald/Oswald-Variable.ttf
+    - family: Orbitron
+      fonts:
+        - asset: assets/fonts/orbitron/Orbitron-Variable.ttf
+    - family: Audiowide
+      fonts:
+        - asset: assets/fonts/audiowide/Audiowide-Regular.ttf
+    - family: Press Start 2P
+      fonts:
+        - asset: assets/fonts/pressstart2p/PressStart2P-Regular.ttf
+    - family: Monoton
+      fonts:
+        - asset: assets/fonts/monoton/Monoton-Regular.ttf
+    - family: Rubik Glitch
+      fonts:
+        - asset: assets/fonts/rubikglitch/RubikGlitch-Regular.ttf
+    - family: Share Tech Mono
+      fonts:
+        - asset: assets/fonts/sharetechmono/ShareTechMono-Regular.ttf
+    - family: Bangers
+      fonts:
+        - asset: assets/fonts/bangers/Bangers-Regular.ttf
+    - family: Luckiest Guy
+      fonts:
+        - asset: assets/fonts/luckiestguy/LuckiestGuy-Regular.ttf
+    - family: Comic Neue
+      fonts:
+        - asset: assets/fonts/comicneue/ComicNeue-Bold.ttf
+    - family: Bungee
+      fonts:
+        - asset: assets/fonts/bungee/Bungee-Regular.ttf
+    - family: Playfair Display
+      fonts:
+        - asset: assets/fonts/playfairdisplay/PlayfairDisplay-Variable.ttf
+    - family: Cinzel
+      fonts:
+        - asset: assets/fonts/cinzel/Cinzel-Variable.ttf
+    - family: Abril Fatface
+      fonts:
+        - asset: assets/fonts/abrilfatface/AbrilFatface-Regular.ttf
+    - family: Pacifico
+      fonts:
+        - asset: assets/fonts/pacifico/Pacifico-Regular.ttf
+    - family: Dancing Script
+      fonts:
+        - asset: assets/fonts/dancingscript/DancingScript-Variable.ttf
+    - family: Permanent Marker
+      fonts:
+        - asset: assets/fonts/permanentmarker/PermanentMarker-Regular.ttf
+    - family: Caveat
+      fonts:
+        - asset: assets/fonts/caveat/Caveat-Variable.ttf
+    - family: Lobster
+      fonts:
+        - asset: assets/fonts/lobster/Lobster-Regular.ttf
+    - family: Rye
+      fonts:
+        - asset: assets/fonts/rye/Rye-Regular.ttf
+    - family: Bevan
+      fonts:
+        - asset: assets/fonts/bevan/Bevan-Regular.ttf

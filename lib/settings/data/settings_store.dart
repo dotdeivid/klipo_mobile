@@ -1,0 +1,44 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:material_ui/material_ui.dart';
+
+/// App preferences in one small JSON file. Each write keeps the other keys.
+class SettingsStore {
+  SettingsStore(this._file);
+
+  final Future<File> Function() _file;
+
+  /// The saved theme, or light when there is none or it cannot be read.
+  Future<ThemeMode> readThemeMode() async =>
+      (await _read())['theme'] == 'dark' ? ThemeMode.dark : ThemeMode.light;
+
+  Future<void> writeThemeMode(ThemeMode mode) =>
+      _write('theme', mode == ThemeMode.dark ? 'dark' : 'light');
+
+  /// Whether the editor shows its tools beside the video (tablets), false
+  /// when unset or unreadable.
+  Future<bool> readEditorSideLayout() async =>
+      (await _read())['editorLayout'] == 'side';
+
+  Future<void> writeEditorSideLayout(bool side) =>
+      _write('editorLayout', side ? 'side' : 'bottom');
+
+  Future<Map<String, Object?>> _read() async {
+    try {
+      final file = await _file();
+      if (!await file.exists()) return {};
+      return jsonDecode(await file.readAsString()) as Map<String, Object?>;
+    } on Object {
+      return {};
+    }
+  }
+
+  Future<void> _write(String key, Object value) async {
+    final json = {...await _read(), key: value};
+    final file = await _file();
+    final temp = File('${file.path}.tmp');
+    await temp.writeAsString(jsonEncode(json), flush: true);
+    await temp.rename(file.path);
+  }
+}

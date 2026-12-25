@@ -1,0 +1,173 @@
+import 'dart:developer' as developer;
+import 'dart:ui' show Size;
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../editor/application/playback_plan.dart';
+import '../../editor/domain/overlay.dart';
+import '../../editor/domain/project.dart';
+import '../../engine/engine_providers.dart';
+import '../domain/export_resolution.dart' hide nativeShortSide;
+import '../domain/export_resolution.dart' as export_size show nativeShortSide;
+import 'overlay_renderer.dart';
+
+/// Everything the engine needs to start an export, worked out from a project.
+class ExportRequest {
+  const ExportRequest({
+    required this.clips,
+    required this.audios,
+    required this.overlays,
+    required this.targets,
+  });
+
+  final List<ClipMessage> clips;
+  final List<ClipMessage> audios;
+  final List<OverlayMessage> overlays;
+  final List<ExportTargetMessage> targets;
+}
+
+/// Builds the engine's export request: probes the sources, rasterises the
+/// overlay texts and sizes each output.
+class ExportRequestBuilder {
+  const ExportRequestBuilder(this._ref);
+
+  final Ref _ref;
+
+  /// Short side of the project's native output, or null when unknown.
+  Future<int?> nativeShortSide(Project project) async {
+    try {
+      final infos = await probeAll({
+        for (final clip in project.clips) clip.sourceUri,
+      });
+      return export_size.nativeShortSide(project, infos);
+    } on Object catch (error) {
+      developer.log('Cannot probe the native size', error: error);
+      return null;
+    }
+  }
+
+  /// Probe of each of [uris].
+  Future<Map<String, MediaInfoMessage>> probeAll(Iterable<String> uris) async {
+    final probe = _ref.read(mediaProbeProvider);
+    return {for (final uri in uris.toSet()) uri: await probe.probe(uri)};
+  }
+
+  /// Output file names, one per resolution, sharing the timestamp of [now].
+  static List<String> fileNames(
+    List<ExportResolution> resolutions,
+    DateTime now,
+  ) {
+    final stamp = _timestamp(now);
+    return [
+      for (final resolution in resolutions)
+        'Klipo_$stamp${resolution.fileSuffix}.mp4',
+    ];
+  }
+
+  /// The request for [project]: one target per entry of [resolutions], named
+  /// by [fileNames]. Throws what the probe or the overlay rendering throws.
+  Future<ExportRequest> build(
+    Project project,
+    List<ExportResolution> resolutions,
+    List<String> fileNames,
+  ) async {
+    final overlays = await _overlayMessages(project);
+    // Contiguous pieces of one source, placed alike, are a single cut.
+    final plan = PlaybackPlan.forExport(project);
+    List<ClipMessage> messages(List<PlaybackItem> items) => [
+      for (final item in items) item.toMessage(),
+    ];
+    final clips = messages(plan.items);
+    final infos = await probeAll([for (final clip in clips) clip.sourceUri]);
+    return ExportRequest(
+      clips: clips,
+      audios: messages(plan.audioItems),
+      overlays: overlays,
+      targets: [
+        for (var i = 0; i < resolutions.length; i++)
+          _target(
+            resolutions[i],
+            fileNames[i],
+            exportOutputFor(
+              clips: clips,
+              infos: infos,
+              canvasAspectWidth: project.canvas.aspectWidth,
+              canvasAspectHeight: project.canvas.aspectHeight,
+              targetShortSide: resolutions[i].shortSide,
+            ),
+          ),
+      ],
+    );
+  }
+
+  static ExportTargetMessage _target(
+    ExportResolution resolution,
+    String fileName,
+    ExportOutput output,
+  ) => ExportTargetMessage(
+    targetShortSide: resolution.shortSide ?? 0,
+    fileName: fileName,
+    outputWidth: output.width,
+    outputHeight: output.height,
+    pixelRatio: output.pixelRatio,
+  );
+
+  static String _timestamp(DateTime t) {
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${t.year.toString().padLeft(4, '0')}${two(t.month)}${two(t.day)}'
+        '_${two(t.hour)}${two(t.minute)}${two(t.second)}';
+  }
+
+  /// Short side, in pixels, of the canvas texts are rendered on. The engine
+  /// scales the result to the real output size.
+  static const overlayReferenceShortSidePx = 1080.0;
+
+  /// The overlays that appear in the video, ready for the engine: texts are
+  /// rendered to PNG files first. Anything starting after the video's end is
+  /// left out.
+  Future<List<OverlayMessage>> _overlayMessages(Project project) async {
+    final visible = [
+      for (final overlay in project.overlaysInDrawOrder)
+        if (overlay.startUs < project.durationUs) overlay,
+    ];
+    if (visible.isEmpty) return const [];
+    final aspect = project.canvasAspectRatio;
+    final canvasPx = aspect >= 1
+        ? Size(
+            overlayReferenceShortSidePx * aspect,
+            overlayReferenceShortSidePx,
+          )
+        : Size(
+            overlayReferenceShortSidePx,
+            overlayReferenceShortSidePx / aspect,
+          );
+    final render = _ref.read(overlayRendererProvider);
+    final messages = <OverlayMessage>[];
+    for (final overlay in visible) {
+      final placement = overlay.placement;
+      final String source;
+      final double baseWidth;
+      switch (overlay.content) {
+        case ImageContent(:final sourceUri, :final baseWidthFraction):
+          source = sourceUri;
+          baseWidth = baseWidthFraction;
+        case TextContent():
+          source = await render(overlay, canvasPx);
+          baseWidth = await pngWidth(source) / canvasPx.width;
+      }
+      messages.add(
+        OverlayMessage(
+          isImage: overlay.content is ImageContent,
+          startUs: overlay.startUs,
+          durationUs: overlay.durationUs,
+          centerX: placement.centerX,
+          centerY: placement.centerY,
+          widthFraction: baseWidth * placement.scale,
+          rotationDegrees: placement.rotationDegrees,
+          source: source,
+        ),
+      );
+    }
+    return messages;
+  }
+}

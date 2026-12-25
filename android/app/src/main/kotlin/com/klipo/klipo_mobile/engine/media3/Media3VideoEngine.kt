@@ -1,0 +1,114 @@
+package com.klipo.klipo_mobile.engine.media3
+
+import android.content.Context
+import android.graphics.Bitmap
+import com.klipo.klipo_mobile.engine.AudioSource
+import com.klipo.klipo_mobile.engine.EngineClip
+import com.klipo.klipo_mobile.engine.EngineOverlay
+import com.klipo.klipo_mobile.engine.ExportJob
+import com.klipo.klipo_mobile.engine.ExportListener
+import com.klipo.klipo_mobile.engine.MediaInfo
+import com.klipo.klipo_mobile.engine.OutputFrame
+import com.klipo.klipo_mobile.engine.PreviewListener
+import com.klipo.klipo_mobile.engine.PreviewSurface
+import com.klipo.klipo_mobile.engine.VideoEngine
+import com.klipo.klipo_mobile.engine.VideoPreview
+import com.klipo.klipo_mobile.engine.thumbnails.ThumbnailCache
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.File
+
+/** [VideoEngine] backed by Jetpack Media3. */
+class Media3VideoEngine(context: Context) : VideoEngine {
+    private val appContext = context.applicationContext
+    private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    // Few parallel extractions: decoders are a scarce hardware resource.
+    private val thumbnailDispatcher = Dispatchers.IO.limitedParallelism(2)
+
+    // Waveforms decode whole audio tracks: on their own worker they never
+    // hold up the thumbnails.
+    private val levelsDispatcher = Dispatchers.IO.limitedParallelism(1)
+    private val frameGrabber = FrameGrabber(appContext, backgroundScope)
+    private val thumbnailCache = ThumbnailCache(File(appContext.cacheDir, "thumbnails"))
+    private val audioLevels = AudioLevels(appContext, File(appContext.cacheDir, "levels"))
+
+    init {
+        backgroundScope.launch { thumbnailCache.trimDisk() }
+    }
+
+    override suspend fun probe(uri: String): MediaInfo =
+        withContext(Dispatchers.IO) { MediaProber.probe(appContext, uri) }
+
+    override suspend fun probeAudio(uri: String): AudioSource =
+        withContext(Dispatchers.IO) { MediaProber.probeAudio(appContext, uri) }
+
+    override suspend fun audioLevels(uri: String, stepUs: Long): ByteArray =
+        withContext(levelsDispatcher) { audioLevels.read(uri, stepUs) }
+
+    override fun createPreview(surface: PreviewSurface, listener: PreviewListener): VideoPreview =
+        Media3Preview(appContext, surface, listener)
+
+    override suspend fun thumbnail(
+        uri: String,
+        timeUs: Long,
+        minShortEdgePx: Int,
+        exact: Boolean,
+    ): ByteArray {
+        val key = "$uri|$timeUs|$minShortEdgePx|$exact"
+        // Cached frames do not wait behind frames being decoded.
+        withContext(Dispatchers.IO) { thumbnailCache.get(key) }?.let { return it }
+        return withContext(thumbnailDispatcher) { extractThumbnail(key, uri, timeUs, minShortEdgePx, exact) }
+    }
+
+    private suspend fun extractThumbnail(
+        key: String,
+        uri: String,
+        timeUs: Long,
+        minShortEdgePx: Int,
+        exact: Boolean,
+    ): ByteArray = withContext(thumbnailDispatcher) {
+        thumbnailCache.get(key)?.let { return@withContext it }
+        val bitmap = frameGrabber.grab(uri, timeUs, minShortEdgePx, exact)
+        try {
+            ensureActive()
+            val bytes = ByteArrayOutputStream().use { out ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
+                out.toByteArray()
+            }
+            thumbnailCache.put(key, bytes)
+            bytes
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    override suspend fun startExport(
+        clips: List<EngineClip>,
+        audios: List<EngineClip>,
+        frame: OutputFrame?,
+        overlays: List<EngineOverlay>,
+        outputPath: String,
+        listener: ExportListener,
+    ): ExportJob {
+        val sources = withContext(Dispatchers.IO) {
+            clips.map { it.sourceUri }.distinct().associateWith { SourceFormat.read(appContext, it) }
+        }
+        val overlayEffects = withContext(Dispatchers.IO) { ExportOverlays.load(appContext, overlays) }
+        return Media3ExportJob(appContext, clips, audios, frame, overlayEffects, sources, outputPath, listener).also { it.start() }
+    }
+
+    override fun release() {
+        // backgroundScope stays alive: it runs the pending retriever releases.
+        frameGrabber.release()
+    }
+
+    private companion object {
+        const val JPEG_QUALITY = 75
+    }
+}

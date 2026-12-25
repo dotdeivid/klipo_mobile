@@ -1,0 +1,346 @@
+import 'dart:math' as math;
+
+import '../../application/editor_controller.dart';
+import '../../domain/clip.dart';
+import '../../domain/project.dart';
+import '../../domain/overlay_lanes.dart';
+import '../../domain/project_edits.dart';
+import 'timeline_constants.dart';
+
+/// A thumbnail slot inside a clip. [leftPx] is relative to the clip's left edge.
+class TileSpan {
+  const TileSpan({
+    required this.slot,
+    required this.timeUs,
+    required this.leftPx,
+    required this.widthPx,
+  });
+
+  /// Position on the source time grid: unique within a clip.
+  final int slot;
+
+  /// Source time of the frame shown.
+  final int timeUs;
+  final double leftPx;
+  final double widthPx;
+}
+
+/// A clip or audio placed on the timeline, with the tiles of a clip that
+/// fall in a window (audios have none).
+///
+/// Usually the whole span is active. While a handle is dragged inward, the
+/// span keeps its original extent and the part outside
+/// [activeLeftPx]..[activeRightPx] is the media being trimmed away.
+class ClipSpan {
+  const ClipSpan({
+    required this.clip,
+    required this.fromUs,
+    required this.leftPx,
+    required this.widthPx,
+    required this.activeLeftPx,
+    required this.activeRightPx,
+    required this.tiles,
+  });
+
+  final Clip clip;
+
+  /// Source time at the span's left edge.
+  final int fromUs;
+  final double leftPx;
+  final double widthPx;
+  final double activeLeftPx;
+  final double activeRightPx;
+  final List<TileSpan> tiles;
+}
+
+/// Maps the project to pixels at a zoom level.
+///
+/// Thumbnails sit on a grid of source time whose step is a power of two
+/// (in microseconds) close to one tile per [tileExtentPx]. Being aligned to the
+/// source, not to the clip, the same frames are reused after trims and splits
+/// and across nearby zoom levels.
+///
+/// During a [trim] the clips keep the positions of the project before the
+/// drag; only the dragged clip changes, and the timeline closes up when the
+/// drag ends.
+class TimelineLayout {
+  TimelineLayout({
+    required Project project,
+    required this.pxPerSecond,
+    required this.tileExtentPx,
+    this.trim,
+  }) : project = trim?.base ?? project,
+       _draft = project,
+       stepUs = _stepFor(tileExtentPx / pxPerSecond * 1e6);
+
+  /// Below this step thumbnails are decoded at the exact frame; above it the
+  /// nearest key frame is close enough and much faster.
+  static const exactFramesBelowUs = 1 << 19;
+
+  /// The project whose positions are laid out.
+  final Project project;
+  final Project _draft;
+  final double pxPerSecond;
+  final double tileExtentPx;
+  final TrimSession? trim;
+  final int stepUs;
+
+  double get pxPerUs => pxPerSecond / 1e6;
+
+  /// Lane of every overlay of [project] inside its own row (texts and
+  /// pictures have one each), in list order. Laid out from the project
+  /// before a trim, so the rows do not move during the drag.
+  late final OverlayRowLanes _rowLanes = OverlayRowLanes.of(project.overlays);
+
+  List<int> get overlayLanes => _rowLanes.lanes;
+
+  int get textLaneCount => _rowLanes.textLaneCount;
+
+  int get imageLaneCount => _rowLanes.imageLaneCount;
+
+  double get audioTop => TimelineMetrics.audioTop;
+
+  double get textRowTop => TimelineMetrics.textRowTop;
+
+  double get imageRowTop => TimelineMetrics.imageRowTopFor(textLaneCount);
+
+  double get height => TimelineMetrics.heightFor(textLaneCount, imageLaneCount);
+
+  /// Top of the row that holds overlay [index].
+  double overlayRowTop(int index) =>
+      isImageOverlay(project.overlays[index]) ? imageRowTop : textRowTop;
+
+  /// Left and width of overlay [index] in px; the dragged one shows its
+  /// edited range.
+  ({double leftPx, double widthPx, Overlay overlay}) overlaySpan(int index) {
+    final base = project.overlays[index];
+    final shown = base.id == trim?.clipId
+        ? _draft.findOverlay(base.id) ?? base
+        : base;
+    return (
+      leftPx: shown.startUs * pxPerUs,
+      widthPx: shown.durationUs * pxPerUs,
+      overlay: shown,
+    );
+  }
+
+  /// Index of the topmost overlay of lane [lane] of the picture row
+  /// ([images]) or of the text row showing at [positionUs], or -1.
+  int overlayIndexAt(bool images, int lane, int positionUs) {
+    for (var i = project.overlays.length - 1; i >= 0; i--) {
+      final overlay = project.overlays[i];
+      if (isImageOverlay(overlay) == images &&
+          overlayLanes[i] == lane &&
+          overlay.startUs <= positionUs &&
+          positionUs < overlay.endUs) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  /// Row and lane under [localY] (widget space), or null when it is not on
+  /// a lane of the text or picture row.
+  ({bool images, int lane})? overlayLaneAt(double localY) {
+    final texts = _laneIn(localY, textRowTop, textLaneCount);
+    if (texts != null) return (images: false, lane: texts);
+    final images = _laneIn(localY, imageRowTop, imageLaneCount);
+    return images == null ? null : (images: true, lane: images);
+  }
+
+  static int? _laneIn(double localY, double rowTop, int laneCount) {
+    final fromTop = localY - rowTop;
+    const step =
+        TimelineMetrics.overlayLaneHeight + TimelineMetrics.overlayLaneGapPx;
+    final lane = (fromTop / step).floor();
+    if (fromTop < 0 ||
+        lane >= (laneCount < 1 ? 1 : laneCount) ||
+        fromTop - lane * step > TimelineMetrics.overlayLaneHeight) {
+      return null;
+    }
+    return lane;
+  }
+
+  /// Whether [localY] is on the audio row.
+  bool onAudioRow(double localY) =>
+      localY >= audioTop && localY <= audioTop + TimelineMetrics.audioHeight;
+
+  double get totalWidthPx => project.durationUs * pxPerUs;
+
+  /// How far the timeline scrolls: to the end of the video, the audios or the
+  /// overlays, whichever is furthest.
+  double get scrollWidthPx {
+    // Rows stretch to the furthest content, overlays included, so an overlay
+    // past the video's end still sits inside its row.
+    var endUs = project.timelineEndUs;
+    for (final overlay in project.overlays) {
+      if (overlay.endUs > endUs) endUs = overlay.endUs;
+    }
+    return endUs * pxPerUs;
+  }
+
+  /// Where the audio row ends; it may pass the video's end.
+  double get audiosWidthPx => project.audiosDurationUs * pxPerUs;
+
+  bool get exactFrames => stepUs < exactFramesBelowUs;
+
+  /// Clips intersecting [fromPx, toPx), with only the tiles inside it.
+  List<ClipSpan> visibleClips(double fromPx, double toPx) =>
+      _visible(project.clips, fromPx, toPx, withTiles: true);
+
+  /// Audios intersecting [fromPx, toPx).
+  List<ClipSpan> visibleAudios(double fromPx, double toPx) =>
+      _visible(project.audios, fromPx, toPx, withTiles: false, timed: true);
+
+  List<ClipSpan> _visible(
+    List<Clip> track,
+    double fromPx,
+    double toPx, {
+    required bool withTiles,
+    bool timed = false,
+  }) {
+    final spans = <ClipSpan>[];
+    var runningUs = 0;
+    for (final clip in track) {
+      // Clips are back to back; audios sit at their own start, with gaps.
+      final clipStartUs = timed ? clip.timelineStartUs : runningUs;
+      final span = clip.id == trim?.clipId
+          ? _trimmedSpan(clip, clipStartUs * pxPerUs, fromPx, toPx, withTiles)
+          : _span(
+              clip,
+              clip.startUs,
+              clip.endUs,
+              clipStartUs * pxPerUs,
+              fromPx,
+              toPx,
+              withTiles: withTiles,
+            );
+      runningUs += clip.durationUs;
+      if (span.leftPx + span.widthPx < fromPx) continue;
+      if (span.leftPx >= toPx && clip.id != trim?.clipId) break;
+      spans.add(span);
+    }
+    return spans;
+  }
+
+  /// The dragged clip: its edited range plus, when trimming inward, the
+  /// media being removed, drawn where it was.
+  ClipSpan _trimmedSpan(
+    Clip base,
+    double baseLeftPx,
+    double fromPx,
+    double toPx,
+    bool withTiles,
+  ) {
+    final edited = _draft.findClip(base.id)!;
+    switch (trim!.edge) {
+      case TrimEdge.start:
+        // The right edge stays; the left edge follows the handle.
+        final fromUs = math.min(base.startUs, edited.startUs);
+        final leftPx =
+            baseLeftPx +
+            base.curve.timelineOffsetOf((fromUs - base.startUs).toDouble()) *
+                pxPerUs;
+        return _span(
+          edited,
+          fromUs,
+          edited.endUs,
+          leftPx,
+          fromPx,
+          toPx,
+          withTiles: withTiles,
+          activeFromUs: edited.startUs,
+        );
+      case TrimEdge.end:
+        final toUs = math.max(base.endUs, edited.endUs);
+        return _span(
+          edited,
+          edited.startUs,
+          toUs,
+          baseLeftPx,
+          fromPx,
+          toPx,
+          withTiles: withTiles,
+          activeToUs: edited.endUs,
+        );
+    }
+  }
+
+  /// A span showing source [fromUs, toUs) at [leftPx]; the active part is
+  /// [activeFromUs, activeToUs) (the whole span by default).
+  ClipSpan _span(
+    Clip clip,
+    int fromUs,
+    int toUs,
+    double leftPx,
+    double windowFromPx,
+    double windowToPx, {
+    required bool withTiles,
+    int? activeFromUs,
+    int? activeToUs,
+  }) {
+    // Source time is drawn shorter where the clip is faster: the position
+    // of a source time follows the speed curve.
+    double px(int sourceUs) =>
+        clip.curve.timelineOffsetOf((sourceUs - clip.startUs).toDouble()) *
+        pxPerUs;
+    final fromPx = px(fromUs);
+    return ClipSpan(
+      clip: clip,
+      fromUs: fromUs,
+      leftPx: leftPx,
+      widthPx: px(toUs) - fromPx,
+      activeLeftPx: px(activeFromUs ?? fromUs) - fromPx,
+      activeRightPx: px(activeToUs ?? toUs) - fromPx,
+      tiles: withTiles
+          ? _tiles(
+              fromUs,
+              toUs,
+              windowFromPx - leftPx,
+              windowToPx - leftPx,
+              still: clip.isImage,
+              px: (us) => px(us) - fromPx,
+              // Tiles of about the same width at any speed.
+              step: clip.averageSpeed == 1
+                  ? stepUs
+                  : _stepFor(stepUs * clip.averageSpeed),
+            )
+          : const [],
+    );
+  }
+
+  /// Tiles of source [fromUs, toUs), one per [step] of source, inside
+  /// [windowFromPx, windowToPx), positioned relative to the span's left
+  /// edge. A [still] picture shows the same frame in every tile.
+  List<TileSpan> _tiles(
+    int fromUs,
+    int toUs,
+    double windowFromPx,
+    double windowToPx, {
+    required bool still,
+    required double Function(int sourceUs) px,
+    required int step,
+  }) {
+    final tiles = <TileSpan>[];
+    for (var k = fromUs ~/ step; k <= (toUs - 1) ~/ step; k++) {
+      final leftPx = px(k * step);
+      final tileWidthPx = px((k + 1) * step) - leftPx;
+      if (leftPx + tileWidthPx < windowFromPx) continue;
+      if (leftPx >= windowToPx) break;
+      tiles.add(
+        TileSpan(
+          slot: k,
+          timeUs: still ? 0 : k * step,
+          leftPx: leftPx,
+          widthPx: tileWidthPx,
+        ),
+      );
+    }
+    return tiles;
+  }
+
+  static int _stepFor(double rawUs) {
+    final exponent = (math.log(rawUs) / math.ln2).round().clamp(15, 26);
+    return 1 << exponent;
+  }
+}
