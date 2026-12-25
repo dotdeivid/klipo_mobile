@@ -49,17 +49,27 @@ class ExportController extends Notifier<ExportState> {
   Future<void> start(Project project) async {
     if (state is ExportRunning) return;
     state = const ExportRunning(0);
-    // Contiguous pieces of one source are written as a single cut.
+    // Contiguous pieces of one source, placed alike, are a single cut.
     final clips = [
-      for (final item in PlaybackPlan.of(project).items)
+      for (final item in PlaybackPlan.forExport(project).items)
         ClipMessage(
           sourceUri: item.sourceUri,
           startUs: item.startUs,
           endUs: item.endUs,
+          scale: item.transform.scale,
+          rotationDegrees: item.transform.rotationDegrees,
+          offsetX: item.transform.offsetX,
+          offsetY: item.transform.offsetY,
         ),
     ];
     try {
-      await ref.read(videoEngineProvider).startExport(clips);
+      await ref
+          .read(videoEngineProvider)
+          .startExport(
+            clips,
+            canvasAspectWidth: project.canvas.aspectWidth,
+            canvasAspectHeight: project.canvas.aspectHeight,
+          );
     } on EngineFailure catch (failure) {
       _end(ExportError(failure));
     }

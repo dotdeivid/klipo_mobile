@@ -63,7 +63,13 @@ class _ThumbnailTileState extends ConsumerState<ThumbnailTile> {
   @override
   Widget build(BuildContext context) {
     final bytes = _bytes;
-    if (bytes == null) return const ColoredBox(color: Color(0xFF2A2A2A));
+    if (bytes == null) {
+      return ColoredBox(
+        color: Theme.of(context).brightness == Brightness.dark
+            ? const Color(0xFF3C3F44)
+            : const Color(0xFFC9CBCF),
+      );
+    }
     return Image.memory(
       bytes,
       fit: BoxFit.cover,

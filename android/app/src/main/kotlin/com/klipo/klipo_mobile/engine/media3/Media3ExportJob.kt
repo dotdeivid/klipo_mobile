@@ -5,19 +5,26 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
+import android.graphics.Matrix
+import androidx.media3.effect.MatrixTransformation
+import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.TransformationRequest
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
+import com.klipo.klipo_mobile.engine.CanvasAspect
+import com.klipo.klipo_mobile.engine.ClipTransform
 import com.klipo.klipo_mobile.engine.EngineClip
 import com.klipo.klipo_mobile.engine.EngineErrorCode
 import com.klipo.klipo_mobile.engine.EngineException
@@ -39,6 +46,7 @@ import com.klipo.klipo_mobile.engine.ExportWarning
 internal class Media3ExportJob(
     private val context: Context,
     private val clips: List<EngineClip>,
+    private val canvas: CanvasAspect?,
     private val sources: Map<String, SourceFormat>,
     private val outputPath: String,
     private val listener: ExportListener,
@@ -47,7 +55,8 @@ internal class Media3ExportJob(
     private enum class Mode { COPY, EDIT_LIST_TRIM, REENCODE }
 
     private val handler = Handler(Looper.getMainLooper())
-    private val modes = chooseModes()
+    // Lazy: chooseModes reads canvasPresentation, declared further down.
+    private val modes by lazy { chooseModes() }
     private var modeIndex = 0
     private var transformer: Transformer? = null
     private val warnings = linkedSetOf<ExportWarning>()
@@ -109,6 +118,8 @@ internal class Media3ExportJob(
     }
 
     private fun chooseModes(): List<Mode> {
+        // Composing on a canvas always draws new frames.
+        if (canvasPresentation != null) return listOf(Mode.REENCODE)
         val clip = clips.singleOrNull() ?: return listOf(Mode.REENCODE)
         val source = sources.getValue(clip.sourceUri)
         return when {
@@ -195,11 +206,83 @@ internal class Media3ExportJob(
                         .build(),
                 )
             }
-            EditedMediaItem.Builder(mediaItem.build()).build()
+            val edited = EditedMediaItem.Builder(mediaItem.build())
+            val videoEffects = listOfNotNull(canvasPresentation, placement(clip.transform))
+            if (videoEffects.isNotEmpty()) edited.setEffects(Effects(listOf(), videoEffects))
+            edited.build()
         }
-        return Composition.Builder(EditedMediaItemSequence.Builder(items).build())
+        // With audio in the sequence, Transformer fills videos that have none
+        // with silence, so videos with and without sound can be joined.
+        val trackTypes = if (sources.values.any { it.hasAudio }) {
+            setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO)
+        } else {
+            setOf(C.TRACK_TYPE_VIDEO)
+        }
+        return Composition.Builder(EditedMediaItemSequence.Builder(trackTypes).addItems(items).build())
             .setHdrMode(Composition.HDR_MODE_KEEP_HDR)
             .build()
+    }
+
+    /**
+     * Fits each video, centered, in the output frame; black fills the rest.
+     * Without a canvas the frame is the first video's, which only needs
+     * drawing when the other videos have a different size.
+     */
+    private val canvasPresentation: Presentation? by lazy {
+        val (width, height) = outputSize ?: return@lazy null
+        Presentation.createForWidthAndHeight(width, height, Presentation.LAYOUT_SCALE_TO_FIT)
+    }
+
+    /** Size of the composed frame, or null when the video is written as is. */
+    private val outputSize: Pair<Int, Int>? by lazy {
+        val needsFrame = canvas != null ||
+            clips.any { !it.transform.isIdentity } ||
+            sources.values.map { it.displayWidth to it.displayHeight }.distinct().size > 1
+        when {
+            !needsFrame -> null
+            canvas != null -> canvasSize(canvas)
+            else -> {
+                val first = sources.getValue(clips.first().sourceUri)
+                first.displayWidth to first.displayHeight
+            }
+        }
+    }
+
+    /**
+     * Moves the fitted frame like the preview does: scale and rotate around
+     * the center, then offset. The matrix works in normalized coordinates
+     * (-1..1 on both axes, y up), so rotation is done in square units
+     * (scaling x by the aspect ratio) to avoid skewing the picture, and is
+     * negated because clockwise on screen is negative with y up.
+     */
+    private fun placement(transform: ClipTransform): MatrixTransformation? {
+        if (transform.isIdentity) return null
+        val (width, height) = outputSize ?: return null
+        val aspect = width.toFloat() / height
+        val matrix = Matrix().apply {
+            postScale(transform.scale, transform.scale)
+            postScale(aspect, 1f)
+            postRotate(-transform.rotationDegrees)
+            postScale(1f / aspect, 1f)
+            postTranslate(2 * transform.offsetX, -2 * transform.offsetY)
+        }
+        return MatrixTransformation { matrix }
+    }
+
+    /**
+     * Output size of the canvas: its short side matches the short side of
+     * the first video, so the main subject keeps its resolution (a 1080p
+     * video on 9:16 gives 1080x1920).
+     */
+    private fun canvasSize(aspect: CanvasAspect): Pair<Int, Int> {
+        val source = sources.getValue(clips.first().sourceUri)
+        val shortSide = minOf(source.displayWidth, source.displayHeight)
+        fun even(value: Double) = (Math.round(value / 2) * 2).toInt()
+        return if (aspect.width >= aspect.height) {
+            even(shortSide * aspect.width.toDouble() / aspect.height) to even(shortSide.toDouble())
+        } else {
+            even(shortSide.toDouble()) to even(shortSide * aspect.height.toDouble() / aspect.width)
+        }
     }
 
     private inline fun finish(report: () -> Unit) {

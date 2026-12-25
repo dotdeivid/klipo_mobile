@@ -1,9 +1,12 @@
+import 'clip_transform.dart';
 import 'effect.dart';
 
 /// A trimmed range of a source video. Times are in microseconds.
 ///
 /// [limitStartUs] and [limitEndUs] bound how far trims can recover: the whole
 /// source for an imported clip, the piece's own range for a split part.
+/// [sourceAspectRatio] is the source's width / height as displayed (after
+/// its rotation).
 /// Immutable: editing operations always return new instances.
 class Clip {
   Clip({
@@ -12,6 +15,8 @@ class Clip {
     required this.sourceDurationUs,
     required this.startUs,
     required this.endUs,
+    this.sourceAspectRatio = 16 / 9,
+    this.transform = ClipTransform.identity,
     this.limitStartUs = 0,
     int? limitEndUs,
     List<Effect> effects = const [],
@@ -34,10 +39,12 @@ class Clip {
     required String id,
     required String sourceUri,
     required int sourceDurationUs,
+    required double sourceAspectRatio,
   }) => Clip(
     id: id,
     sourceUri: sourceUri,
     sourceDurationUs: sourceDurationUs,
+    sourceAspectRatio: sourceAspectRatio,
     startUs: 0,
     endUs: sourceDurationUs,
   );
@@ -45,6 +52,10 @@ class Clip {
   final String id;
   final String sourceUri;
   final int sourceDurationUs;
+  final double sourceAspectRatio;
+
+  /// Placement on the canvas; kept by both pieces of a split.
+  final ClipTransform transform;
   final int startUs;
   final int endUs;
   final int limitStartUs;
@@ -59,11 +70,14 @@ class Clip {
     int? endUs,
     int? limitStartUs,
     int? limitEndUs,
+    ClipTransform? transform,
     List<Effect>? effects,
   }) => Clip(
     id: id ?? this.id,
     sourceUri: sourceUri,
     sourceDurationUs: sourceDurationUs,
+    sourceAspectRatio: sourceAspectRatio,
+    transform: transform ?? this.transform,
     startUs: startUs ?? this.startUs,
     endUs: endUs ?? this.endUs,
     limitStartUs: limitStartUs ?? this.limitStartUs,
@@ -77,6 +91,8 @@ class Clip {
       other.id == id &&
       other.sourceUri == sourceUri &&
       other.sourceDurationUs == sourceDurationUs &&
+      other.sourceAspectRatio == sourceAspectRatio &&
+      other.transform == transform &&
       other.startUs == startUs &&
       other.endUs == endUs &&
       other.limitStartUs == limitStartUs &&
@@ -88,6 +104,8 @@ class Clip {
     id,
     sourceUri,
     sourceDurationUs,
+    sourceAspectRatio,
+    transform,
     startUs,
     endUs,
     limitStartUs,

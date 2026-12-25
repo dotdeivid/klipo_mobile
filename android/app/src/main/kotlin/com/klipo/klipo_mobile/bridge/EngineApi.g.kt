@@ -268,7 +268,15 @@ data class MediaInfoMessage (
 data class ClipMessage (
   val sourceUri: String,
   val startUs: Long,
-  val endUs: Long
+  val endUs: Long,
+  /**
+   * Placement on the canvas (export only): scale over the fitted size,
+   * clockwise degrees, and offsets as fractions of the canvas size.
+   */
+  val scale: Double,
+  val rotationDegrees: Double,
+  val offsetX: Double,
+  val offsetY: Double
 )
  {
   companion object {
@@ -276,7 +284,11 @@ data class ClipMessage (
       val sourceUri = pigeonVar_list[0] as String
       val startUs = pigeonVar_list[1] as Long
       val endUs = pigeonVar_list[2] as Long
-      return ClipMessage(sourceUri, startUs, endUs)
+      val scale = pigeonVar_list[3] as Double
+      val rotationDegrees = pigeonVar_list[4] as Double
+      val offsetX = pigeonVar_list[5] as Double
+      val offsetY = pigeonVar_list[6] as Double
+      return ClipMessage(sourceUri, startUs, endUs, scale, rotationDegrees, offsetX, offsetY)
     }
   }
   fun toList(): List<Any?> {
@@ -284,6 +296,10 @@ data class ClipMessage (
       sourceUri,
       startUs,
       endUs,
+      scale,
+      rotationDegrees,
+      offsetX,
+      offsetY,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -294,7 +310,7 @@ data class ClipMessage (
       return true
     }
     val other = other as ClipMessage
-    return EngineApiPigeonUtils.deepEquals(this.sourceUri, other.sourceUri) && EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.endUs, other.endUs)
+    return EngineApiPigeonUtils.deepEquals(this.sourceUri, other.sourceUri) && EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.endUs, other.endUs) && EngineApiPigeonUtils.deepEquals(this.scale, other.scale) && EngineApiPigeonUtils.deepEquals(this.rotationDegrees, other.rotationDegrees) && EngineApiPigeonUtils.deepEquals(this.offsetX, other.offsetX) && EngineApiPigeonUtils.deepEquals(this.offsetY, other.offsetY)
   }
 
   override fun hashCode(): Int {
@@ -302,10 +318,14 @@ data class ClipMessage (
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.sourceUri)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.startUs)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.endUs)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.scale)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.rotationDegrees)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.offsetX)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.offsetY)
     return result
   }
   override fun toString(): String {
-    return "ClipMessage(sourceUri=$sourceUri, startUs=$startUs, endUs=$endUs)"
+    return "ClipMessage(sourceUri=$sourceUri, startUs=$startUs, endUs=$endUs, scale=$scale, rotationDegrees=$rotationDegrees, offsetX=$offsetX, offsetY=$offsetY)"
   }
 }
 
@@ -579,6 +599,11 @@ interface VideoPickerApi {
    * the user cancels.
    */
   suspend fun pickVideo(): String?
+  /**
+   * Opens the system picker allowing several videos, in the order chosen.
+   * Returns an empty list when the user cancels.
+   */
+  suspend fun pickVideos(): List<String>
 
   companion object {
     /** The codec used by VideoPickerApi. */
@@ -596,6 +621,23 @@ interface VideoPickerApi {
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
                 listOf(api.pickVideo())
+              } catch (exception: Throwable) {
+                EngineApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickVideos$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.pickVideos())
               } catch (exception: Throwable) {
                 EngineApiPigeonUtils.wrapError(exception)
               }
@@ -633,11 +675,16 @@ interface EngineApi {
    * Exports [clips] to the gallery in a foreground service. Releases the
    * preview decoders; reload the preview with [setClips] when it ends.
    * Progress and the result arrive through [EngineEventsApi].
+   *
+   * The video is fitted, centered and letterboxed in black, into a frame of
+   * [canvasAspectWidth]:[canvasAspectHeight]; both 0 keep the video's shape.
    */
-  fun startExport(clips: List<ClipMessage>)
+  fun startExport(clips: List<ClipMessage>, canvasAspectWidth: Long, canvasAspectHeight: Long)
   /** Cancels the export; it then fails with `cancelled`. */
   fun cancelExport()
   fun disposePreview()
+  /** Private directory where projects are saved; created if missing. */
+  fun projectsDirectory(): String
 
   companion object {
     /** The codec used by EngineApi. */
@@ -818,8 +865,10 @@ interface EngineApi {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
             val clipsArg = args[0] as List<ClipMessage>
+            val canvasAspectWidthArg = args[1] as Long
+            val canvasAspectHeightArg = args[2] as Long
             val wrapped: List<Any?> = try {
-              api.startExport(clipsArg)
+              api.startExport(clipsArg, canvasAspectWidthArg, canvasAspectHeightArg)
               listOf(null)
             } catch (exception: Throwable) {
               EngineApiPigeonUtils.wrapError(exception)
@@ -853,6 +902,21 @@ interface EngineApi {
             val wrapped: List<Any?> = try {
               api.disposePreview()
               listOf(null)
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.projectsDirectory$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              listOf(api.projectsDirectory())
             } catch (exception: Throwable) {
               EngineApiPigeonUtils.wrapError(exception)
             }

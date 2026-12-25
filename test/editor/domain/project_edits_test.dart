@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/editor/domain/clip.dart';
+import 'package:klipo_mobile/editor/domain/canvas_format.dart';
 import 'package:klipo_mobile/editor/domain/project.dart';
 import 'package:klipo_mobile/editor/domain/project_edits.dart';
 
@@ -139,5 +140,29 @@ void main() {
         in cases.entries) {
       expect(edited.positionOf(point), expected, reason: name);
     }
+  });
+
+  test('edits keep the project canvas', () {
+    final project = Project([fakeClip(id: 'a')], CanvasFormat.portrait9x16);
+    final edited = <String, Project>{
+      'trimStart': project.trimStart('a', 1000000),
+      'trimEnd': project.trimEnd('a', 9000000),
+      'splitAt': project.splitAt(5000000, newId: () => 'b'),
+    };
+    for (final MapEntry(key: name, value: result) in edited.entries) {
+      expect(result.canvas, CanvasFormat.portrait9x16, reason: name);
+    }
+  });
+
+  test('append adds clips at the end', () {
+    final first = fakeClip(id: 'a', endUs: 4000000);
+    final project = Project([first], CanvasFormat.square);
+    final added = [fakeClip(id: 'b'), fakeClip(id: 'c')];
+
+    final appended = project.append(added);
+    expect(appended.clips.map((c) => c.id), ['a', 'b', 'c']);
+    expect(appended.durationUs, 24000000);
+    expect(appended.canvas, CanvasFormat.square);
+    expect(project.append([]).clips, project.clips);
   });
 }

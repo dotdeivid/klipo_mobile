@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:klipo_mobile/editor/domain/canvas_format.dart';
 import 'package:klipo_mobile/editor/domain/project.dart';
 import 'package:klipo_mobile/engine/engine_failure.dart';
 import 'package:klipo_mobile/engine/video_engine.dart';
@@ -23,9 +24,11 @@ void main() {
                 );
                 await container
                     .read(exportProvider.notifier)
-                    .start(Project([left, right]));
+                    .start(Project([left, right], CanvasFormat.portrait9x16));
 
-                final sent = engine.exportRequests.single.single;
+                final request = engine.exportRequests.single;
+                expect((request.aspectWidth, request.aspectHeight), (9, 16));
+                final sent = request.clips.single;
                 expect(
                   (sent.sourceUri, sent.startUs, sent.endUs),
                   (left.sourceUri, 0, 10000000),

@@ -16,6 +16,10 @@ internal data class SourceFormat(
     val videoBitrate: Int,
     /** MP4-family container, which supports trimming with an edit list. */
     val isMp4: Boolean,
+    /** Size as displayed, i.e. after applying the rotation. */
+    val displayWidth: Int,
+    val displayHeight: Int,
+    val hasAudio: Boolean,
 ) {
     companion object {
         private val MP4_CONTAINERS = setOf("video/mp4", "video/quicktime", "video/3gpp")
@@ -32,6 +36,7 @@ internal data class SourceFormat(
                     throw EngineException(EngineErrorCode.UNSUPPORTED_FILE, "Cannot open $uri", e)
                 }
                 var video: MediaFormat? = null
+                var hasAudio = false
                 var durationUs = 0L
                 for (index in 0 until extractor.trackCount) {
                     val format = extractor.getTrackFormat(index)
@@ -40,6 +45,7 @@ internal data class SourceFormat(
                     }
                     val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
                     if (video == null && mime.startsWith("video/")) video = format
+                    if (mime.startsWith("audio/")) hasAudio = true
                 }
                 val videoFormat = video
                     ?: throw EngineException(EngineErrorCode.UNSUPPORTED_FILE, "No video track in $uri")
@@ -48,7 +54,18 @@ internal data class SourceFormat(
                 } else {
                     0
                 }
+                val width = videoFormat.getInteger(MediaFormat.KEY_WIDTH)
+                val height = videoFormat.getInteger(MediaFormat.KEY_HEIGHT)
+                val rotation = if (videoFormat.containsKey(MediaFormat.KEY_ROTATION)) {
+                    videoFormat.getInteger(MediaFormat.KEY_ROTATION)
+                } else {
+                    0
+                }
+                val quarterTurn = rotation == 90 || rotation == 270
                 return SourceFormat(
+                    displayWidth = if (quarterTurn) height else width,
+                    displayHeight = if (quarterTurn) width else height,
+                    hasAudio = hasAudio,
                     durationUs = durationUs,
                     videoMimeType = videoFormat.getString(MediaFormat.KEY_MIME)!!,
                     videoBitrate = if (trackBitrate > 0) trackBitrate else fileBitrate(context, parsed, durationUs),

@@ -1,3 +1,4 @@
+import 'canvas_format.dart';
 import 'clip.dart';
 
 /// Where a timeline position falls: a clip index and an offset inside it.
@@ -20,13 +21,25 @@ class ClipLocation {
   String toString() => 'ClipLocation($clipIndex, $offsetUs)';
 }
 
-/// The edited sequence: clips played back to back, without gaps.
+/// The edited sequence: clips played back to back, without gaps, composed
+/// on a [canvas].
 class Project {
-  Project([List<Clip> clips = const []]) : clips = List.unmodifiable(clips);
+  Project([List<Clip> clips = const [], this.canvas = CanvasFormat.original])
+    : clips = List.unmodifiable(clips);
 
   final List<Clip> clips;
+  final CanvasFormat canvas;
+
+  Project copyWith({List<Clip>? clips, CanvasFormat? canvas}) =>
+      Project(clips ?? this.clips, canvas ?? this.canvas);
 
   bool get isEmpty => clips.isEmpty;
+
+  /// Width / height of the frame: the canvas's, or the first video's for
+  /// [CanvasFormat.original].
+  double get canvasAspectRatio =>
+      canvas.aspectRatio ??
+      (clips.isEmpty ? 16 / 9 : clips.first.sourceAspectRatio);
 
   int get durationUs => clips.fold(0, (sum, clip) => sum + clip.durationUs);
 

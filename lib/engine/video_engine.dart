@@ -74,6 +74,9 @@ class VideoEngine implements EngineEventsApi {
   /// Opens the system picker. Returns null when the user cancels.
   Future<String?> pickVideo() => _guard(_picker.pickVideo);
 
+  /// Opens the system picker for several videos. Empty when cancelled.
+  Future<List<String>> pickVideos() => _guard(_picker.pickVideos);
+
   Future<MediaInfoMessage> probe(String uri) => _guard(() => _api.probe(uri));
 
   /// Creates the preview player and returns its texture id.
@@ -112,10 +115,20 @@ class VideoEngine implements EngineEventsApi {
 
   Future<void> disposePreview() => _guard(_api.disposePreview);
 
+  /// Private directory where projects are saved.
+  Future<String> projectsDirectory() => _guard(_api.projectsDirectory);
+
   /// Starts exporting [clips] to the gallery; follow it in [exportEvents].
-  /// Frees the preview decoders: reload the preview when it ends.
-  Future<void> startExport(List<ClipMessage> clips) =>
-      _guard(() => _api.startExport(clips));
+  /// The video is fitted in a black frame of [canvasAspectWidth] by
+  /// [canvasAspectHeight]; both 0 keep its shape. Frees the preview decoders:
+  /// reload the preview when it ends.
+  Future<void> startExport(
+    List<ClipMessage> clips, {
+    int canvasAspectWidth = 0,
+    int canvasAspectHeight = 0,
+  }) => _guard(
+    () => _api.startExport(clips, canvasAspectWidth, canvasAspectHeight),
+  );
 
   /// Stops the export; it then ends with [EngineFailureKind.cancelled].
   Future<void> cancelExport() => _guard(_api.cancelExport);

@@ -4,6 +4,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/time/time_format.dart';
 import '../../application/editor_controller.dart';
 import '../../application/playback_controller.dart';
 import '../../domain/project.dart';
@@ -256,6 +257,12 @@ class _TimelineViewState extends ConsumerState<TimelineView>
                     width: _handleWidthPx,
                     child: const _TrimHandle(edge: TrimEdge.end),
                   ),
+                  Positioned(
+                    right:
+                        span.widthPx - span.activeRightPx + _handleWidthPx + 4,
+                    top: 4,
+                    child: _DurationBadge(span.clip.durationUs),
+                  ),
                 ],
               ],
             ),
@@ -492,9 +499,48 @@ class _Playhead extends StatelessWidget {
         width: 2,
         height: height,
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: _ink(context),
           borderRadius: BorderRadius.circular(1),
-          boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 2)],
+          boxShadow: [BoxShadow(color: _inkContrast(context), blurRadius: 2)],
+        ),
+      ),
+    );
+  }
+}
+
+/// Playhead, selection frame and handles: the strongest contrast with the
+/// background, dark in the light theme and light in the dark one.
+Color _ink(BuildContext context) => Theme.of(context).colorScheme.onSurface;
+
+/// Grip and glow drawn on top of [_ink].
+Color _inkContrast(BuildContext context) =>
+    Theme.of(context).colorScheme.surface.withValues(alpha: 0.7);
+
+/// Length of the selected clip, over its top right corner.
+class _DurationBadge extends StatelessWidget {
+  const _DurationBadge(this.durationUs);
+
+  final int durationUs;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: const Color(0xB3000000),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+          child: Text(
+            formatClipDuration(durationUs),
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
         ),
       ),
     );
@@ -519,7 +565,7 @@ class _SelectionFrame extends StatelessWidget {
     return IgnorePointer(
       child: DecoratedBox(
         decoration: BoxDecoration(
-          border: Border.all(color: Colors.white, width: 2),
+          border: Border.all(color: _ink(context), width: 2),
           borderRadius: BorderRadius.circular(6),
         ),
       ),
@@ -538,7 +584,7 @@ class _TrimHandle extends StatelessWidget {
     return IgnorePointer(
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: _ink(context),
           borderRadius: edge == TrimEdge.start
               ? const BorderRadius.horizontal(left: radius)
               : const BorderRadius.horizontal(right: radius),
@@ -548,7 +594,7 @@ class _TrimHandle extends StatelessWidget {
             width: 2,
             height: 18,
             decoration: BoxDecoration(
-              color: Colors.black54,
+              color: _inkContrast(context),
               borderRadius: BorderRadius.circular(1),
             ),
           ),

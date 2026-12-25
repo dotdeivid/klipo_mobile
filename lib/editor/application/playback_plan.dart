@@ -1,4 +1,5 @@
 import '../domain/clip.dart';
+import '../domain/clip_transform.dart';
 import '../domain/project.dart';
 
 /// One item of the native playlist: a range of a source and where it starts
@@ -9,14 +10,29 @@ class PlaybackItem {
     required this.startUs,
     required this.endUs,
     required this.timelineStartUs,
+    this.transform = ClipTransform.identity,
   });
 
   final String sourceUri;
   final int startUs;
   final int endUs;
   final int timelineStartUs;
+  final ClipTransform transform;
 
   int get durationUs => endUs - startUs;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlaybackItem &&
+      other.sourceUri == sourceUri &&
+      other.startUs == startUs &&
+      other.endUs == endUs &&
+      other.timelineStartUs == timelineStartUs &&
+      other.transform == transform;
+
+  @override
+  int get hashCode =>
+      Object.hash(sourceUri, startUs, endUs, timelineStartUs, transform);
 }
 
 /// How a project is played. Consecutive clips that continue the same source
@@ -25,11 +41,22 @@ class PlaybackItem {
 class PlaybackPlan {
   PlaybackPlan(List<PlaybackItem> items) : items = List.unmodifiable(items);
 
+  /// For the preview, which draws each clip's transform itself: items do
+  /// not carry it, so moving a clip does not reload the player.
   factory PlaybackPlan.of(Project project) =>
       PlaybackPlan.ofClips(project.clips, merge: true);
 
+  /// For the export: contiguous clips are joined only when they are placed
+  /// the same way, and each item carries its transform.
+  factory PlaybackPlan.forExport(Project project) =>
+      PlaybackPlan.ofClips(project.clips, merge: true, withTransforms: true);
+
   /// One item per clip unless [merge] joins contiguous ones.
-  factory PlaybackPlan.ofClips(List<Clip> clips, {required bool merge}) {
+  factory PlaybackPlan.ofClips(
+    List<Clip> clips, {
+    required bool merge,
+    bool withTransforms = false,
+  }) {
     final items = <PlaybackItem>[];
     var timelineUs = 0;
     for (final clip in clips) {
@@ -37,12 +64,14 @@ class PlaybackPlan {
       if (merge &&
           last != null &&
           last.sourceUri == clip.sourceUri &&
-          last.endUs == clip.startUs) {
+          last.endUs == clip.startUs &&
+          (!withTransforms || last.transform == clip.transform)) {
         items.last = PlaybackItem(
           sourceUri: last.sourceUri,
           startUs: last.startUs,
           endUs: clip.endUs,
           timelineStartUs: last.timelineStartUs,
+          transform: last.transform,
         );
       } else {
         items.add(
@@ -51,6 +80,7 @@ class PlaybackPlan {
             startUs: clip.startUs,
             endUs: clip.endUs,
             timelineStartUs: timelineUs,
+            transform: withTransforms ? clip.transform : ClipTransform.identity,
           ),
         );
       }
@@ -60,6 +90,14 @@ class PlaybackPlan {
   }
 
   final List<PlaybackItem> items;
+
+  bool sameItemsAs(PlaybackPlan other) {
+    if (other.items.length != items.length) return false;
+    for (var i = 0; i < items.length; i++) {
+      if (other.items[i] != items[i]) return false;
+    }
+    return true;
+  }
 
   /// Item and offset under the timeline [positionUs]. A position on a cut
   /// belongs to the item that starts there; the end belongs to the last item.

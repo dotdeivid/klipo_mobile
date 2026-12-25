@@ -15,6 +15,7 @@ import androidx.core.app.ServiceCompat
 import com.klipo.klipo_mobile.EngineHolder
 import com.klipo.klipo_mobile.MainActivity
 import com.klipo.klipo_mobile.R
+import com.klipo.klipo_mobile.engine.CanvasAspect
 import com.klipo.klipo_mobile.engine.EngineClip
 import com.klipo.klipo_mobile.engine.EngineErrorCode
 import com.klipo.klipo_mobile.engine.EngineException
@@ -47,6 +48,7 @@ class ExportService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val canvas = ExportCoordinator.pendingCanvas
         val clips = ExportCoordinator.takePendingClips()
         startInForeground()
         if (clips == null) {
@@ -55,7 +57,7 @@ class ExportService : Service() {
             return START_NOT_STICKY
         }
         ExportCoordinator.service = this
-        scope.launch { export(clips) }
+        scope.launch { export(clips, canvas) }
         return START_NOT_STICKY
     }
 
@@ -79,7 +81,7 @@ class ExportService : Service() {
         super.onDestroy()
     }
 
-    private suspend fun export(clips: List<EngineClip>) {
+    private suspend fun export(clips: List<EngineClip>, canvas: CanvasAspect?) {
         try {
             ExportStorage.clearTemp(this)
             val target = withContext(Dispatchers.IO) {
@@ -97,7 +99,7 @@ class ExportService : Service() {
                 discardOutput()
                 return
             }
-            job = engine.startExport(clips, target.path, Listener(target))
+            job = engine.startExport(clips, canvas, target.path, Listener(target))
         } catch (e: EngineException) {
             fail(e)
         } catch (e: IOException) {
@@ -202,7 +204,11 @@ class ExportService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_export)
             .setContentTitle(if (percent == null) "Guardando en la galería" else "Exportando video")
+            .setContentText(percent?.let { "$it %" })
             .setProgress(100, percent ?: 100, percent == null)
+            // Android 12+ otherwise waits up to 10 s before showing it, so
+            // short exports never showed their progress.
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)

@@ -65,6 +65,9 @@ class PlaybackController extends Notifier<PlaybackViewState> {
   /// the queued load runs, so seeks and reports always use the right items.
   PlaybackPlan _loadedPlan = PlaybackPlan(const []);
 
+  /// Plan of the latest load requested, which may still be queued.
+  PlaybackPlan _requestedPlan = PlaybackPlan(const []);
+
   // Latest pending seek: a timeline position, or an explicit item location.
   int? _pendingTimelineUs;
   ClipLocation? _pendingLocation;
@@ -149,7 +152,14 @@ class PlaybackController extends Notifier<PlaybackViewState> {
         }
       }
       final positionUs = targetUs.clamp(0, next.project.durationUs);
-      _load(PlaybackPlan.of(next.project), positionUs);
+      final plan = PlaybackPlan.of(next.project);
+      if (plan.sameItemsAs(_requestedPlan)) {
+        // Same playlist (e.g. a clip was only moved on the canvas): keep the
+        // player as is, at most move the playhead.
+        if (positionUs != currentUs) scrubTo(positionUs);
+        return;
+      }
+      _load(plan, positionUs);
     }
   }
 
@@ -205,6 +215,7 @@ class PlaybackController extends Notifier<PlaybackViewState> {
     }
     final target = location ?? plan.locate(positionUs ?? 0);
     if (target == null) return;
+    _requestedPlan = plan;
     // Seeks requested for the previous playlist no longer apply.
     _pendingTimelineUs = null;
     _pendingLocation = null;
@@ -296,6 +307,11 @@ class PlaybackController extends Notifier<PlaybackViewState> {
         sourceUri: item.sourceUri,
         startUs: item.startUs,
         endUs: item.endUs,
+        // The preview draws placement in Flutter.
+        scale: 1,
+        rotationDegrees: 0,
+        offsetX: 0,
+        offsetY: 0,
       ),
   ];
 }

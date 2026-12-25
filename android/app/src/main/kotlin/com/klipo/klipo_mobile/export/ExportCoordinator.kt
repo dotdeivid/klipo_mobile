@@ -3,6 +3,7 @@ package com.klipo.klipo_mobile.export
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
+import com.klipo.klipo_mobile.engine.CanvasAspect
 import com.klipo.klipo_mobile.engine.EngineClip
 import com.klipo.klipo_mobile.engine.EngineErrorCode
 import com.klipo.klipo_mobile.engine.EngineException
@@ -27,13 +28,16 @@ object ExportCoordinator {
 
     internal var pendingClips: List<EngineClip>? = null
         private set
+    internal var pendingCanvas: CanvasAspect? = null
+        private set
     internal var service: ExportService? = null
     private var running = false
 
-    fun start(context: Context, clips: List<EngineClip>) {
+    fun start(context: Context, clips: List<EngineClip>, canvas: CanvasAspect?) {
         if (running) throw EngineException(EngineErrorCode.EXPORT_BUSY, "An export is already running")
         running = true
         pendingClips = clips
+        pendingCanvas = canvas
         ContextCompat.startForegroundService(context, Intent(context, ExportService::class.java))
     }
 

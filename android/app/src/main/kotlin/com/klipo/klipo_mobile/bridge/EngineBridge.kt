@@ -1,6 +1,9 @@
 package com.klipo.klipo_mobile.bridge
 
 import android.content.Context
+import java.io.File
+import com.klipo.klipo_mobile.engine.CanvasAspect
+import com.klipo.klipo_mobile.engine.ClipTransform
 import com.klipo.klipo_mobile.engine.EngineClip
 import com.klipo.klipo_mobile.engine.ExportWarning
 import com.klipo.klipo_mobile.export.ExportCoordinator
@@ -109,11 +112,29 @@ class EngineBridge(
         }
     }
 
-    override fun startExport(clips: List<ClipMessage>) {
+    override fun startExport(clips: List<ClipMessage>, canvasAspectWidth: Long, canvasAspectHeight: Long) {
         preview?.releaseDecoders()
         onExportStarting()
         try {
-            ExportCoordinator.start(context, clips.map { EngineClip(it.sourceUri, it.startUs, it.endUs) })
+            val canvas = if (canvasAspectWidth > 0 && canvasAspectHeight > 0) {
+                CanvasAspect(canvasAspectWidth.toInt(), canvasAspectHeight.toInt())
+            } else {
+                null
+            }
+            val engineClips = clips.map {
+                EngineClip(
+                    sourceUri = it.sourceUri,
+                    startUs = it.startUs,
+                    endUs = it.endUs,
+                    transform = ClipTransform(
+                        scale = it.scale.toFloat(),
+                        rotationDegrees = it.rotationDegrees.toFloat(),
+                        offsetX = it.offsetX.toFloat(),
+                        offsetY = it.offsetY.toFloat(),
+                    ),
+                )
+            }
+            ExportCoordinator.start(context, engineClips, canvas)
         } catch (e: EngineException) {
             throw e.toApiError()
         }
@@ -141,6 +162,9 @@ class EngineBridge(
     override fun onFailed(error: EngineException) = send {
         events.onExportFailed(error.code.wireName, error.message ?: "")
     }
+
+    override fun projectsDirectory(): String =
+        File(context.filesDir, "projects").apply { mkdirs() }.absolutePath
 
     override fun disposePreview() {
         preview?.release()

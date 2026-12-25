@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/failure_messages.dart';
 import '../../export/presentation/export_dialog.dart';
+import '../application/editor_controller.dart';
 import '../application/playback_controller.dart';
 import 'timeline/timeline_view.dart';
 import 'widgets/edit_toolbar.dart';
@@ -22,9 +23,12 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   @override
   void initState() {
     super.initState();
-    // Stop playback when the app leaves the foreground.
+    // Stop playback and save when the app leaves the foreground.
     _lifecycle = AppLifecycleListener(
-      onHide: () => ref.read(playbackProvider.notifier).pause(),
+      onHide: () {
+        ref.read(playbackProvider.notifier).pause();
+        _save();
+      },
     );
   }
 
@@ -32,6 +36,16 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   void dispose() {
     _lifecycle.dispose();
     super.dispose();
+  }
+
+  void _save() {
+    // The app-wide messenger outlives this screen when going back.
+    final messenger = ScaffoldMessenger.of(context);
+    ref.read(editorProvider.notifier).saveIfChanged().catchError((Object _) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('No se pudo guardar el proyecto')),
+      );
+    });
   }
 
   @override
@@ -43,30 +57,36 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
         ..showSnackBar(SnackBar(content: Text(failureMessage(failure))));
     });
 
-    return Scaffold(
-      appBar: AppBar(
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: FilledButton(
-              onPressed: () {
-                ref.read(playbackProvider.notifier).pause();
-                showExportDialog(context, ref);
-              },
-              child: const Text('Exportar'),
+    return PopScope(
+      // Going back to home saves the project.
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) _save();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: FilledButton(
+                onPressed: () {
+                  ref.read(playbackProvider.notifier).pause();
+                  showExportDialog(context, ref);
+                },
+                child: const Text('Exportar'),
+              ),
             ),
-          ),
-        ],
-      ),
-      body: const SafeArea(
-        top: false,
-        child: Column(
-          children: [
-            Expanded(child: PreviewView()),
-            TransportBar(),
-            TimelineView(),
-            EditToolbar(),
           ],
+        ),
+        body: const SafeArea(
+          top: false,
+          child: Column(
+            children: [
+              Expanded(child: PreviewView()),
+              TransportBar(),
+              TimelineView(),
+              EditToolbar(),
+            ],
+          ),
         ),
       ),
     );

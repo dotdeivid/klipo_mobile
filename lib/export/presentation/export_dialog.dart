@@ -20,12 +20,23 @@ Future<void> showExportDialog(BuildContext context, WidgetRef ref) async {
   controller.dismiss();
 }
 
-class _ExportDialog extends ConsumerWidget {
+class _ExportDialog extends ConsumerStatefulWidget {
   const _ExportDialog();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(exportProvider);
+  ConsumerState<_ExportDialog> createState() => _ExportDialogState();
+}
+
+class _ExportDialogState extends ConsumerState<_ExportDialog> {
+  ExportState? _result;
+
+  @override
+  Widget build(BuildContext context) {
+    final current = ref.watch(exportProvider);
+    // Closing resets the export while the dialog still fades out: keep
+    // showing the result instead of flashing the progress again.
+    if (current is ExportDone || current is ExportError) _result = current;
+    final state = current is ExportIdle ? (_result ?? current) : current;
     final running = state is ExportRunning;
     return PopScope(
       canPop: !running,
@@ -68,7 +79,7 @@ class _ExportDialog extends ConsumerWidget {
     );
   }
 
-  static String _warningText(ExportWarning warning) => switch (warning) {
+  String _warningText(ExportWarning warning) => switch (warning) {
     ResolutionReduced(:final outputHeight) =>
       'Este teléfono no puede guardar la resolución original: '
           'se guardó en ${outputHeight}p.',
