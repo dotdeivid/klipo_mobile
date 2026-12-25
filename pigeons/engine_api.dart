@@ -389,9 +389,23 @@ abstract class EngineEventsApi {
   void onExportFailed(String code, String message);
 }
 
+/// Installed app version.
+class AppVersionMessage {
+  AppVersionMessage({required this.name, required this.build});
+
+  String name;
+  int build;
+}
+
 @HostApi()
 abstract class AppSettingsApi {
   /// Makes Android use the app's light or dark theme for what it draws
   /// before the app starts, such as the splash screen (Android 12+).
   void setDarkTheme(bool dark);
+
+  /// Version name and build number of the installed app.
+  AppVersionMessage appVersion();
+
+  /// Opens [url] in the browser; does nothing when no app can handle it.
+  void openUrl(String url);
 }

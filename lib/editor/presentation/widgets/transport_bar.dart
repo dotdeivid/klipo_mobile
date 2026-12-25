@@ -3,43 +3,33 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/features/feature_registry.dart';
 import '../../../core/time/time_format.dart';
 import '../../application/editor_controller.dart';
 import '../../application/playback_controller.dart';
 import '../../application/reorder_controller.dart';
-import 'fullscreen_preview.dart';
 
-/// Play/pause button, current/total time and undo/redo.
-class TransportBar extends StatelessWidget {
+/// Play/pause button, current/total time and undo/redo, after the actions
+/// features add (e.g. fullscreen).
+class TransportBar extends ConsumerWidget {
   const TransportBar({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Row(
         children: [
-          _FullscreenButton(),
-          _PlayPauseButton(),
-          SizedBox(width: 8),
-          _TimeLabel(),
-          Spacer(),
-          _UndoRedo(),
+          for (final action
+              in ref.watch(featureRegistryProvider).transportActions)
+            action.builder(context, ref),
+          const _PlayPauseButton(),
+          const SizedBox(width: 8),
+          const _TimeLabel(),
+          const Spacer(),
+          const _UndoRedo(),
         ],
       ),
-    );
-  }
-}
-
-class _FullscreenButton extends StatelessWidget {
-  const _FullscreenButton();
-
-  @override
-  Widget build(BuildContext context) {
-    return IconButton(
-      tooltip: 'Pantalla completa',
-      onPressed: () => openFullscreenPreview(context),
-      icon: const Icon(Icons.fullscreen_rounded),
     );
   }
 }

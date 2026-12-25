@@ -1,15 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/time/time_format.dart';
-import '../../application/editor_controller.dart';
-import '../../application/playback_controller.dart';
-import '../../domain/clip.dart';
-import '../../domain/project_edits.dart';
-import 'editor_panel.dart';
-
-/// Speeds the slider stops at, from [minClipSpeed] to [maxClipSpeed].
-const speedStops = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0];
+import '../../core/time/time_format.dart';
+import '../../editor/application/editor_controller.dart';
+import '../../editor/application/playback_controller.dart';
+import '../../editor/domain/project_edits.dart';
+import '../../editor/domain/speed_curve.dart';
+import '../../editor/presentation/widgets/editor_panel.dart';
 
 /// Lets the user set the speed of video clip [clipId], or of every video
 /// clip when null.
@@ -122,15 +119,4 @@ class _SpeedSheetState extends ConsumerState<_SpeedSheet> {
       );
 
   static int _nearestStop(double speed) => nearestSpeedStop(speed);
-}
-
-/// Index in [speedStops] of the stop closest to [speed].
-int nearestSpeedStop(double speed) {
-  var best = 0;
-  for (var i = 1; i < speedStops.length; i++) {
-    if ((speedStops[i] - speed).abs() < (speedStops[best] - speed).abs()) {
-      best = i;
-    }
-  }
-  return best;
 }

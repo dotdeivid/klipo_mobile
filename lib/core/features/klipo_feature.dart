@@ -1,0 +1,221 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../editor/domain/clip.dart';
+import '../../editor/domain/overlay.dart' as model;
+import '../../export/domain/export_resolution.dart';
+
+/// What the editor has selected, as far as the tools care.
+enum EditorContext { idle, video, audio, textOverlay, imageOverlay }
+
+/// The state a tool decides on when the toolbar is built.
+class EditorToolContext {
+  const EditorToolContext({
+    required this.kind,
+    required this.idle,
+    required this.canDelete,
+    this.selectedId,
+    this.clip,
+    this.overlay,
+  });
+
+  final EditorContext kind;
+
+  /// Nothing is trimmed or being moved and the project is not empty: the
+  /// moment edits are allowed.
+  final bool idle;
+  final bool canDelete;
+
+  /// Id of the selected clip, audio or overlay; null with nothing selected.
+  final String? selectedId;
+
+  /// The selected video clip or audio, if any.
+  final Clip? clip;
+  final model.Overlay? overlay;
+}
+
+/// A button of the editor toolbar. The toolbar shows, for the current
+/// selection, the tools whose [placements] list it, sorted by that value.
+class EditorTool {
+  const EditorTool({
+    required this.id,
+    required this.icon,
+    required this.label,
+    required this.placements,
+    required this.onPressed,
+    this.iconFor,
+    this.enabled,
+    this.visible,
+    this.sideShortcutLabel,
+  });
+
+  final String id;
+  final IconData icon;
+  final String label;
+
+  /// Where the tool goes: the selections it applies to, each with its order.
+  final Map<EditorContext, int> placements;
+
+  /// Overrides [icon] when it depends on the selection.
+  final IconData Function(EditorToolContext context)? iconFor;
+
+  /// Defaults to [EditorToolContext.idle].
+  final bool Function(EditorToolContext context)? enabled;
+
+  /// Hides the tool for selections it does not fit; defaults to shown.
+  final bool Function(EditorToolContext context)? visible;
+  final void Function(
+    BuildContext context,
+    WidgetRef ref,
+    EditorToolContext tool,
+  )
+  onPressed;
+
+  /// When set, the tool is also a shortcut of the side panel (shown in the
+  /// order of its idle placement) with this label.
+  final String? sideShortcutLabel;
+
+  bool appliesTo(EditorToolContext context) =>
+      placements.containsKey(context.kind) && (visible?.call(context) ?? true);
+}
+
+/// A button at the start of the player's transport bar.
+class TransportAction {
+  const TransportAction({
+    required this.id,
+    required this.order,
+    required this.builder,
+  });
+
+  final String id;
+  final int order;
+  final Widget Function(BuildContext context, WidgetRef ref) builder;
+}
+
+/// A widget in the title area of the editor's app bar. It may return null
+/// (e.g. when [wide] is false and it has nothing to show).
+class EditorAppBarAction {
+  const EditorAppBarAction({
+    required this.id,
+    required this.order,
+    required this.builder,
+  });
+
+  final String id;
+  final int order;
+  final Widget? Function(BuildContext context, WidgetRef ref, bool wide)
+  builder;
+}
+
+/// A widget in the home screen's app bar.
+class HomeAction {
+  const HomeAction({
+    required this.id,
+    required this.order,
+    required this.builder,
+  });
+
+  final String id;
+  final int order;
+  final Widget Function(BuildContext context, WidgetRef ref) builder;
+}
+
+/// Asks before exporting which resolutions to produce. Returns them, or null
+/// when the user cancels. Without one, the export is a single original-size
+/// video.
+class ExportStep {
+  const ExportStep({required this.id, required this.choose});
+
+  final String id;
+  final Future<List<ExportResolution>?> Function(
+    BuildContext context,
+    Future<int?> nativeShortSide,
+  )
+  choose;
+}
+
+/// Which kind of content a timeline row holds. The core draws the content
+/// (it knows the project data); the feature decides whether the row exists.
+enum TimelineRowKind { audio, text, image }
+
+/// A row of the timeline, below the video strip: its placeholder, the "+"
+/// button at its end and the tap on it when empty. Without the row, the
+/// timeline neither shows nor lays out that kind of content.
+class TimelineRow {
+  const TimelineRow({
+    required this.id,
+    required this.order,
+    required this.kind,
+    required this.icon,
+    required this.addLabel,
+    required this.onAdd,
+  });
+
+  final String id;
+  final int order;
+  final TimelineRowKind kind;
+  final IconData icon;
+
+  /// Shown in the empty row, e.g. "Agregar audio".
+  final String addLabel;
+  final void Function(BuildContext context, WidgetRef ref) onAdd;
+}
+
+/// A layer drawn over the preview (and the fullscreen one). Layers sharing an
+/// [id] are drawn once, so features that need the same layer can all declare
+/// it.
+class PreviewLayer {
+  const PreviewLayer({
+    required this.id,
+    required this.order,
+    required this.builder,
+    this.onTap,
+  });
+
+  final String id;
+  final int order;
+
+  /// Draws the layer on a canvas of [canvas] pixels; it must ignore touches.
+  final Widget Function(BuildContext context, WidgetRef ref, Size canvas)
+  builder;
+
+  /// A tap on the editor preview at [point] of a canvas of [canvas] pixels;
+  /// returns whether the layer handled it.
+  final bool Function(
+    BuildContext context,
+    WidgetRef ref,
+    Offset point,
+    Size canvas,
+  )?
+  onTap;
+}
+
+/// An optional piece of the app. It plugs into the core only through its
+/// contributions, so leaving it out of the list in main.dart removes it
+/// completely.
+class KlipoFeature {
+  const KlipoFeature({
+    required this.id,
+    this.editorTools = const [],
+    this.transportActions = const [],
+    this.editorAppBarActions = const [],
+    this.homeActions = const [],
+    this.exportSteps = const [],
+    this.timelineRows = const [],
+    this.previewLayers = const [],
+    this.init,
+  });
+
+  /// Stable name, also used to disable it (KLIPO_DISABLED_FEATURES).
+  final String id;
+  final List<EditorTool> editorTools;
+  final List<TransportAction> transportActions;
+  final List<EditorAppBarAction> editorAppBarActions;
+  final List<HomeAction> homeActions;
+  final List<ExportStep> exportSteps;
+  final List<TimelineRow> timelineRows;
+  final List<PreviewLayer> previewLayers;
+
+  /// Runs once at startup, before the first frame (e.g. restore a setting).
+  final Future<void> Function(ProviderContainer container)? init;
+}

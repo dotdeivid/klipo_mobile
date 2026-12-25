@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/failure_messages.dart';
+import '../../core/features/feature_registry.dart';
 import '../../export/presentation/export_dialog.dart';
 import '../../settings/application/editor_layout_controller.dart';
 import '../application/editor_controller.dart';
@@ -62,7 +63,13 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     final size = MediaQuery.sizeOf(context);
     // A tablet held sideways: room for the tools beside the video.
     final wide = size.shortestSide >= 600 && size.width > size.height;
+    // Whoever restores the setting (the layout switch) turns this layout on.
     final side = ref.watch(editorSideLayoutProvider);
+    final appBarActions = [
+      for (final action
+          in ref.watch(featureRegistryProvider).editorAppBarActions)
+        ?action.builder(context, ref, wide),
+    ];
     // Read above the Scaffold, which hides the keyboard from its body.
     final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
 
@@ -74,21 +81,10 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       child: Scaffold(
         appBar: AppBar(
           titleSpacing: 0,
-          // Tablets in landscape can move the tools beside the video.
-          title: wide
-              ? IconButton(
-                  tooltip: side
-                      ? 'Herramientas debajo'
-                      : 'Herramientas al costado',
-                  icon: Icon(
-                    side
-                        ? Icons.view_agenda_outlined
-                        : Icons.view_sidebar_outlined,
-                  ),
-                  onPressed: () =>
-                      ref.read(editorSideLayoutProvider.notifier).toggle(),
-                )
-              : null,
+          // Features may put tools here (e.g. the tablet layout switch).
+          title: appBarActions.isEmpty
+              ? null
+              : Row(mainAxisSize: MainAxisSize.min, children: appBarActions),
           actions: [
             Padding(
               padding: const EdgeInsets.only(right: 12),

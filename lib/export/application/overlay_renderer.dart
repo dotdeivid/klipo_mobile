@@ -17,12 +17,12 @@ typedef OverlayRenderer = Future<String> Function(
   Size canvasPx,
 );
 
-/// The Flutter renderer; the editor overrides it. Until then, using it fails.
+/// The Flutter renderer. It is part of the core, not of a feature: a
+/// project keeps its text overlays when the text feature is disabled, and
+/// the export still draws them. Tests override it.
 final overlayRendererProvider = Provider<OverlayRenderer>(
   (ref) =>
-      (overlay, canvasPx) => throw UnimplementedError(
-        'No overlay renderer is installed (overlayRendererProvider)',
-      ),
+      (overlay, canvasPx) => renderOverlayPng(overlay, canvasPx),
 );
 
 /// Width the layout of each rendered PNG has before any downscale; the file

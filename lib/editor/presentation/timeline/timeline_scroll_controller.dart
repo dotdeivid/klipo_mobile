@@ -145,6 +145,7 @@ class TimelineScrollController {
       project: layout.project,
       pxPerSecond: pxPerSecond!,
       tileExtentPx: TimelineMetrics.stripHeight,
+      rows: layout.rows,
     );
     setScroll(positionUs * layout.pxPerUs, scrub: false);
   }
