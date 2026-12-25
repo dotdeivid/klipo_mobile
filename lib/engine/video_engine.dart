@@ -168,9 +168,15 @@ class VideoEngine
     List<ClipMessage> audios = const [],
     int canvasAspectWidth = 0,
     int canvasAspectHeight = 0,
+    List<OverlayMessage> overlays = const [],
   }) => _guard(
-    () =>
-        _api.startExport(clips, audios, canvasAspectWidth, canvasAspectHeight),
+    () => _api.startExport(
+      clips,
+      audios,
+      canvasAspectWidth,
+      canvasAspectHeight,
+      overlays,
+    ),
   );
 
   /// Stops the export; it then ends with [EngineFailureKind.cancelled].

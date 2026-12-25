@@ -389,6 +389,105 @@ class ClipMessage {
   }
 }
 
+/// A text or picture drawn over the exported video, in canvas coordinates.
+///
+/// Mapping to the output frame of W x H pixels (the canvas): the overlay's
+/// bitmap is drawn [widthFraction] * W pixels wide (the height keeps the
+/// bitmap's aspect ratio), its center at ([centerX] * W, [centerY] * H) from
+/// the top left, rotated [rotationDegrees] clockwise around its center. It is
+/// visible from [startUs] to [startUs] + [durationUs] of the timeline.
+class OverlayMessage {
+  OverlayMessage({
+    required this.isImage,
+    required this.startUs,
+    required this.durationUs,
+    required this.centerX,
+    required this.centerY,
+    required this.widthFraction,
+    required this.rotationDegrees,
+    required this.source,
+  });
+
+  /// False: [source] is the path of a transparent PNG rendered by Flutter (a
+  /// text). True: [source] is the content URI of a picture to decode.
+  bool isImage;
+
+  int startUs;
+
+  int durationUs;
+
+  double centerX;
+
+  double centerY;
+
+  /// Final displayed width (scale included) as a fraction of the canvas
+  /// width.
+  double widthFraction;
+
+  double rotationDegrees;
+
+  String source;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      isImage,
+      startUs,
+      durationUs,
+      centerX,
+      centerY,
+      widthFraction,
+      rotationDegrees,
+      source,
+    ];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static OverlayMessage decode(Object result) {
+    result as List<Object?>;
+    return OverlayMessage(
+      isImage: result[0]! as bool,
+      startUs: result[1]! as int,
+      durationUs: result[2]! as int,
+      centerX: result[3]! as double,
+      centerY: result[4]! as double,
+      widthFraction: result[5]! as double,
+      rotationDegrees: result[6]! as double,
+      source: result[7]! as String,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! OverlayMessage || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(isImage, other.isImage) &&
+        _deepEquals(startUs, other.startUs) &&
+        _deepEquals(durationUs, other.durationUs) &&
+        _deepEquals(centerX, other.centerX) &&
+        _deepEquals(centerY, other.centerY) &&
+        _deepEquals(widthFraction, other.widthFraction) &&
+        _deepEquals(rotationDegrees, other.rotationDegrees) &&
+        _deepEquals(source, other.source);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'OverlayMessage(isImage: $isImage, startUs: $startUs, durationUs: $durationUs, centerX: $centerX, centerY: $centerY, widthFraction: $widthFraction, rotationDegrees: $rotationDegrees, source: $source)';
+  }
+}
+
 /// Size of the video as it must be displayed (already rotated).
 /// [rotationCorrectionDegrees] is the clockwise rotation the UI still has to
 /// apply to the texture because the native surface did not apply it.
@@ -628,17 +727,20 @@ class _PigeonCodec extends StandardMessageCodec {
     } else if (value is ClipMessage) {
       buffer.putUint8(131);
       writeValue(buffer, value.encode());
-    } else if (value is VideoSizeMessage) {
+    } else if (value is OverlayMessage) {
       buffer.putUint8(132);
       writeValue(buffer, value.encode());
-    } else if (value is PlaybackStateMessage) {
+    } else if (value is VideoSizeMessage) {
       buffer.putUint8(133);
       writeValue(buffer, value.encode());
-    } else if (value is ExportWarningMessage) {
+    } else if (value is PlaybackStateMessage) {
       buffer.putUint8(134);
       writeValue(buffer, value.encode());
-    } else if (value is ExportResultMessage) {
+    } else if (value is ExportWarningMessage) {
       buffer.putUint8(135);
+      writeValue(buffer, value.encode());
+    } else if (value is ExportResultMessage) {
+      buffer.putUint8(136);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -655,12 +757,14 @@ class _PigeonCodec extends StandardMessageCodec {
       case 131:
         return ClipMessage.decode(readValue(buffer)!);
       case 132:
-        return VideoSizeMessage.decode(readValue(buffer)!);
+        return OverlayMessage.decode(readValue(buffer)!);
       case 133:
-        return PlaybackStateMessage.decode(readValue(buffer)!);
+        return VideoSizeMessage.decode(readValue(buffer)!);
       case 134:
-        return ExportWarningMessage.decode(readValue(buffer)!);
+        return PlaybackStateMessage.decode(readValue(buffer)!);
       case 135:
+        return ExportWarningMessage.decode(readValue(buffer)!);
+      case 136:
         return ExportResultMessage.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
@@ -1070,11 +1174,13 @@ class EngineApi {
   ///
   /// The video is fitted, centered and letterboxed in black, into a frame of
   /// [canvasAspectWidth]:[canvasAspectHeight]; both 0 keep the video's shape.
+  /// [overlays] are drawn on top of the composed frame, in list order.
   Future<void> startExport(
     List<ClipMessage> clips,
     List<ClipMessage> audios,
     int canvasAspectWidth,
     int canvasAspectHeight,
+    List<OverlayMessage> overlays,
   ) async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.klipo_mobile.EngineApi.startExport$pigeonVar_messageChannelSuffix';
@@ -1084,7 +1190,7 @@ class EngineApi {
       binaryMessenger: pigeonVar_binaryMessenger,
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[clips, audios, canvasAspectWidth, canvasAspectHeight],
+      <Object?>[clips, audios, canvasAspectWidth, canvasAspectHeight, overlays],
     );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(

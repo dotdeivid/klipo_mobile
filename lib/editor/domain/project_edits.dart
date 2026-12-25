@@ -2,9 +2,12 @@ import 'dart:math' as math;
 
 import 'clip.dart';
 import 'clip_transform.dart';
+import 'overlay_edits.dart';
 import 'project.dart';
 import 'project_queries.dart';
 
+export 'overlay.dart';
+export 'overlay_edits.dart';
 export 'project_queries.dart';
 
 /// Shortest clip an edit may produce.
@@ -18,7 +21,11 @@ extension ProjectEdits on Project {
   ///
   /// An audio keeps its right end in place: its timeline start moves with the
   /// trim, never before the previous audio's end nor 0.
+  ///
+  /// For an overlay, [startUs] is a timeline position (see
+  /// [OverlayEdits.trimOverlayStart]).
   Project trimStart(String clipId, int startUs) {
+    if (isOverlay(clipId)) return trimOverlayStart(clipId, startUs);
     final slot = locateItem(clipId);
     if (slot == null) return this;
     final audioIndex = slot.isAudio ? slot.index : -1;
@@ -48,7 +55,9 @@ extension ProjectEdits on Project {
 
   /// Moves the end of a clip or audio to [endUs] of its source, up to
   /// [Clip.limitEndUs]. An audio never grows past the next audio's start.
+  /// For an overlay, [endUs] is a timeline position.
   Project trimEnd(String clipId, int endUs) {
+    if (isOverlay(clipId)) return trimOverlayEnd(clipId, endUs);
     final slot = locateItem(clipId);
     if (slot == null) return this;
     final audioIndex = slot.isAudio ? slot.index : -1;

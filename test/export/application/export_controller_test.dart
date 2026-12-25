@@ -1,18 +1,35 @@
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' show Size;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/editor/domain/canvas_format.dart';
 import 'package:klipo_mobile/editor/domain/project.dart';
 import 'package:klipo_mobile/engine/engine_failure.dart';
 import 'package:klipo_mobile/engine/engine_providers.dart';
+import 'package:klipo_mobile/editor/domain/overlay.dart';
 import 'package:klipo_mobile/export/application/export_controller.dart';
+import 'package:klipo_mobile/export/application/overlay_renderer.dart';
 
 import '../../helpers/clip_faker.dart';
+import '../../helpers/overlay_faker.dart';
 import '../../helpers/fake_video_engine.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('ExportController', () async {
+    // Fake renderer: writes a PNG header 960 px wide and returns its path.
+    final directory = await Directory.systemTemp.createTemp('klipo_overlays');
+    addTearDown(() => directory.delete(recursive: true));
+    Future<String> fakeRenderer(Overlay overlay, Size canvasPx) async {
+      final header = ByteData(24)..setUint32(16, 960);
+      final file = File('${directory.path}/${overlay.id}.png');
+      await file.writeAsBytes(header.buffer.asUint8List());
+      return file.path;
+    }
+
     final cases =
         <String, Future<void> Function(FakeVideoEngine, ProviderContainer)>{
           'exports contiguous pieces as one cut and reports progress':
@@ -47,6 +64,60 @@ void main() {
                 expect(
                   (done.warnings.single as ResolutionReduced).outputHeight,
                   1080,
+                );
+              },
+          'renders text overlays and passes them with the canvas math':
+              (engine, container) async {
+                final sticker = fakeOverlay(
+                  content: const ImageContent(
+                    sourceUri: 'content://sticker',
+                    aspectRatio: 0.5,
+                  ),
+                  placement: const OverlayPlacement(
+                    centerX: 0.2,
+                    centerY: 0.9,
+                    scale: 2,
+                    rotationDegrees: 30,
+                  ),
+                );
+                final text = fakeOverlay(
+                  placement: const OverlayPlacement(scale: 0.5),
+                );
+                final late = fakeOverlay(startUs: 10000000);
+                await container
+                    .read(exportProvider.notifier)
+                    .start(
+                      Project([fakeClip()])
+                          .copyWith(overlays: [text, sticker, late]),
+                    );
+
+                final sent = engine.exportRequests.single.overlays;
+                expect(sent, hasLength(2), reason: 'after the end: dropped');
+                // 16:9 canvas of 1080 px short side: 1920 x 1080; the PNG is
+                // 960 px wide, at scale 0.5 it covers a quarter of the width.
+                expect(
+                  (sent[0].isImage, sent[0].source, sent[0].widthFraction),
+                  (false, '${directory.path}/${text.id}.png', 0.25),
+                );
+                expect(
+                  (
+                    sent[1].isImage,
+                    sent[1].source,
+                    sent[1].widthFraction,
+                    sent[1].centerX,
+                    sent[1].centerY,
+                    sent[1].rotationDegrees,
+                    sent[1].startUs,
+                  ),
+                  (
+                    true,
+                    'content://sticker',
+                    0.4 * 0.5 * 2,
+                    0.2,
+                    0.9,
+                    30,
+                    1000000,
+                  ),
                 );
               },
           'reports a failure to start': (engine, container) async {
@@ -94,7 +165,10 @@ void main() {
     for (final MapEntry(key: name, value: run) in cases.entries) {
       final engine = FakeVideoEngine();
       final container = ProviderContainer(
-        overrides: [videoEngineProvider.overrideWithValue(engine)],
+        overrides: [
+          videoEngineProvider.overrideWithValue(engine),
+          overlayRendererProvider.overrideWithValue(fakeRenderer),
+        ],
       );
       addTearDown(container.dispose);
       await expectLater(run(engine, container), completes, reason: name);

@@ -55,11 +55,20 @@ class EditorState {
   bool get audioSelected =>
       selectedClipId != null && project.isAudio(selectedClipId!);
 
-  /// Audios can always be deleted; the last video clip cannot.
+  /// Whether the selection is an overlay (text or picture); its id lives in
+  /// [selectedClipId] like a clip's or an audio's.
+  bool get overlaySelected =>
+      selectedClipId != null && project.isOverlay(selectedClipId!);
+
+  /// The selected overlay, or null.
+  Overlay? get selectedOverlay =>
+      selectedClipId == null ? null : project.findOverlay(selectedClipId!);
+
+  /// Audios and overlays can always be deleted; the last video clip cannot.
   bool get canDelete =>
       trim == null &&
       selectedClipId != null &&
-      (audioSelected || project.clips.length > 1);
+      (audioSelected || overlaySelected || project.clips.length > 1);
 }
 
 /// Edits the project. Every edit goes through [History], except the frames
@@ -124,7 +133,11 @@ class EditorController extends Notifier<EditorState> {
   }
 
   void beginTrim(String clipId, TrimEdge edge) {
-    if (state.trim != null || state.project.findClip(clipId) == null) return;
+    if (state.trim != null ||
+        (state.project.findClip(clipId) == null &&
+            !state.project.isOverlay(clipId))) {
+      return;
+    }
     final base = state.project;
     state = EditorState(
       history: state.history,
@@ -166,8 +179,17 @@ class EditorController extends Notifier<EditorState> {
   bool splitAt(int positionUs) {
     if (state.trim != null) return false;
     final project = state.project;
-    // With a video clip selected, only that clip is split.
     final selected = state.selectedClipId;
+    if (state.overlaySelected) {
+      final split = project.splitOverlayAt(selected!, positionUs);
+      if (identical(split, project)) return false;
+      state = EditorState(
+        history: state.history.commit(split),
+        selectedClipId: selected,
+      );
+      return true;
+    }
+    // With a video clip selected, only that clip is split.
     if (selected != null && !state.audioSelected) {
       final location = project.locate(positionUs);
       if (location == null ||
@@ -194,6 +216,12 @@ class EditorController extends Notifier<EditorState> {
     final clipId = state.selectedClipId;
     if (!state.canDelete || clipId == null) return;
     final project = state.project;
+    if (state.overlaySelected) {
+      state = EditorState(
+        history: state.history.commit(project.removeOverlay(clipId)),
+      );
+      return;
+    }
     if (state.audioSelected) {
       state = EditorState(
         history: state.history.commit(project.remove(clipId)),
@@ -266,7 +294,9 @@ class EditorController extends Notifier<EditorState> {
     final clipId = state.selectedClipId;
     if (state.trim != null || clipId == null) return;
     final copyId = newClipId();
-    final edited = state.project.duplicate(clipId, newId: () => copyId);
+    final edited = state.overlaySelected
+        ? state.project.duplicateOverlay(clipId, newId: () => copyId)
+        : state.project.duplicate(clipId, newId: () => copyId);
     if (identical(edited, state.project)) return;
     state = EditorState(
       history: state.history.commit(edited),
@@ -291,6 +321,40 @@ class EditorController extends Notifier<EditorState> {
   /// [ProjectEdits.moveAudio]); it stays selected. One history step.
   void moveAudio(String audioId, int startUs) =>
       _commitKeepingSelection(state.project.moveAudio(audioId, startUs));
+
+  /// Adds an overlay with [content] at [startUs] (see
+  /// [OverlayEdits.addOverlay]), selects it and returns its id. One history
+  /// step. Null while a trim is in progress.
+  String? addOverlay(
+    OverlayContent content, {
+    required int startUs,
+    OverlayPlacement placement = const OverlayPlacement(),
+  }) {
+    if (state.trim != null) return null;
+    final id = newClipId();
+    state = EditorState(
+      history: state.history.commit(
+        state.project.addOverlay(
+          content,
+          startUs: startUs,
+          placement: placement,
+          newId: () => id,
+        ),
+      ),
+      selectedClipId: id,
+    );
+    return id;
+  }
+
+  /// Applies [edit] to overlay [id] (content, placement or range); one
+  /// history step, so call it once per gesture or sheet.
+  void updateOverlay(String id, Overlay Function(Overlay overlay) edit) =>
+      _commitKeepingSelection(state.project.updateOverlay(id, edit));
+
+  /// Moves overlay [id] to start at [startUs] (see
+  /// [OverlayEdits.moveOverlay]); it stays selected. One history step.
+  void moveOverlay(String id, int startUs) =>
+      _commitKeepingSelection(state.project.moveOverlay(id, startUs));
 
   /// Points the selected clip or audio at [source] (see
   /// [ProjectEdits.replaceSource]). One history step.
@@ -344,7 +408,9 @@ class EditorController extends Notifier<EditorState> {
     state = EditorState(
       history: history,
       selectedClipId:
-          selected != null && history.present.findClip(selected) != null
+          selected != null &&
+              (history.present.findClip(selected) != null ||
+                  history.present.isOverlay(selected))
           ? selected
           : null,
     );

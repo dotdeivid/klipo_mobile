@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:io';
 
+import '../../editor/domain/overlay.dart';
 import '../domain/saved_project.dart';
 import 'project_codec.dart';
 
@@ -72,6 +73,8 @@ class ProjectRepository {
             ...project.project.audios,
           ])
             clip.sourceUri,
+          for (final overlay in project.project.overlays)
+            if (overlay.content case ImageContent(:final sourceUri)) sourceUri,
         ]);
       } on Object {
         return null;

@@ -11,7 +11,8 @@ import 'speed_sheet.dart';
 import 'volume_sheet.dart';
 
 /// Tools for the current selection: project tools with nothing selected,
-/// clip tools with a video clip or an audio selected.
+/// clip tools with a video clip or an audio selected, text and picture
+/// tools with an overlay selected.
 class EditToolbar extends ConsumerWidget {
   const EditToolbar({super.key});
 
@@ -40,7 +41,33 @@ class EditToolbar extends ConsumerWidget {
       onPressed: idle ? () => _split(context, ref) : null,
     );
 
-    final tools = selected == null
+    final overlay = ref.watch(editorProvider.select((s) => s.selectedOverlay));
+
+    final tools = overlay != null
+        ? [
+            if (overlay.content is TextContent)
+              _ToolButton(
+                icon: Icons.edit_outlined,
+                label: 'Editar',
+                onPressed: idle ? () => editSelectedText(context, ref) : null,
+              ),
+            split,
+            _ToolButton(
+              icon: Icons.library_add_outlined,
+              label: 'Duplicar',
+              onPressed: idle ? editor.duplicateSelected : null,
+            ),
+            _ToolButton(
+              icon: Icons.delete_outline,
+              label: 'Eliminar',
+              onPressed: canDelete
+                  ? () => editor.deleteSelected(
+                      playheadUs: ref.read(playbackPositionProvider),
+                    )
+                  : null,
+            ),
+          ]
+        : selected == null
         ? [
             _ToolButton(
               icon: Icons.video_library_outlined,
@@ -56,6 +83,16 @@ class EditToolbar extends ConsumerWidget {
               icon: Icons.speed,
               label: 'Velocidad',
               onPressed: idle ? () => showSpeedSheet(context, ref, null) : null,
+            ),
+            _ToolButton(
+              icon: Icons.title,
+              label: 'Texto',
+              onPressed: idle ? () => addTextOverlay(context, ref) : null,
+            ),
+            _ToolButton(
+              icon: Icons.image_outlined,
+              label: 'Imagen',
+              onPressed: idle ? () => addImageOverlay(context, ref) : null,
             ),
             split,
           ]
@@ -134,12 +171,16 @@ class EditToolbar extends ConsumerWidget {
     final int positionUs = ref.read(playbackPositionProvider);
     final editorState = ref.read(editorProvider);
     final audio = editorState.audioSelected;
-    final clipSelected = editorState.selectedClipId != null && !audio;
+    final overlay = editorState.selectedOverlay;
+    final clipSelected =
+        editorState.selectedClipId != null && !audio && overlay == null;
     final done = ref.read(editorProvider.notifier).splitAt(positionUs);
     if (!done) {
       showEditorMessage(
         context,
-        audio
+        overlay != null
+            ? 'Mové el cursor dentro del ${overlay.content is TextContent ? 'texto' : 'imagen'} para dividirlo.'
+            : audio
             ? 'Mové el cursor dentro del audio para dividirlo.'
             : clipSelected
             ? 'Mové el cursor dentro del clip seleccionado para dividirlo.'

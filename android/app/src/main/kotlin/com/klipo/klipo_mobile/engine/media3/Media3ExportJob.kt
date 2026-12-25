@@ -10,7 +10,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import android.graphics.Matrix
+import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.MatrixTransformation
+import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultEncoderFactory
@@ -49,6 +51,7 @@ internal class Media3ExportJob(
     private val clips: List<EngineClip>,
     private val audios: List<EngineClip>,
     private val canvas: CanvasAspect?,
+    private val overlays: List<BitmapOverlay>,
     private val sources: Map<String, SourceFormat>,
     private val outputPath: String,
     private val listener: ExportListener,
@@ -122,7 +125,8 @@ internal class Media3ExportJob(
     private fun chooseModes(): List<Mode> {
         // Composing on a canvas always draws new frames.
         // Mixing audios in produces a new soundtrack.
-        if (canvasPresentation != null || audios.isNotEmpty()) return listOf(Mode.REENCODE)
+        // Overlays are drawn on every frame.
+        if (canvasPresentation != null || audios.isNotEmpty() || overlays.isNotEmpty()) return listOf(Mode.REENCODE)
         val clip = clips.singleOrNull()?.takeUnless { it.isImage || it.hasFades || it.speed != 1f } ?: return listOf(Mode.REENCODE)
         val source = sources.getValue(clip.sourceUri)
         return when {
@@ -246,6 +250,16 @@ internal class Media3ExportJob(
         }
         return Composition.Builder(sequences)
             .setHdrMode(Composition.HDR_MODE_KEEP_HDR)
+            .apply {
+                // Composition effects run on the composed canvas frame, after
+                // every clip is fitted and placed, so overlays use canvas
+                // coordinates. Without overlays nothing is added.
+                if (overlays.isNotEmpty()) {
+                    // One effect per overlay: a single OverlayEffect with several
+                    // bitmaps mixed up their textures on the device.
+                    setEffects(Effects(emptyList(), overlays.map { OverlayEffect(listOf(it)) }))
+                }
+            }
             .build()
     }
 

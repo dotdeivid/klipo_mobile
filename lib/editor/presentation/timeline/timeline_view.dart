@@ -10,6 +10,7 @@ import '../../application/editor_controller.dart';
 import '../../application/playback_controller.dart';
 import '../../application/reorder_controller.dart';
 import '../../domain/clip.dart' as domain;
+
 import '../../domain/project.dart';
 import '../../domain/project_edits.dart';
 import '../editor_actions.dart';
@@ -22,6 +23,7 @@ import 'timeline_reorder_gesture.dart';
 import 'timeline_scroll_controller.dart';
 import 'timeline_trim_gesture.dart';
 import 'widgets/audio_bar.dart';
+import 'widgets/overlay_chip.dart';
 import 'widgets/ruler.dart';
 import 'widgets/timeline_buttons.dart';
 import 'widgets/timeline_overlays.dart';
@@ -56,10 +58,12 @@ class _TimelineViewState extends ConsumerState<TimelineView>
   final _trimGesture = TrimGesture();
   final _reorder = ReorderGesture();
   final _audioMove = AudioMoveGesture();
+  final _overlayMove = AudioMoveGesture();
   Timer? _reorderScroll;
 
   /// A clip or an audio is held: other fingers neither pinch nor scroll.
-  bool get _holding => _reorder.active || _audioMove.active;
+  bool get _holding =>
+      _reorder.active || _audioMove.active || _overlayMove.active;
 
   Project? _laidOutProject;
   String? _selectedClipId;
@@ -127,7 +131,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
         );
 
         return SizedBox(
-          height: TimelineMetrics.height,
+          height: _layout.height,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTapUp: _onTapUp,
@@ -171,7 +175,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
                     ),
                   if (_reorder.active)
                     Positioned.fill(child: _buildReorder(shortEdgePx)),
-                  const Center(child: Playhead(height: TimelineMetrics.height)),
+                  Center(child: Playhead(height: _layout.height)),
                 ],
               ),
             ),
@@ -250,10 +254,95 @@ class _TimelineViewState extends ConsumerState<TimelineView>
               ),
             ),
           ),
+        ..._buildPlaceholders(rulerFromPx, rulerToPx),
+        ..._buildOverlays(),
         for (final span in _layout.visibleAudios(fromPx, toPx))
           if (span.clip.id != _audioMove.audioId) _audioBox(span, fromPx, toPx),
         if (_audioMove.active) ..._buildAudioMove(fromPx, toPx),
       ],
+    );
+  }
+
+  /// The audio, text and picture rows' backgrounds: strips stretched along
+  /// the whole timeline, also when the row is empty, where they invite to
+  /// add something. Their taps are handled by the timeline.
+  List<Widget> _buildPlaceholders(double fromPx, double toPx) {
+    if (toPx <= fromPx) return const [];
+    final project = _layout.project;
+    Widget row(
+      String key,
+      double top,
+      double height,
+      IconData icon,
+      String label,
+      bool empty,
+    ) => Positioned(
+      key: ValueKey(key),
+      left: fromPx,
+      top: top,
+      width: toPx - fromPx,
+      height: height,
+      child: TimelineRowPlaceholder(
+        icon: icon,
+        label: label,
+        empty: empty,
+        showLabel: fromPx <= 0,
+      ),
+    );
+    return [
+      row(
+        'placeholder-audio',
+        _layout.audioTop,
+        TimelineMetrics.audioHeight,
+        Icons.music_note_outlined,
+        'Agregar audio',
+        project.audios.isEmpty,
+      ),
+      row(
+        'placeholder-text',
+        _layout.textRowTop,
+        TimelineMetrics.overlayRowHeight(_layout.textLaneCount),
+        Icons.title,
+        'Agregar texto',
+        _layout.textLaneCount == 0,
+      ),
+      row(
+        'placeholder-image',
+        _layout.imageRowTop,
+        TimelineMetrics.overlayRowHeight(_layout.imageLaneCount),
+        Icons.image_outlined,
+        'Agregar imagen',
+        _layout.imageLaneCount == 0,
+      ),
+    ];
+  }
+
+  /// The text and picture rows: one chip per overlay in its lane of its own
+  /// row; the held one follows the finger.
+  List<Widget> _buildOverlays() {
+    final overlays = _layout.project.overlays;
+    return [
+      for (var i = 0; i < overlays.length; i++)
+        _overlayChip(i, _layout.overlayRowTop(i), _layout.overlayLanes[i]),
+    ];
+  }
+
+  Widget _overlayChip(int index, double rowTop, int lane) {
+    final span = _layout.overlaySpan(index);
+    final id = span.overlay.id;
+    final held = id == _overlayMove.audioId;
+    return Positioned(
+      key: ValueKey('overlay-$id'),
+      left:
+          (held ? _overlayMove.startUs * _layout.pxPerUs : span.leftPx) +
+          TimelineMetrics.clipGapPx,
+      top: TimelineMetrics.overlayLaneTop(rowTop, lane),
+      width: math.max(0, span.widthPx - 2 * TimelineMetrics.clipGapPx),
+      height: TimelineMetrics.overlayLaneHeight,
+      child: OverlayChip(
+        overlay: span.overlay,
+        selected: held || id == _selectedClipId,
+      ),
     );
   }
 
@@ -268,7 +357,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
       span: span,
       pxPerUs: _layout.pxPerUs,
       selected: selected,
-      top: TimelineMetrics.audioTop,
+      top: _layout.audioTop,
       height: TimelineMetrics.audioHeight,
       content: AudioBar(
         name: span.clip.name ?? 'Audio',
@@ -317,7 +406,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
     return [
       Positioned(
         left: _audioMove.landingUs * pxPerUs,
-        top: TimelineMetrics.audioTop,
+        top: _layout.audioTop,
         width: audio.durationUs * pxPerUs,
         height: TimelineMetrics.audioHeight,
         child: IgnorePointer(
@@ -373,26 +462,48 @@ class _TimelineViewState extends ConsumerState<TimelineView>
           height: TimelineMetrics.stripHeight,
           child: AddButton(onPressed: () => addVideos(context, ref)),
         ),
-        Positioned(
-          left:
-              stripLeftPx +
-              (noAudios
-                  ? 0
-                  : _layout.audiosWidthPx +
-                        TimelineMetrics.audioAddButtonGapPx),
-          top: TimelineMetrics.audioTop,
-          height: TimelineMetrics.audioHeight,
-          child: noAudios
-              ? AddAudioButton(
-                  onPressed: _trimming ? null : () => addAudio(context, ref),
-                )
-              : SizedBox(
-                  width: TimelineMetrics.audioHeight,
-                  child: AddButton(onPressed: () => addAudio(context, ref)),
-                ),
-        ),
+        // With no audios the empty row itself is the add button.
+        if (!noAudios)
+          Positioned(
+            left:
+                stripLeftPx +
+                _layout.audiosWidthPx +
+                TimelineMetrics.audioAddButtonGapPx,
+            top: _layout.audioTop,
+            width: TimelineMetrics.audioHeight,
+            height: TimelineMetrics.audioHeight,
+            child: AddButton(onPressed: () => addAudio(context, ref)),
+          ),
+        // Likewise after the last text and the last picture.
+        for (final images in [false, true])
+          if (_overlayRowEndUs(_layout.project, images: images)
+              case final endUs?)
+            Positioned(
+              left:
+                  stripLeftPx +
+                  endUs * _layout.pxPerUs +
+                  TimelineMetrics.audioAddButtonGapPx,
+              top: images ? _layout.imageRowTop : _layout.textRowTop,
+              width: TimelineMetrics.overlayLaneHeight,
+              height: TimelineMetrics.overlayLaneHeight,
+              child: AddButton(
+                onPressed: () => images
+                    ? addImageOverlay(context, ref)
+                    : addTextOverlay(context, ref),
+              ),
+            ),
       ],
     );
+  }
+
+  /// Where the last text (or picture) of [project] ends, or null with none.
+  static int? _overlayRowEndUs(Project project, {required bool images}) {
+    int? endUs;
+    for (final overlay in project.overlays) {
+      if (isImageOverlay(overlay) != images) continue;
+      if (endUs == null || overlay.endUs > endUs) endUs = overlay.endUs;
+    }
+    return endUs;
   }
 
   // Reordering
@@ -411,8 +522,11 @@ class _TimelineViewState extends ConsumerState<TimelineView>
       _beginTrim(edge, details.localPosition.dx);
       return;
     }
-    if (y >= TimelineMetrics.audioTop &&
-        y <= TimelineMetrics.audioTop + TimelineMetrics.audioHeight) {
+    if (_layout.overlayLaneAt(y) != null) {
+      _beginOverlayMove(details.localPosition);
+      return;
+    }
+    if (_layout.onAudioRow(y)) {
       _beginAudioMove(details.localPosition);
       return;
     }
@@ -459,6 +573,11 @@ class _TimelineViewState extends ConsumerState<TimelineView>
       _updateAudioMove();
       return;
     }
+    if (_overlayMove.active) {
+      _overlayMove.fingerX = details.localPosition.dx;
+      _updateOverlayMove();
+      return;
+    }
     if (!_reorder.active) return;
     setState(() {
       _reorder.fingerX = details.localPosition.dx;
@@ -494,6 +613,10 @@ class _TimelineViewState extends ConsumerState<TimelineView>
       _endAudioMove(drop: true);
       return;
     }
+    if (_overlayMove.active) {
+      _endOverlayMove(drop: true);
+      return;
+    }
     _endReorder();
   }
 
@@ -502,6 +625,10 @@ class _TimelineViewState extends ConsumerState<TimelineView>
   void _cancelLongPress() {
     if (_audioMove.active) {
       _endAudioMove();
+      return;
+    }
+    if (_overlayMove.active) {
+      _endOverlayMove();
       return;
     }
     _endLongPress();
@@ -600,6 +727,90 @@ class _TimelineViewState extends ConsumerState<TimelineView>
     if (drop) ref.read(editorProvider.notifier).moveAudio(id, startUs);
   }
 
+  // Moving an overlay
+
+  /// Holding an overlay lifts it: it follows the finger along the time axis
+  /// in its own lane. Overlays may overlap, so nothing is pushed aside.
+  void _beginOverlayMove(Offset local) {
+    final cell = _layout.overlayLaneAt(local.dy);
+    final x = _scroll.timelineX(local);
+    final fingerUs = (x / _layout.pxPerUs).round();
+    final index = x < 0 || cell == null
+        ? -1
+        : _layout.overlayIndexAt(cell.images, cell.lane, fingerUs);
+    if (index < 0) return;
+    final overlay = _layout.project.overlays[index];
+    _scroll.stopFling();
+    _scroll.stopFollow();
+    ref.read(playbackProvider.notifier).pause();
+    HapticFeedback.mediumImpact();
+    ref.read(reorderingProvider.notifier).set(true);
+    setState(() {
+      _overlayMove.begin(
+        id: overlay.id,
+        durationUs: overlay.durationUs,
+        pieceStartUs: overlay.startUs,
+        fingerUs: fingerUs,
+        fingerX: local.dx,
+      );
+    });
+    _reorderScroll = Timer.periodic(
+      TimelineMetrics.reorderScrollTick,
+      (_) => _scrollOverlayRow(),
+    );
+  }
+
+  void _scrollOverlayRow() {
+    if (!_overlayMove.active) return;
+    final delta = ReorderGesture.edgeScrollDelta(
+      _overlayMove.fingerX,
+      _scroll.viewportWidth,
+    );
+    if (delta == 0) return;
+    _scroll.setScroll(_scroll.scrollPx.value - delta, scrub: false);
+    _updateOverlayMove();
+  }
+
+  /// Places the held overlay under the finger, snapped to the playhead, the
+  /// video's ends and the edges of other overlays.
+  void _updateOverlayMove() {
+    final id = _overlayMove.audioId;
+    if (id == null) return;
+    final project = _layout.project;
+    final pxPerUs = _layout.pxPerUs;
+    final fingerUs =
+        (_scroll.timelineX(Offset(_overlayMove.fingerX, 0)) / pxPerUs).round();
+    final points = <int>[
+      (_scroll.scrollPx.value / pxPerUs).round(),
+      0,
+      project.durationUs,
+      for (final other in project.overlays)
+        if (other.id != id) ...[other.startUs, other.endUs],
+    ];
+    final start = AudioMoveGesture.startAt(
+      fingerUs: fingerUs,
+      grabUs: _overlayMove.grabUs,
+      durationUs: _overlayMove.durationUs,
+      snapPointsUs: points,
+      radiusUs: (TimelineMetrics.audioSnapPx / pxPerUs).round(),
+    );
+    // Never past the point where the video has ended.
+    final latest = math.max(0, project.durationUs - minOverlayDurationUs);
+    setState(() => _overlayMove.startUs = math.min(start, latest));
+  }
+
+  /// Ends the move: dropped, the overlay starts where it was drawn.
+  void _endOverlayMove({bool drop = false}) {
+    final id = _overlayMove.audioId;
+    if (id == null) return;
+    _reorderScroll?.cancel();
+    _reorderScroll = null;
+    final startUs = _overlayMove.startUs;
+    setState(() => _overlayMove.audioId = null);
+    ref.read(reorderingProvider.notifier).set(false);
+    if (drop) ref.read(editorProvider.notifier).moveOverlay(id, startUs);
+  }
+
   /// Drops the held clip without moving it.
   void _cancelReorder() {
     if (!mounted || !_reorder.active) return;
@@ -689,12 +900,35 @@ class _TimelineViewState extends ConsumerState<TimelineView>
     final x = _scroll.timelineX(details.localPosition);
     final y = details.localPosition.dy;
     final project = _layout.project;
+    final cell = _layout.overlayLaneAt(y);
+    if (cell != null) {
+      final index = x < 0
+          ? -1
+          : _layout.overlayIndexAt(
+              cell.images,
+              cell.lane,
+              (x / _layout.pxPerUs).round(),
+            );
+      final emptyRow =
+          (cell.images ? _layout.imageLaneCount : _layout.textLaneCount) == 0;
+      if (index >= 0) {
+        notifier.toggleSelection(project.overlays[index].id);
+      } else if (emptyRow && _onPlaceholder(x)) {
+        // The empty row is its own add button.
+        if (cell.images) {
+          addImageOverlay(context, ref);
+        } else {
+          addTextOverlay(context, ref);
+        }
+      } else if (_selectedClipId != null) {
+        notifier.toggleSelection(null);
+      }
+      return;
+    }
     final onStrip =
         y >= TimelineMetrics.stripTop &&
         y <= TimelineMetrics.stripTop + TimelineMetrics.stripHeight;
-    final onAudios =
-        y >= TimelineMetrics.audioTop &&
-        y <= TimelineMetrics.audioTop + TimelineMetrics.audioHeight;
+    final onAudios = _layout.onAudioRow(y);
     final track = onStrip
         ? project.clips
         : onAudios
@@ -709,11 +943,19 @@ class _TimelineViewState extends ConsumerState<TimelineView>
         ? project.locateAudio(positionUs)
         : null;
     if (location == null) {
-      if (_selectedClipId != null) notifier.toggleSelection(null);
+      if (onAudios && project.audios.isEmpty && _onPlaceholder(x)) {
+        addAudio(context, ref);
+      } else if (_selectedClipId != null) {
+        notifier.toggleSelection(null);
+      }
       return;
     }
     notifier.toggleSelection(track[location.clipIndex].id);
   }
+
+  /// Whether timeline x [x] is over the stretched empty-row placeholders.
+  bool _onPlaceholder(double x) =>
+      !_trimming && x >= 0 && x <= _layout.scrollWidthPx;
 
   /// The handle of the selected clip under [local], if any.
   TrimEdge? _handleAt(Offset local) => TrimGesture.handleAt(
@@ -744,11 +986,20 @@ class _TimelineViewState extends ConsumerState<TimelineView>
     _scroll.gesture = TimelineGesture.trim;
     _scroll.stopFollow();
     final clipId = _selectedClipId!;
-    final clip = _layout.project.findClip(clipId)!;
+    final project = _layout.project;
+    final overlay = project.findOverlay(clipId);
+    final clip = overlay == null ? project.findClip(clipId) : null;
+    if (overlay == null && clip == null) {
+      _scroll.gesture = TimelineGesture.none;
+      return;
+    }
+    // Overlays are trimmed in timeline time, clips in source time.
     _trimGesture.begin(
       focalX: focalX,
-      baseEdgeUs: edge == TrimEdge.start ? clip.startUs : clip.endUs,
-      speed: clip.speed,
+      baseEdgeUs: overlay != null
+          ? (edge == TrimEdge.start ? overlay.startUs : overlay.endUs)
+          : (edge == TrimEdge.start ? clip!.startUs : clip!.endUs),
+      speed: clip?.speed ?? 1,
     );
     ref.read(editorProvider.notifier).beginTrim(clipId, edge);
   }

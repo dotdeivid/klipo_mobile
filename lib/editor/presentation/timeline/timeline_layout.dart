@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import '../../application/editor_controller.dart';
 import '../../domain/clip.dart';
 import '../../domain/project.dart';
+import '../../domain/overlay_lanes.dart';
 import '../../domain/project_edits.dart';
+import 'timeline_constants.dart';
 
 /// A thumbnail slot inside a clip. [leftPx] is relative to the clip's left edge.
 class TileSpan {
@@ -84,6 +86,84 @@ class TimelineLayout {
   final int stepUs;
 
   double get pxPerUs => pxPerSecond / 1e6;
+
+  /// Lane of every overlay of [project] inside its own row (texts and
+  /// pictures have one each), in list order. Laid out from the project
+  /// before a trim, so the rows do not move during the drag.
+  late final OverlayRowLanes _rowLanes = OverlayRowLanes.of(project.overlays);
+
+  List<int> get overlayLanes => _rowLanes.lanes;
+
+  int get textLaneCount => _rowLanes.textLaneCount;
+
+  int get imageLaneCount => _rowLanes.imageLaneCount;
+
+  double get audioTop => TimelineMetrics.audioTop;
+
+  double get textRowTop => TimelineMetrics.textRowTop;
+
+  double get imageRowTop => TimelineMetrics.imageRowTopFor(textLaneCount);
+
+  double get height => TimelineMetrics.heightFor(textLaneCount, imageLaneCount);
+
+  /// Top of the row that holds overlay [index].
+  double overlayRowTop(int index) =>
+      isImageOverlay(project.overlays[index]) ? imageRowTop : textRowTop;
+
+  /// Left and width of overlay [index] in px; the dragged one shows its
+  /// edited range.
+  ({double leftPx, double widthPx, Overlay overlay}) overlaySpan(int index) {
+    final base = project.overlays[index];
+    final shown = base.id == trim?.clipId
+        ? _draft.findOverlay(base.id) ?? base
+        : base;
+    return (
+      leftPx: shown.startUs * pxPerUs,
+      widthPx: shown.durationUs * pxPerUs,
+      overlay: shown,
+    );
+  }
+
+  /// Index of the topmost overlay of lane [lane] of the picture row
+  /// ([images]) or of the text row showing at [positionUs], or -1.
+  int overlayIndexAt(bool images, int lane, int positionUs) {
+    for (var i = project.overlays.length - 1; i >= 0; i--) {
+      final overlay = project.overlays[i];
+      if (isImageOverlay(overlay) == images &&
+          overlayLanes[i] == lane &&
+          overlay.startUs <= positionUs &&
+          positionUs < overlay.endUs) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  /// Row and lane under [localY] (widget space), or null when it is not on
+  /// a lane of the text or picture row.
+  ({bool images, int lane})? overlayLaneAt(double localY) {
+    final texts = _laneIn(localY, textRowTop, textLaneCount);
+    if (texts != null) return (images: false, lane: texts);
+    final images = _laneIn(localY, imageRowTop, imageLaneCount);
+    return images == null ? null : (images: true, lane: images);
+  }
+
+  static int? _laneIn(double localY, double rowTop, int laneCount) {
+    final fromTop = localY - rowTop;
+    const step =
+        TimelineMetrics.overlayLaneHeight + TimelineMetrics.overlayLaneGapPx;
+    final lane = (fromTop / step).floor();
+    if (fromTop < 0 ||
+        lane >= (laneCount < 1 ? 1 : laneCount) ||
+        fromTop - lane * step > TimelineMetrics.overlayLaneHeight) {
+      return null;
+    }
+    return lane;
+  }
+
+  /// Whether [localY] is on the audio row.
+  bool onAudioRow(double localY) =>
+      localY >= audioTop && localY <= audioTop + TimelineMetrics.audioHeight;
 
   double get totalWidthPx => project.durationUs * pxPerUs;
 

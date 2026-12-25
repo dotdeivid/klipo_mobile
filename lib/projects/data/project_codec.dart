@@ -1,6 +1,7 @@
 import '../../editor/domain/canvas_format.dart';
 import '../../editor/domain/clip.dart';
 import '../../editor/domain/clip_transform.dart';
+import '../../editor/domain/overlay.dart';
 import '../../editor/domain/project.dart';
 import '../domain/saved_project.dart';
 
@@ -9,8 +10,9 @@ import '../domain/saved_project.dart';
 abstract final class ProjectCodec {
   /// 2 added clip volume and the project's video mute; 3 added audios,
   /// pictures and fades; 4 added clip speed; 5 added the timeline start of
-  /// audios (older ones play back to back from 0).
-  static const version = 5;
+  /// audios (older ones play back to back from 0); 6 added overlays (older
+  /// ones have none).
+  static const version = 6;
 
   static Map<String, Object?> encode(SavedProject saved) => {
     'version': version,
@@ -20,6 +22,9 @@ abstract final class ProjectCodec {
     'videoMuted': saved.project.videoMuted,
     'clips': [for (final clip in saved.project.clips) _encodeClip(clip)],
     'audios': [for (final audio in saved.project.audios) _encodeClip(audio)],
+    'overlays': [
+      for (final overlay in saved.project.overlays) _encodeOverlay(overlay),
+    ],
   };
 
   /// Throws [FormatException] when [json] is not a project this app reads.
@@ -44,6 +49,11 @@ abstract final class ProjectCodec {
           ),
           json['videoMuted'] as bool? ?? false,
           _decodeAudios(json['audios'] as List<Object?>? ?? const []),
+          [
+            for (final overlay
+                in json['overlays'] as List<Object?>? ?? const [])
+              _decodeOverlay(overlay as Map<String, Object?>),
+          ],
         ),
       );
     } on FormatException {
@@ -119,6 +129,70 @@ abstract final class ProjectCodec {
               offsetX: (transform['offsetX'] as num).toDouble(),
               offsetY: (transform['offsetY'] as num).toDouble(),
             ),
+    );
+  }
+
+  static Map<String, Object?> _encodeOverlay(Overlay overlay) => {
+    'id': overlay.id,
+    'startUs': overlay.startUs,
+    'durationUs': overlay.durationUs,
+    'centerX': overlay.placement.centerX,
+    'centerY': overlay.placement.centerY,
+    'scale': overlay.placement.scale,
+    'rotationDegrees': overlay.placement.rotationDegrees,
+    ...switch (overlay.content) {
+      TextContent(
+        :final text,
+        :final font,
+        :final sizeFraction,
+        :final color,
+        :final background,
+      ) =>
+        {
+          'type': 'text',
+          'text': text,
+          'font': font.name,
+          'sizeFraction': sizeFraction,
+          'color': color,
+          'background': ?background,
+        },
+      ImageContent(:final sourceUri, :final aspectRatio) => {
+        'type': 'image',
+        'sourceUri': sourceUri,
+        'aspectRatio': aspectRatio,
+      },
+    },
+  };
+
+  static Overlay _decodeOverlay(Map<String, Object?> json) {
+    final content = switch (json['type']) {
+      'text' => TextContent(
+        text: json['text'] as String,
+        font: OverlayFont.values.firstWhere(
+          (font) => font.name == json['font'],
+          orElse: () => OverlayFont.sansSerif,
+        ),
+        sizeFraction: (json['sizeFraction'] as num).toDouble(),
+        color: json['color'] as int,
+        background: json['background'] as int?,
+      ),
+      'image' => ImageContent(
+        sourceUri: json['sourceUri'] as String,
+        aspectRatio: (json['aspectRatio'] as num).toDouble(),
+      ),
+      final other => throw FormatException('Unknown overlay type $other'),
+    };
+    return Overlay(
+      id: json['id'] as String,
+      content: content,
+      startUs: json['startUs'] as int,
+      durationUs: json['durationUs'] as int,
+      placement: OverlayPlacement(
+        centerX: (json['centerX'] as num).toDouble(),
+        centerY: (json['centerY'] as num).toDouble(),
+        scale: (json['scale'] as num).toDouble(),
+        rotationDegrees: (json['rotationDegrees'] as num).toDouble(),
+      ),
     );
   }
 }

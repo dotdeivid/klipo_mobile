@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:klipo_mobile/engine/engine_failure.dart';
+import 'package:klipo_mobile/engine/engine_ports.dart' show OverlayMessage;
 import 'package:klipo_mobile/engine/video_engine.dart';
 
 /// [VideoEngine] whose export is driven by the test through [emit].
@@ -12,6 +13,7 @@ class FakeVideoEngine extends VideoEngine {
           List<ClipMessage> audios,
           int aspectWidth,
           int aspectHeight,
+          List<OverlayMessage> overlays,
         })
       >[];
   final _events = StreamController<ExportEvent>.broadcast(sync: true);
@@ -28,12 +30,14 @@ class FakeVideoEngine extends VideoEngine {
     List<ClipMessage> audios = const [],
     int canvasAspectWidth = 0,
     int canvasAspectHeight = 0,
+    List<OverlayMessage> overlays = const [],
   }) async {
     exportRequests.add((
       clips: clips,
       audios: audios,
       aspectWidth: canvasAspectWidth,
       aspectHeight: canvasAspectHeight,
+      overlays: overlays,
     ));
     if (startFailure case final failure?) throw failure;
   }

@@ -1,0 +1,106 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../application/editor_controller.dart';
+import '../../application/overlay_geometry.dart';
+import '../../application/overlay_gesture_controller.dart';
+import '../../application/overlay_text_layout.dart';
+import '../../application/playback_controller.dart';
+import '../../domain/overlay.dart' as domain;
+import '../timeline/thumbnail_tile.dart';
+
+/// The overlays showing at the playhead, drawn over the video on a canvas of
+/// [canvas] pixels in list order (later on top). Text is painted with the
+/// same layout the export renders; the selected overlay gets a thin frame and
+/// follows a gesture in progress. Ignores touches: the preview does the hit
+/// testing.
+class OverlayLayer extends ConsumerWidget {
+  const OverlayLayer({required this.canvas, super.key});
+
+  final Size canvas;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final overlays = ref.watch(
+      editorProvider.select((s) => s.project.overlays),
+    );
+    final selectedId = ref.watch(
+      editorProvider.select((s) => s.selectedClipId),
+    );
+    final positionUs = ref.watch(playbackPositionProvider);
+    final gesture = ref.watch(overlayGestureProvider);
+    final frame = Theme.of(context).colorScheme.primary;
+    return IgnorePointer(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          for (final overlay in overlaysAt(overlays, positionUs))
+            _OverlayView(
+              key: ValueKey(overlay.id),
+              overlay: overlay,
+              canvas: canvas,
+              placement: gesture?.overlayId == overlay.id
+                  ? gesture!.placement
+                  : null,
+              selected: overlay.id == selectedId,
+              frameColor: frame,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OverlayView extends StatelessWidget {
+  const _OverlayView({
+    required this.overlay,
+    required this.canvas,
+    required this.placement,
+    required this.selected,
+    required this.frameColor,
+    super.key,
+  });
+
+  final domain.Overlay overlay;
+  final Size canvas;
+  final domain.OverlayPlacement? placement;
+  final bool selected;
+  final Color frameColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final at = placement ?? overlay.placement;
+    final box = overlayBoxOf(overlay, canvas, placement: at);
+    final Widget child = switch (overlay.content) {
+      final domain.TextContent content => CustomPaint(
+        size: box.size,
+        painter: OverlayTextPainter(
+          content,
+          content.sizeFraction * canvas.height * at.scale,
+        ),
+      ),
+      domain.ImageContent(:final sourceUri) => ThumbnailTile(
+        uri: sourceUri,
+        timeUs: 0,
+        minShortEdgePx: 256,
+        exact: false,
+      ),
+    };
+    return Positioned(
+      left: box.center.dx - box.size.width / 2,
+      top: box.center.dy - box.size.height / 2,
+      width: box.size.width,
+      height: box.size.height,
+      child: Transform.rotate(
+        angle: box.rotationRadians,
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            border: selected ? Border.all(color: frameColor, width: 1.5) : null,
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+}

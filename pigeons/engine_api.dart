@@ -107,6 +107,40 @@ class ClipMessage {
   int timelineStartUs;
 }
 
+/// A text or picture drawn over the exported video, in canvas coordinates.
+///
+/// Mapping to the output frame of W x H pixels (the canvas): the overlay's
+/// bitmap is drawn [widthFraction] * W pixels wide (the height keeps the
+/// bitmap's aspect ratio), its center at ([centerX] * W, [centerY] * H) from
+/// the top left, rotated [rotationDegrees] clockwise around its center. It is
+/// visible from [startUs] to [startUs] + [durationUs] of the timeline.
+class OverlayMessage {
+  OverlayMessage({
+    required this.isImage,
+    required this.startUs,
+    required this.durationUs,
+    required this.centerX,
+    required this.centerY,
+    required this.widthFraction,
+    required this.rotationDegrees,
+    required this.source,
+  });
+
+  /// False: [source] is the path of a transparent PNG rendered by Flutter (a
+  /// text). True: [source] is the content URI of a picture to decode.
+  bool isImage;
+  int startUs;
+  int durationUs;
+  double centerX;
+  double centerY;
+
+  /// Final displayed width (scale included) as a fraction of the canvas
+  /// width.
+  double widthFraction;
+  double rotationDegrees;
+  String source;
+}
+
 /// Size of the video as it must be displayed (already rotated).
 /// [rotationCorrectionDegrees] is the clockwise rotation the UI still has to
 /// apply to the texture because the native surface did not apply it.
@@ -248,11 +282,13 @@ abstract class EngineApi {
   ///
   /// The video is fitted, centered and letterboxed in black, into a frame of
   /// [canvasAspectWidth]:[canvasAspectHeight]; both 0 keep the video's shape.
+  /// [overlays] are drawn on top of the composed frame, in list order.
   void startExport(
     List<ClipMessage> clips,
     List<ClipMessage> audios,
     int canvasAspectWidth,
     int canvasAspectHeight,
+    List<OverlayMessage> overlays,
   );
 
   /// Cancels the export; it then fails with `cancelled`.

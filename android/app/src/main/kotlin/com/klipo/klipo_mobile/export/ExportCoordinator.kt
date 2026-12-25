@@ -7,6 +7,7 @@ import com.klipo.klipo_mobile.engine.CanvasAspect
 import com.klipo.klipo_mobile.engine.EngineClip
 import com.klipo.klipo_mobile.engine.EngineErrorCode
 import com.klipo.klipo_mobile.engine.EngineException
+import com.klipo.klipo_mobile.engine.EngineOverlay
 import com.klipo.klipo_mobile.engine.ExportWarning
 
 /** Receives export events on the main thread. */
@@ -27,6 +28,7 @@ data class ExportRequest(
     val clips: List<EngineClip>,
     val audios: List<EngineClip>,
     val canvas: CanvasAspect?,
+    val overlays: List<EngineOverlay> = emptyList(),
 )
 
 object ExportCoordinator {
