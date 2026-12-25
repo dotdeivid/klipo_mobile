@@ -429,7 +429,6 @@ class _TimelineViewState extends ConsumerState<TimelineView>
   /// clip and audio, placed where the strip currently is.
   Widget _buildStripButtons() {
     final stripLeftPx = _scroll.halfViewport - _scroll.scrollPx.value;
-    final noAudios = _layout.project.audios.isEmpty;
     return Stack(
       children: [
         Positioned(
@@ -462,48 +461,38 @@ class _TimelineViewState extends ConsumerState<TimelineView>
           height: TimelineMetrics.stripHeight,
           child: AddButton(onPressed: () => addVideos(context, ref)),
         ),
-        // With no audios the empty row itself is the add button.
-        if (!noAudios)
+        // Like the video "+": one at the end of every row, past its strip.
+        for (final (top, height, onPressed) in [
+          (
+            _layout.audioTop,
+            TimelineMetrics.audioHeight,
+            () => addAudio(context, ref),
+          ),
+          (
+            _layout.textRowTop,
+            TimelineMetrics.overlayRowHeight(_layout.textLaneCount),
+            () => addTextOverlay(context, ref),
+          ),
+          (
+            _layout.imageRowTop,
+            TimelineMetrics.overlayRowHeight(_layout.imageLaneCount),
+            () => addImageOverlay(context, ref),
+          ),
+        ])
           Positioned(
             left:
                 stripLeftPx +
-                _layout.audiosWidthPx +
-                TimelineMetrics.audioAddButtonGapPx,
-            top: _layout.audioTop,
-            width: TimelineMetrics.audioHeight,
-            height: TimelineMetrics.audioHeight,
-            child: AddButton(onPressed: () => addAudio(context, ref)),
+                _layout.scrollWidthPx +
+                TimelineMetrics.addButtonGapPx,
+            top: top,
+            width:
+                TimelineMetrics.stripHeight *
+                TimelineMetrics.addButtonWidthFactor,
+            height: height,
+            child: AddButton(onPressed: onPressed),
           ),
-        // Likewise after the last text and the last picture.
-        for (final images in [false, true])
-          if (_overlayRowEndUs(_layout.project, images: images)
-              case final endUs?)
-            Positioned(
-              left:
-                  stripLeftPx +
-                  endUs * _layout.pxPerUs +
-                  TimelineMetrics.audioAddButtonGapPx,
-              top: images ? _layout.imageRowTop : _layout.textRowTop,
-              width: TimelineMetrics.overlayLaneHeight,
-              height: TimelineMetrics.overlayLaneHeight,
-              child: AddButton(
-                onPressed: () => images
-                    ? addImageOverlay(context, ref)
-                    : addTextOverlay(context, ref),
-              ),
-            ),
       ],
     );
-  }
-
-  /// Where the last text (or picture) of [project] ends, or null with none.
-  static int? _overlayRowEndUs(Project project, {required bool images}) {
-    int? endUs;
-    for (final overlay in project.overlays) {
-      if (isImageOverlay(overlay) != images) continue;
-      if (endUs == null || overlay.endUs > endUs) endUs = overlay.endUs;
-    }
-    return endUs;
   }
 
   // Reordering

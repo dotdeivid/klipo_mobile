@@ -93,21 +93,23 @@ void main() {
 
                 final sent = engine.exportRequests.single.overlays;
                 expect(sent, hasLength(2), reason: 'after the end: dropped');
+                // Draw order: pictures first, texts over them.
+                final [picture, rendered] = sent;
                 // 16:9 canvas of 1080 px short side: 1920 x 1080; the PNG is
                 // 960 px wide, at scale 0.5 it covers a quarter of the width.
                 expect(
-                  (sent[0].isImage, sent[0].source, sent[0].widthFraction),
+                  (rendered.isImage, rendered.source, rendered.widthFraction),
                   (false, '${directory.path}/${text.id}.png', 0.25),
                 );
                 expect(
                   (
-                    sent[1].isImage,
-                    sent[1].source,
-                    sent[1].widthFraction,
-                    sent[1].centerX,
-                    sent[1].centerY,
-                    sent[1].rotationDegrees,
-                    sent[1].startUs,
+                    picture.isImage,
+                    picture.source,
+                    picture.widthFraction,
+                    picture.centerX,
+                    picture.centerY,
+                    picture.rotationDegrees,
+                    picture.startUs,
                   ),
                   (
                     true,
