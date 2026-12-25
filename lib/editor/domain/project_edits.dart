@@ -5,6 +5,7 @@ import 'clip_transform.dart';
 import 'overlay_edits.dart';
 import 'project.dart';
 import 'project_queries.dart';
+import 'speed_curve.dart';
 
 export 'overlay.dart';
 export 'overlay_edits.dart';
@@ -155,6 +156,66 @@ extension ProjectEdits on Project {
     return _replace(clipId, (clip) => _withSpeed(clip, speed));
   }
 
+  /// Sets the speed effects of video clip [clipId]: a ramp in of [inUs] of
+  /// timeline from 1x to [inSpeed], and a ramp out of [outUs] from the body
+  /// speed to [outSpeed]; 0 applies the speed at once. The speeds default to
+  /// the clip's speed (or 2x at 1x) for a new ramp in and to 1x for a new ramp
+  /// out. Each length is clamped to what fits next to the other, and
+  /// anything not given is kept. Does nothing on pictures and audios.
+  Project setSpeedRamps(
+    String clipId, {
+    int? inUs,
+    double? inSpeed,
+    int? outUs,
+    double? outSpeed,
+  }) {
+    if (indexOfClip(clipId) < 0) return this;
+    return _replace(clipId, (clip) {
+      if (clip.isImage) return clip;
+      double limit(double v) => v.clamp(minClipSpeed, maxClipSpeed);
+      var rampIn = clip.speedRampInUs;
+      var rampOut = clip.speedRampOutUs;
+      var speedIn = limit(
+        inSpeed ??
+            (rampIn > 0
+                ? clip.speedRampInSpeed
+                : (clip.speed != 1 ? clip.speed : 2)),
+      );
+      var speedOut = limit(
+        outSpeed ?? (rampOut > 0 ? clip.speedRampOutSpeed : 1),
+      );
+      if (inUs != null) {
+        rampIn = inUs.clamp(
+          0,
+          SpeedCurve.maxRampInUs(
+            sourceSpanUs: clip.sourceSpanUs,
+            inSpeed: speedIn,
+            outUs: rampOut,
+            outSpeed: speedOut,
+          ),
+        );
+      }
+      if (outUs != null) {
+        rampOut = outUs.clamp(
+          0,
+          SpeedCurve.maxRampOutUs(
+            sourceSpanUs: clip.sourceSpanUs,
+            speed: clip.speed,
+            inUs: rampIn,
+            inSpeed: speedIn,
+            outSpeed: speedOut,
+          ),
+        );
+      }
+      return clip.copyWith(
+        speedRampInUs: rampIn,
+        speedRampInSpeed: speedIn,
+        speedRampOutUs: rampOut,
+        speedRampOutSpeed: speedOut,
+      );
+    });
+  }
+
   /// Sets the speed of every video clip; pictures keep theirs.
   Project setSpeedOfAll(double speed) {
     final edited = [for (final clip in clips) _withSpeed(clip, speed)];
@@ -208,12 +269,18 @@ extension ProjectEdits on Project {
         limitStartUs: old.limitStartUs,
         limitEndUs: old.limitEndUs,
         speed: old.speed,
+        speedRampInUs: old.speedRampInUs,
+        speedRampInSpeed: old.speedRampInSpeed,
+        speedRampOutUs: old.speedRampOutUs,
+        speedRampOutSpeed: old.speedRampOutSpeed,
       );
     } else {
       final speed = old.isImage || source.isImage ? 1.0 : old.speed;
       // Source time that fills the clip's length at that speed.
       final wantedUs = math.min(
-        (old.durationUs * speed).round(),
+        old.curve.hasRamps && speed == old.speed
+            ? old.sourceSpanUs
+            : (old.durationUs * speed).round(),
         source.sourceDurationUs,
       );
       final fromUs = !old.isImage && !source.isImage ? old.startUs : 0;
@@ -222,6 +289,10 @@ extension ProjectEdits on Project {
         startUs: startUs,
         endUs: startUs + wantedUs,
         speed: speed,
+        speedRampInUs: speed == old.speed ? old.speedRampInUs : 0,
+        speedRampInSpeed: old.speedRampInSpeed,
+        speedRampOutUs: speed == old.speed ? old.speedRampOutUs : 0,
+        speedRampOutSpeed: old.speedRampOutSpeed,
       );
     }
     final edited = replaced.copyWith(
@@ -296,8 +367,12 @@ extension ProjectEdits on Project {
 
 /// Shortest range of its source [clip] may keep: [minClipDurationUs] both
 /// on the timeline and in the source, so any later speed keeps it playable.
-int _minSpanUs(Clip clip) =>
-    math.max(minClipDurationUs, clip.sourceOffset(minClipDurationUs));
+int _minSpanUs(Clip clip) => math.max(
+  minClipDurationUs,
+  clip.fastestSpeed == 1
+      ? minClipDurationUs
+      : (minClipDurationUs * clip.fastestSpeed).round(),
+);
 
 /// [clip] at [speed], clamped so it stays at least [minClipDurationUs]
 /// long; a picture keeps its own.
@@ -377,6 +452,14 @@ List<Clip>? _splitTrack(
       clip.endUs - cutUs < minClipDurationUs) {
     return null;
   }
+  // Both parts follow the clip's speed curve: the first ends at the speed
+  // the cut falls on, the second goes on from it. A ramp in cannot start
+  // above 1x, so a cut inside one leaves the second part at the body speed.
+  final curve = clip.curve;
+  final cutSpeed = curve.speedAt(offsetUs);
+  final inRampIn = curve.rampInUs > 0 && offsetUs < curve.rampInUs;
+  final outStartUs = clip.durationUs - curve.rampOutUs;
+  final inRampOut = curve.rampOutUs > 0 && offsetUs > outStartUs;
   // A picture's pieces can still be stretched freely. The fade in stays at
   // the start and the fade out at the end.
   return [
@@ -385,12 +468,19 @@ List<Clip>? _splitTrack(
       endUs: cutUs,
       limitEndUs: clip.isImage ? null : cutUs,
       fadeOutUs: 0,
+      speedRampInUs: inRampIn ? offsetUs : curve.rampInUs,
+      speedRampInSpeed: inRampIn ? cutSpeed : curve.rampInSpeed,
+      speedRampOutUs: inRampOut ? offsetUs - outStartUs : 0,
+      speedRampOutSpeed: inRampOut ? cutSpeed : 1,
     ),
     clip.copyWith(
       id: newId(),
       startUs: cutUs,
       limitStartUs: clip.isImage ? null : cutUs,
       fadeInUs: 0,
+      speed: inRampOut ? cutSpeed : curve.bodySpeed,
+      speedRampInUs: 0,
+      speedRampOutUs: inRampOut ? clip.durationUs - offsetUs : curve.rampOutUs,
       timelineStartUs: timed ? clip.timelineStartUs + offsetUs : null,
     ),
     ...track.skip(location.clipIndex + 1),

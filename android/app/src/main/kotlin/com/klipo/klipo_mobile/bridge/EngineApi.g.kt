@@ -352,6 +352,18 @@ data class ClipMessage (
    */
   val speed: Double,
   /**
+   * Progressive speed: over [speedRampInUs] of timeline at the start the
+   * speed goes linearly from 1x to [speedRampInSpeed], which then is the
+   * speed of the body of the item instead of [speed]; over the last
+   * [speedRampOutUs] it goes from the body speed to [speedRampOutSpeed]. 0
+   * means no ramp. Preview and export play them as steps of at most 100 ms
+   * of timeline at the midpoint speed.
+   */
+  val speedRampInUs: Long,
+  val speedRampInSpeed: Double,
+  val speedRampOutUs: Long,
+  val speedRampOutSpeed: Double,
+  /**
    * Where the item starts on the timeline. Audios use it to leave silent
    * gaps; for video clips, which play back to back, it is informational.
    */
@@ -373,8 +385,12 @@ data class ClipMessage (
       val fadeInUs = pigeonVar_list[10] as Long
       val fadeOutUs = pigeonVar_list[11] as Long
       val speed = pigeonVar_list[12] as Double
-      val timelineStartUs = pigeonVar_list[13] as Long
-      return ClipMessage(sourceUri, sourceDurationUs, startUs, endUs, volume, scale, rotationDegrees, offsetX, offsetY, isImage, fadeInUs, fadeOutUs, speed, timelineStartUs)
+      val speedRampInUs = pigeonVar_list[13] as Long
+      val speedRampInSpeed = pigeonVar_list[14] as Double
+      val speedRampOutUs = pigeonVar_list[15] as Long
+      val speedRampOutSpeed = pigeonVar_list[16] as Double
+      val timelineStartUs = pigeonVar_list[17] as Long
+      return ClipMessage(sourceUri, sourceDurationUs, startUs, endUs, volume, scale, rotationDegrees, offsetX, offsetY, isImage, fadeInUs, fadeOutUs, speed, speedRampInUs, speedRampInSpeed, speedRampOutUs, speedRampOutSpeed, timelineStartUs)
     }
   }
   fun toList(): List<Any?> {
@@ -392,6 +408,10 @@ data class ClipMessage (
       fadeInUs,
       fadeOutUs,
       speed,
+      speedRampInUs,
+      speedRampInSpeed,
+      speedRampOutUs,
+      speedRampOutSpeed,
       timelineStartUs,
     )
   }
@@ -403,7 +423,7 @@ data class ClipMessage (
       return true
     }
     val other = other as ClipMessage
-    return EngineApiPigeonUtils.deepEquals(this.sourceUri, other.sourceUri) && EngineApiPigeonUtils.deepEquals(this.sourceDurationUs, other.sourceDurationUs) && EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.endUs, other.endUs) && EngineApiPigeonUtils.deepEquals(this.volume, other.volume) && EngineApiPigeonUtils.deepEquals(this.scale, other.scale) && EngineApiPigeonUtils.deepEquals(this.rotationDegrees, other.rotationDegrees) && EngineApiPigeonUtils.deepEquals(this.offsetX, other.offsetX) && EngineApiPigeonUtils.deepEquals(this.offsetY, other.offsetY) && EngineApiPigeonUtils.deepEquals(this.isImage, other.isImage) && EngineApiPigeonUtils.deepEquals(this.fadeInUs, other.fadeInUs) && EngineApiPigeonUtils.deepEquals(this.fadeOutUs, other.fadeOutUs) && EngineApiPigeonUtils.deepEquals(this.speed, other.speed) && EngineApiPigeonUtils.deepEquals(this.timelineStartUs, other.timelineStartUs)
+    return EngineApiPigeonUtils.deepEquals(this.sourceUri, other.sourceUri) && EngineApiPigeonUtils.deepEquals(this.sourceDurationUs, other.sourceDurationUs) && EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.endUs, other.endUs) && EngineApiPigeonUtils.deepEquals(this.volume, other.volume) && EngineApiPigeonUtils.deepEquals(this.scale, other.scale) && EngineApiPigeonUtils.deepEquals(this.rotationDegrees, other.rotationDegrees) && EngineApiPigeonUtils.deepEquals(this.offsetX, other.offsetX) && EngineApiPigeonUtils.deepEquals(this.offsetY, other.offsetY) && EngineApiPigeonUtils.deepEquals(this.isImage, other.isImage) && EngineApiPigeonUtils.deepEquals(this.fadeInUs, other.fadeInUs) && EngineApiPigeonUtils.deepEquals(this.fadeOutUs, other.fadeOutUs) && EngineApiPigeonUtils.deepEquals(this.speed, other.speed) && EngineApiPigeonUtils.deepEquals(this.speedRampInUs, other.speedRampInUs) && EngineApiPigeonUtils.deepEquals(this.speedRampInSpeed, other.speedRampInSpeed) && EngineApiPigeonUtils.deepEquals(this.speedRampOutUs, other.speedRampOutUs) && EngineApiPigeonUtils.deepEquals(this.speedRampOutSpeed, other.speedRampOutSpeed) && EngineApiPigeonUtils.deepEquals(this.timelineStartUs, other.timelineStartUs)
   }
 
   override fun hashCode(): Int {
@@ -421,11 +441,15 @@ data class ClipMessage (
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.fadeInUs)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.fadeOutUs)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.speed)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.speedRampInUs)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.speedRampInSpeed)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.speedRampOutUs)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.speedRampOutSpeed)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.timelineStartUs)
     return result
   }
   override fun toString(): String {
-    return "ClipMessage(sourceUri=$sourceUri, sourceDurationUs=$sourceDurationUs, startUs=$startUs, endUs=$endUs, volume=$volume, scale=$scale, rotationDegrees=$rotationDegrees, offsetX=$offsetX, offsetY=$offsetY, isImage=$isImage, fadeInUs=$fadeInUs, fadeOutUs=$fadeOutUs, speed=$speed, timelineStartUs=$timelineStartUs)"
+    return "ClipMessage(sourceUri=$sourceUri, sourceDurationUs=$sourceDurationUs, startUs=$startUs, endUs=$endUs, volume=$volume, scale=$scale, rotationDegrees=$rotationDegrees, offsetX=$offsetX, offsetY=$offsetY, isImage=$isImage, fadeInUs=$fadeInUs, fadeOutUs=$fadeOutUs, speed=$speed, speedRampInUs=$speedRampInUs, speedRampInSpeed=$speedRampInSpeed, speedRampOutUs=$speedRampOutUs, speedRampOutSpeed=$speedRampOutSpeed, timelineStartUs=$timelineStartUs)"
   }
 }
 

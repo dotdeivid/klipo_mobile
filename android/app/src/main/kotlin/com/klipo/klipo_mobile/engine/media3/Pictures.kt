@@ -17,6 +17,7 @@ import androidx.media3.transformer.EditedMediaItem
 import com.klipo.klipo_mobile.engine.EngineClip
 import com.klipo.klipo_mobile.engine.EngineErrorCode
 import com.klipo.klipo_mobile.engine.EngineException
+import com.klipo.klipo_mobile.engine.SpeedCurve
 import kotlin.math.max
 
 /** Still pictures (photos) used as clips. */
@@ -99,8 +100,8 @@ internal fun EngineClip.mediaItem(): MediaItem {
 
 /**
  * Starts an [EditedMediaItem] for the clip. A video declares its whole
- * source length (CompositionPlayer needs it) and plays at its speed, keeping
- * the pitch of its sound; a picture lasts the clip's length at
+ * source length (CompositionPlayer needs it) and plays at its speed (in steps
+ * when it has speed ramps), keeping the pitch of its sound; a picture lasts the clip's length at
  * [Pictures.FRAME_RATE].
  */
 @OptIn(UnstableApi::class, ExperimentalApi::class)
@@ -111,17 +112,53 @@ internal fun EngineClip.editedItem(declareDuration: Boolean): EditedMediaItem.Bu
         return builder
     }
     if (declareDuration) builder.setDurationUs(sourceDurationUs)
-    if (speed != 1f) {
-        builder.setSpeed(SpeedParameters(ConstantSpeed(speed), /* shouldMaintainPitch= */ true))
+    if (speed != 1f || curve.hasRamps) {
+        val provider = curve.takeIf { it.hasRamps }?.let { SteppedSpeed(it) } ?: ConstantSpeed(speed)
+        builder.setSpeed(SpeedParameters(provider, /* shouldMaintainPitch= */ true))
         // Faster clips would otherwise have more frames per second than
         // players and encoders handle.
-        if (speed > 1f) builder.setFrameRate(MAX_SPED_UP_FRAME_RATE)
+        if (curve.maxSpeed > 1f) builder.setFrameRate(MAX_SPED_UP_FRAME_RATE)
     }
     return builder
 }
 
 /** Highest frame rate of a sped-up clip. */
 private const val MAX_SPED_UP_FRAME_RATE = 60
+
+/**
+ * The clip's speed ramps as constant-speed steps (see [SpeedCurve]). Times
+ * are source time from the start of the clipped range, which is what
+ * Media3's speed-changing sources read; the same provider drives the preview
+ * and the export.
+ */
+@OptIn(UnstableApi::class)
+private class SteppedSpeed(curve: SpeedCurve) : SpeedProvider {
+    private val startsUs: LongArray
+    private val speeds: FloatArray
+
+    init {
+        val (starts, steps) = curve.stepStarts()
+        startsUs = starts
+        speeds = steps
+    }
+
+    private fun indexAt(timeUs: Long): Int {
+        var low = 0
+        var high = startsUs.size - 1
+        while (low < high) {
+            val mid = (low + high + 1) ushr 1
+            if (startsUs[mid] <= timeUs) low = mid else high = mid - 1
+        }
+        return low
+    }
+
+    override fun getSpeed(timeUs: Long) = speeds[indexAt(timeUs)]
+
+    override fun getNextSpeedChangeTimeUs(timeUs: Long): Long {
+        val next = indexAt(timeUs) + 1
+        return if (next < startsUs.size) startsUs[next] else C.TIME_UNSET
+    }
+}
 
 /** The same [speed] all along. */
 @OptIn(UnstableApi::class)

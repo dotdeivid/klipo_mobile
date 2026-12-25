@@ -11,8 +11,9 @@ abstract final class ProjectCodec {
   /// 2 added clip volume and the project's video mute; 3 added audios,
   /// pictures and fades; 4 added clip speed; 5 added the timeline start of
   /// audios (older ones play back to back from 0); 6 added overlays (older
-  /// ones have none).
-  static const version = 6;
+  /// ones have none); 7 added the speed ramps of clips, with their speeds (older ones
+  /// have none).
+  static const version = 7;
 
   static Map<String, Object?> encode(SavedProject saved) => {
     'version': version,
@@ -95,6 +96,14 @@ abstract final class ProjectCodec {
     if (clip.fadeInUs > 0) 'fadeInUs': clip.fadeInUs,
     if (clip.fadeOutUs > 0) 'fadeOutUs': clip.fadeOutUs,
     if (clip.speed != 1) 'speed': clip.speed,
+    if (clip.speedRampInUs > 0) ...{
+      'speedRampInUs': clip.speedRampInUs,
+      'speedRampInSpeed': clip.speedRampInSpeed,
+    },
+    if (clip.speedRampOutUs > 0) ...{
+      'speedRampOutUs': clip.speedRampOutUs,
+      'speedRampOutSpeed': clip.speedRampOutSpeed,
+    },
     if (clip.timelineStartUs > 0) 'timelineStartUs': clip.timelineStartUs,
     'transform': {
       'scale': clip.transform.scale,
@@ -121,6 +130,10 @@ abstract final class ProjectCodec {
       fadeInUs: json['fadeInUs'] as int? ?? 0,
       fadeOutUs: json['fadeOutUs'] as int? ?? 0,
       speed: (json['speed'] as num?)?.toDouble() ?? 1,
+      speedRampInUs: json['speedRampInUs'] as int? ?? 0,
+      speedRampInSpeed: (json['speedRampInSpeed'] as num?)?.toDouble() ?? 1,
+      speedRampOutUs: json['speedRampOutUs'] as int? ?? 0,
+      speedRampOutSpeed: (json['speedRampOutSpeed'] as num?)?.toDouble() ?? 1,
       transform: transform == null
           ? ClipTransform.identity
           : ClipTransform(

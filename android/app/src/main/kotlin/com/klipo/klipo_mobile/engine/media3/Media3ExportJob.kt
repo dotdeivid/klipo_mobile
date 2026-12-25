@@ -127,7 +127,7 @@ internal class Media3ExportJob(
         // Mixing audios in produces a new soundtrack.
         // Overlays are drawn on every frame.
         if (canvasPresentation != null || audios.isNotEmpty() || overlays.isNotEmpty()) return listOf(Mode.REENCODE)
-        val clip = clips.singleOrNull()?.takeUnless { it.isImage || it.hasFades || it.speed != 1f } ?: return listOf(Mode.REENCODE)
+        val clip = clips.singleOrNull()?.takeUnless { it.isImage || it.hasFades || it.speed != 1f || it.curve.hasRamps } ?: return listOf(Mode.REENCODE)
         val source = sources.getValue(clip.sourceUri)
         return when {
             // A copy keeps the original sound, so the volume must be unchanged.

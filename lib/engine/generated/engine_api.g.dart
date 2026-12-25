@@ -269,6 +269,10 @@ class ClipMessage {
     required this.fadeInUs,
     required this.fadeOutUs,
     required this.speed,
+    this.speedRampInUs = 0,
+    this.speedRampInSpeed = 1,
+    this.speedRampOutUs = 0,
+    this.speedRampOutSpeed = 1,
     required this.timelineStartUs,
   });
 
@@ -307,6 +311,20 @@ class ClipMessage {
   /// Fades are in timeline time, after the speed.
   double speed;
 
+  /// Progressive speed: over [speedRampInUs] of timeline at the start the
+  /// speed goes linearly from 1x to [speedRampInSpeed], which then is the
+  /// speed of the body of the item instead of [speed]; over the last
+  /// [speedRampOutUs] it goes from the body speed to [speedRampOutSpeed]. 0
+  /// means no ramp. Preview and export play them as steps of at most 100 ms
+  /// of timeline at the midpoint speed.
+  int speedRampInUs;
+
+  double speedRampInSpeed;
+
+  int speedRampOutUs;
+
+  double speedRampOutSpeed;
+
   /// Where the item starts on the timeline. Audios use it to leave silent
   /// gaps; for video clips, which play back to back, it is informational.
   int timelineStartUs;
@@ -326,6 +344,10 @@ class ClipMessage {
       fadeInUs,
       fadeOutUs,
       speed,
+      speedRampInUs,
+      speedRampInSpeed,
+      speedRampOutUs,
+      speedRampOutSpeed,
       timelineStartUs,
     ];
   }
@@ -350,7 +372,11 @@ class ClipMessage {
       fadeInUs: result[10]! as int,
       fadeOutUs: result[11]! as int,
       speed: result[12]! as double,
-      timelineStartUs: result[13]! as int,
+      speedRampInUs: result[13]! as int,
+      speedRampInSpeed: result[14]! as double,
+      speedRampOutUs: result[15]! as int,
+      speedRampOutSpeed: result[16]! as double,
+      timelineStartUs: result[17]! as int,
     );
   }
 
@@ -376,6 +402,10 @@ class ClipMessage {
         _deepEquals(fadeInUs, other.fadeInUs) &&
         _deepEquals(fadeOutUs, other.fadeOutUs) &&
         _deepEquals(speed, other.speed) &&
+        _deepEquals(speedRampInUs, other.speedRampInUs) &&
+        _deepEquals(speedRampInSpeed, other.speedRampInSpeed) &&
+        _deepEquals(speedRampOutUs, other.speedRampOutUs) &&
+        _deepEquals(speedRampOutSpeed, other.speedRampOutSpeed) &&
         _deepEquals(timelineStartUs, other.timelineStartUs);
   }
 
@@ -385,7 +415,7 @@ class ClipMessage {
 
   @override
   String toString() {
-    return 'ClipMessage(sourceUri: $sourceUri, sourceDurationUs: $sourceDurationUs, startUs: $startUs, endUs: $endUs, volume: $volume, scale: $scale, rotationDegrees: $rotationDegrees, offsetX: $offsetX, offsetY: $offsetY, isImage: $isImage, fadeInUs: $fadeInUs, fadeOutUs: $fadeOutUs, speed: $speed, timelineStartUs: $timelineStartUs)';
+    return 'ClipMessage(sourceUri: $sourceUri, sourceDurationUs: $sourceDurationUs, startUs: $startUs, endUs: $endUs, volume: $volume, scale: $scale, rotationDegrees: $rotationDegrees, offsetX: $offsetX, offsetY: $offsetY, isImage: $isImage, fadeInUs: $fadeInUs, fadeOutUs: $fadeOutUs, speed: $speed, speedRampInUs: $speedRampInUs, speedRampInSpeed: $speedRampInSpeed, speedRampOutUs: $speedRampOutUs, speedRampOutSpeed: $speedRampOutSpeed, timelineStartUs: $timelineStartUs)';
   }
 }
 

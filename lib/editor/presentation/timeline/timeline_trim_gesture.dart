@@ -16,7 +16,7 @@ class TrimGesture {
   bool fromLongPress = false;
 
   /// Starts a drag of an edge sitting at [baseEdgeUs] (source time) of a clip
-  /// playing at [speed].
+  /// playing at [speed] (its average when it has speed ramps).
   void begin({
     required double focalX,
     required int baseEdgeUs,

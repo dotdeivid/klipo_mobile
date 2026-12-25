@@ -271,6 +271,37 @@ class EditorController extends Notifier<EditorState> {
         ),
       );
 
+  /// Removes the fade and the speed ramp at one end of clip [clipId], the
+  /// start when [atStart]. One history step.
+  void clearEdgeEffects(String clipId, {required bool atStart}) {
+    final project = state.project;
+    _commitKeepingSelection(
+      atStart
+          ? project.setFades(clipId, fadeInUs: 0).setSpeedRamps(clipId, inUs: 0)
+          : project
+                .setFades(clipId, fadeOutUs: 0)
+                .setSpeedRamps(clipId, outUs: 0),
+    );
+  }
+
+  /// Sets the progressive speed at the start and end of video clip [clipId]
+  /// (see [ProjectEdits.setSpeedRamps]). One history step.
+  void setSpeedRamps(
+    String clipId, {
+    int? inUs,
+    double? inSpeed,
+    int? outUs,
+    double? outSpeed,
+  }) => _commitKeepingSelection(
+    state.project.setSpeedRamps(
+      clipId,
+      inUs: inUs,
+      inSpeed: inSpeed,
+      outUs: outUs,
+      outSpeed: outSpeed,
+    ),
+  );
+
   /// Sets the speed of video clip [clipId], or of every video clip when
   /// null. The playhead stays on the frame it shows. One history step.
   void setSpeed(String? clipId, double speed, {required int playheadUs}) {

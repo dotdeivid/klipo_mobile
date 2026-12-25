@@ -38,6 +38,13 @@ void main() {
             ])
             .setFades('a', fadeInUs: 1000000)
             .setSpeed('b', 1.5)
+            .setSpeedRamps(
+              'b',
+              inUs: 1500000,
+              inSpeed: 2,
+              outUs: 500000,
+              outSpeed: 0.5,
+            )
             .appendAudios([
               fakeClip(id: 'm', sourceUri: 'content://m', name: 'Song'),
             ])
@@ -131,6 +138,16 @@ void main() {
       restored.clips,
       edited.clips,
       reason: 'ranges, transforms, sound, pictures, fades, speed',
+    );
+    expect(
+      (restored.clips[1].speedRampInUs, restored.clips[1].speedRampOutSpeed),
+      (1500000, 0.5),
+      reason: 'version 7 speed ramps',
+    );
+    expect(
+      listed.last.project.clips.single.speedRampInUs,
+      0,
+      reason: 'version 4: no ramps',
     );
     expect(restored.audios, edited.audios);
     expect(restored.overlays, edited.overlays, reason: 'version 6 overlays');
