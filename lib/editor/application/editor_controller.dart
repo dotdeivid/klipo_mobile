@@ -287,6 +287,14 @@ class EditorController extends Notifier<EditorState> {
     );
   }
 
+  /// Points the selected clip or audio at [source] (see
+  /// [ProjectEdits.replaceSource]). One history step.
+  void replaceSelected(Clip source) {
+    final clipId = state.selectedClipId;
+    if (clipId == null) return;
+    _commitKeepingSelection(state.project.replaceSource(clipId, source));
+  }
+
   /// Silences or restores the sound of every video.
   void toggleVideoMuted() => _commitKeepingSelection(
     state.project.copyWith(videoMuted: !state.project.videoMuted),

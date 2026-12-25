@@ -7,6 +7,7 @@ import '../application/audio_import.dart';
 import '../application/editor_controller.dart';
 import '../application/playback_controller.dart';
 import '../application/video_import.dart';
+import '../domain/clip.dart';
 
 /// Picks videos and adds them at the end of the timeline.
 Future<void> addVideos(BuildContext context, WidgetRef ref) async {
@@ -21,6 +22,29 @@ Future<void> addVideos(BuildContext context, WidgetRef ref) async {
   }
 }
 
+/// Lets the user pick a file that takes the place of the selected clip or
+/// audio, keeping its edits: to relink a file that was moved or deleted,
+/// or to swap it. A clip takes a video or picture; an audio, a sound file or
+/// the sound of a video.
+Future<void> replaceSelectedClip(BuildContext context, WidgetRef ref) async {
+  await ref.read(playbackProvider.notifier).pause();
+  if (!context.mounted) return;
+  if (ref.read(editorProvider).audioSelected) {
+    final audios = await _pickAudios(context, ref);
+    if (audios == null || audios.isEmpty) return;
+    ref.read(editorProvider.notifier).replaceSelected(audios.first);
+    return;
+  }
+  try {
+    final imported = await ref.read(videoImporterProvider).pickOne();
+    if (imported == null || imported.clips.isEmpty) return;
+    ref.read(editorProvider.notifier).replaceSelected(imported.clips.first);
+  } on EngineFailure catch (failure) {
+    if (!context.mounted) return;
+    showEditorMessage(context, failureMessage(failure));
+  }
+}
+
 enum _AudioSource { file, video }
 
 /// Lets the user import audio files or take the sound of a video, and adds
@@ -28,6 +52,15 @@ enum _AudioSource { file, video }
 Future<void> addAudio(BuildContext context, WidgetRef ref) async {
   await ref.read(playbackProvider.notifier).pause();
   if (!context.mounted) return;
+  final audios = await _pickAudios(context, ref);
+  if (audios == null) return;
+  ref.read(editorProvider.notifier).appendAudios(audios);
+}
+
+/// Asks whether to import audio files or take the sound of a video, and
+/// returns the chosen audios; null when the user cancels or it fails (the
+/// failure is shown).
+Future<List<Clip>?> _pickAudios(BuildContext context, WidgetRef ref) async {
   final source = await showModalBottomSheet<_AudioSource>(
     context: context,
     showDragHandle: true,
@@ -52,26 +85,25 @@ Future<void> addAudio(BuildContext context, WidgetRef ref) async {
       ),
     ),
   );
-  if (source == null) return;
+  if (source == null) return null;
   final importer = ref.read(audioImporterProvider);
   try {
-    final audios = switch (source) {
+    return switch (source) {
       _AudioSource.file => await importer.pickFiles(),
       _AudioSource.video => switch (await importer.extractFromVideo()) {
         final audio? => [audio],
         null => null,
       },
     };
-    if (audios == null) return;
-    ref.read(editorProvider.notifier).appendAudios(audios);
   } on EngineFailure catch (failure) {
-    if (!context.mounted) return;
+    if (!context.mounted) return null;
     showEditorMessage(
       context,
       failure.kind == EngineFailureKind.noAudio
           ? 'Ese archivo no tiene sonido.'
           : failureMessage(failure),
     );
+    return null;
   }
 }
 

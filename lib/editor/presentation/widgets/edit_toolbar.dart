@@ -67,6 +67,11 @@ class EditToolbar extends ConsumerWidget {
               onPressed: idle ? editor.duplicateSelected : null,
             ),
             _ToolButton(
+              icon: Icons.swap_horiz,
+              label: 'Reemplazar',
+              onPressed: idle ? () => replaceSelectedClip(context, ref) : null,
+            ),
+            _ToolButton(
               icon: Icons.delete_outline,
               label: 'Eliminar',
               onPressed: canDelete

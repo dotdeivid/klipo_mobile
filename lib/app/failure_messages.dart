@@ -7,7 +7,8 @@ String failureMessage(EngineFailure failure) => switch (failure.kind) {
     'Este video no tiene audio: se exportará sin sonido.',
   EngineFailureKind.noSpace => 'No hay espacio suficiente en el teléfono.',
   EngineFailureKind.permissionLost =>
-    'Se perdió el permiso para leer el video. Volvé a elegirlo.',
+    'No se encuentra un archivo del proyecto. Tocá su clip y elegí '
+        '"Reemplazar".',
   EngineFailureKind.playbackFailed => 'No se pudo reproducir el video.',
   EngineFailureKind.exportFailed => 'No se pudo exportar el video.',
   EngineFailureKind.exportBusy => 'Ya hay una exportación en curso.',
