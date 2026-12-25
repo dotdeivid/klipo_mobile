@@ -73,6 +73,19 @@ class MediaPicker(private val activity: ComponentActivity) {
         }
     }
 
+    /** Releases the lasting read access to every file not in [uris]. */
+    fun keepReadAccessOnly(uris: Set<String>) {
+        val resolver = activity.contentResolver
+        for (permission in resolver.persistedUriPermissions) {
+            if (permission.uri.toString() in uris) continue
+            try {
+                resolver.releasePersistableUriPermission(permission.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: SecurityException) {
+                // Already gone.
+            }
+        }
+    }
+
     private companion object {
         const val MAX_ITEMS = 20
     }

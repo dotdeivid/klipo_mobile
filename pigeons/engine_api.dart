@@ -172,6 +172,10 @@ abstract class VideoPickerApi {
   /// Returns an empty list when the user cancels.
   @async
   List<String> pickAudios();
+
+  /// Gives back the lasting read access to every picked file not in [uris]:
+  /// Android keeps a limited number of them per app.
+  void keepReadAccessOnly(List<String> uris);
 }
 
 @HostApi()
@@ -272,4 +276,11 @@ abstract class EngineEventsApi {
   void onExportCompleted(ExportResultMessage result);
 
   void onExportFailed(String code, String message);
+}
+
+@HostApi()
+abstract class AppSettingsApi {
+  /// Makes Android use the app's light or dark theme for what it draws
+  /// before the app starts, such as the splash screen (Android 12+).
+  void setDarkTheme(bool dark);
 }

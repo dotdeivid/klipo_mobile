@@ -71,6 +71,9 @@ class PlaybackController extends Notifier<PlaybackViewState> {
   /// Video mute last sent to the player; it outlives loads.
   bool _requestedMuted = false;
 
+  /// Counts the playlists sent to the engine; only the latest is loaded.
+  int _loadGeneration = 0;
+
   // Latest pending seek: a timeline position, or an explicit item location.
   int? _pendingTimelineUs;
   ClipLocation? _pendingLocation;
@@ -233,7 +236,10 @@ class PlaybackController extends Notifier<PlaybackViewState> {
     // Seeks requested for the previous playlist no longer apply.
     _pendingTimelineUs = null;
     _pendingLocation = null;
-    _enqueue(() {
+    final generation = ++_loadGeneration;
+    _enqueue(() async {
+      // A later playlist is already waiting: loading this one is wasted work.
+      if (generation != _loadGeneration) return;
       _loadedPlan = plan;
       return _engine.setClips(
         _toMessages(plan.items),

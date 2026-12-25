@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:developer' as developer;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../projects/application/projects_controller.dart';
@@ -63,7 +66,28 @@ class EditorState {
 /// of a trim drag, which are committed together when the drag ends.
 class EditorController extends Notifier<EditorState> {
   @override
-  EditorState build() => EditorState(history: History(Project()));
+  EditorState build() {
+    // Each committed edit is saved shortly after, so a crash loses little.
+    listenSelf((previous, next) {
+      if (previous != null &&
+          identical(previous.history.present, next.history.present)) {
+        return;
+      }
+      _autosave?.cancel();
+      _autosave = Timer(autosaveDelay, () {
+        saveIfChanged().catchError((Object error) {
+          developer.log('Autosave failed: $error', name: 'klipo');
+        });
+      });
+    });
+    ref.onDispose(() => _autosave?.cancel());
+    return EditorState(history: History(Project()));
+  }
+
+  /// How long after the last edit the project is saved.
+  static const autosaveDelay = Duration(milliseconds: 1500);
+
+  Timer? _autosave;
 
   String? _projectId;
 
@@ -86,7 +110,8 @@ class EditorController extends Notifier<EditorState> {
     if (id == null || project.clips.isEmpty) return;
     if (identical(project, _savedProject)) return;
     await ref.read(projectsProvider.notifier).save(id, project);
-    _savedProject = project;
+    // Another project may have been opened while writing.
+    if (_projectId == id) _savedProject = project;
   }
 
   /// Selects [clipId], or clears the selection when null or already selected.

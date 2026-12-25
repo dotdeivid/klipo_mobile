@@ -756,6 +756,27 @@ class VideoPickerApi {
     );
     return (pigeonVar_replyValue! as List<Object?>).cast<String>();
   }
+
+  /// Gives back the lasting read access to every picked file not in [uris]:
+  /// Android keeps a limited number of them per app.
+  Future<void> keepReadAccessOnly(List<String> uris) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.VideoPickerApi.keepReadAccessOnly$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[uris],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
 }
 
 class EngineApi {
@@ -1297,5 +1318,44 @@ abstract class EngineEventsApi {
         });
       }
     }
+  }
+}
+
+class AppSettingsApi {
+  /// Constructor for [AppSettingsApi]. The [binaryMessenger] named argument is
+  /// available for dependency injection. If it is left null, the default
+  /// BinaryMessenger will be used which routes to the host platform.
+  AppSettingsApi({
+    BinaryMessenger? binaryMessenger,
+    String messageChannelSuffix = '',
+  }) : pigeonVar_binaryMessenger = binaryMessenger,
+       pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty
+           ? '.$messageChannelSuffix'
+           : '';
+
+  final BinaryMessenger? pigeonVar_binaryMessenger;
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  final String pigeonVar_messageChannelSuffix;
+
+  /// Makes Android use the app's light or dark theme for what it draws
+  /// before the app starts, such as the splash screen (Android 12+).
+  Future<void> setDarkTheme(bool dark) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.AppSettingsApi.setDarkTheme$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[dark],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 }
