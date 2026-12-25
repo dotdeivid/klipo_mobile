@@ -1,5 +1,6 @@
 import '../../editor/domain/clip.dart';
 import 'clip_fades_codec.dart';
+import 'clip_filter_codec.dart';
 import 'clip_speed_codec.dart';
 import 'clip_transform_codec.dart';
 
@@ -20,6 +21,7 @@ abstract final class ClipCodec {
     if (clip.isImage) 'image': true,
     ...ClipFadesCodec.encode(clip.fades),
     ...ClipSpeedCodec.encode(clip.speed),
+    ...ClipFilterCodec.encode(clip.filter),
     if (clip.timelineStartUs > 0) 'timelineStartUs': clip.timelineStartUs,
     'transform': ClipTransformCodec.encode(clip.transform),
   };
@@ -38,6 +40,7 @@ abstract final class ClipCodec {
     isImage: json['image'] as bool? ?? false,
     fades: ClipFadesCodec.decode(json),
     speed: ClipSpeedCodec.decode(json),
+    filter: ClipFilterCodec.decode(json),
     transform: ClipTransformCodec.decode(
       json['transform'] as Map<String, Object?>?,
     ),

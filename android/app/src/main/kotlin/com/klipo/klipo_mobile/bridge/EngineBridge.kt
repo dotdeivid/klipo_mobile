@@ -84,6 +84,8 @@ class EngineBridge(
     override fun setVolumes(volumes: List<Double>, audioVolumes: List<Double>, muted: Boolean) =
         requirePreview().setVolumes(volumes.map { it.toFloat() }, audioVolumes.map { it.toFloat() }, muted)
 
+    override fun setFilters(lutAssets: List<String?>) = requirePreview().setFilters(lutAssets)
+
     override suspend fun thumbnail(
         requestId: Long,
         uri: String,

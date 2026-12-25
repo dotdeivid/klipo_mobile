@@ -2,6 +2,7 @@ package com.klipo.klipo_mobile.engine.media3
 
 import androidx.annotation.OptIn
 import androidx.media3.common.C
+import androidx.media3.common.Effect
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
@@ -22,6 +23,7 @@ internal fun buildPreviewComposition(
     presentation: Presentation,
     clipGain: (Int) -> Float,
     audioGain: (Int) -> Float,
+    lutEffect: (Int) -> Effect? = { null },
 ): Composition {
     val items = clips.mapIndexed { index, clip ->
         clip.editedItem(declareDuration = true)
@@ -33,7 +35,8 @@ internal fun buildPreviewComposition(
                             clipGain(index)
                         },
                     ),
-                    listOfNotNull(presentation, clip.fadeEffect(starts[index])),
+                    // The filter goes first: it colors the clip's own frames, not the canvas around them.
+                    listOfNotNull(lutEffect(index), presentation, clip.fadeEffect(starts[index])),
                 ),
             )
             .build()

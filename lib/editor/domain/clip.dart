@@ -24,6 +24,8 @@ export 'clip_speed.dart';
 /// limits stay in source time (see [ClipSpeed]).
 /// [fades] fade the clip from and to black and silence, in timeline time;
 /// together they never exceed [durationUs].
+/// [filter] is the id of the color filter (LUT) applied to the clip, or null
+/// for none; the editor core only carries it (see lib/features/filters).
 /// [timelineStartUs] is where an audio starts on the timeline; audios sit
 /// anywhere on their row. Video clips play back to back, so it stays 0.
 /// Immutable: editing operations always return new instances.
@@ -43,6 +45,7 @@ class Clip {
     this.isImage = false,
     this.fades = ClipFades.none,
     this.speed = ClipSpeed.none,
+    this.filter,
     this.timelineStartUs = 0,
   }) : limitEndUs = limitEndUs ?? sourceDurationUs {
     if (limitStartUs < 0 ||
@@ -98,6 +101,7 @@ class Clip {
   final bool isImage;
   final ClipFades fades;
   final ClipSpeed speed;
+  final String? filter;
 
   /// Where the audio starts on the timeline (always 0 for a video clip).
   final int timelineStartUs;
@@ -135,6 +139,8 @@ class Clip {
     double? volume,
     ClipFades? fades,
     ClipSpeed? speed,
+    String? filter,
+    bool clearFilter = false,
     int? timelineStartUs,
   }) {
     final start = startUs ?? this.startUs;
@@ -159,6 +165,7 @@ class Clip {
       isImage: isImage,
       fades: newFades,
       speed: newSpeed,
+      filter: clearFilter ? null : (filter ?? this.filter),
       timelineStartUs: timelineStartUs ?? this.timelineStartUs,
     );
   }
@@ -180,6 +187,7 @@ class Clip {
       other.isImage == isImage &&
       other.fades == fades &&
       other.speed == speed &&
+      other.filter == filter &&
       other.timelineStartUs == timelineStartUs;
 
   @override
@@ -198,6 +206,7 @@ class Clip {
     isImage,
     fades,
     speed,
+    filter,
     timelineStartUs,
   ]);
 

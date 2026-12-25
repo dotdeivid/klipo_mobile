@@ -32,6 +32,7 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["appLabel"] = "Klipo"
     }
 
     signingConfigs {
@@ -46,6 +47,12 @@ android {
     }
 
     buildTypes {
+        // Development builds install beside the signed release (own id and name),
+        // so testing never forces uninstalling it and losing its projects.
+        debug {
+            applicationIdSuffix = ".dev"
+            manifestPlaceholders["appLabel"] = "Klipo Dev"
+        }
         release {
             // Without a keystore, local release builds use the debug key; CI
             // refuses that (see taskGraph.whenReady below).

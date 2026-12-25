@@ -44,7 +44,7 @@ void main() {
             'speedRampOutSpeed': 0.5,
           },
         ),
-        clip(id: 'plain', extra: {'image': true}),
+        clip(id: 'plain', extra: {'image': true, 'filter': 'cinematic_3'}),
       ],
       'audios': [
         clip(

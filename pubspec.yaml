@@ -17,11 +17,16 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^6.0.0
   pigeon: ^31.1.0
+  image: ^4.14.0
 
 flutter:
   uses-material-design: true
   assets:
     - assets/fonts/licenses/
+    - assets/filters/manifest.json
+    - assets/filters/sample.jpg
+    - assets/filters/luts/
+    - assets/filters/thumbs/
   fonts:
     - family: Poppins
       fonts:

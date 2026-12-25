@@ -77,8 +77,8 @@ class PlaybackPlan {
       _sameLists(items, other.items, (a, b) => a == b) &&
       _sameLists(audioItems, other.audioItems, (a, b) => a == b);
 
-  /// Whether both plans play the same ranges, whatever their volumes: then
-  /// a volume change can be applied without loading the player again.
+  /// Whether both plans play the same ranges, whatever their volumes and
+  /// filters: then those can be applied without loading the player again.
   bool sameRangesAs(PlaybackPlan other) =>
       _sameLists(items, other.items, _sameRange) &&
       _sameLists(audioItems, other.audioItems, _sameRange);
@@ -94,6 +94,10 @@ class PlaybackPlan {
       a.isImage == b.isImage &&
       a.fades == b.fades &&
       a.speed == b.speed;
+
+  /// Whether both plans draw the same color filters, item by item.
+  bool sameFiltersAs(PlaybackPlan other) =>
+      _sameLists(items, other.items, (a, b) => a.filter == b.filter);
 
   static bool _sameLists(
     List<PlaybackItem> a,
@@ -134,6 +138,7 @@ class PlaybackPlan {
           last.sourceUri == clip.sourceUri &&
           last.endUs == clip.startUs &&
           last.bodySpeed == clip.speed.bodySpeed &&
+          last.filter == clip.filter &&
           last.volume == volume &&
           (!withTransforms || last.transform == clip.transform)) {
         items.last = last.cutAt(
@@ -155,6 +160,7 @@ class PlaybackPlan {
             isImage: clip.isImage,
             fades: clip.fades,
             speed: clip.speed,
+            filter: clip.filter,
           ),
         );
       }

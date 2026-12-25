@@ -135,6 +135,11 @@ class VideoEngine
     required bool muted,
   }) => _guard(() => _api.setVolumes(volumes, audioVolumes, muted));
 
+  /// Changes the color filter (LUT asset or null) of each loaded clip, live.
+  @override
+  Future<void> setFilters(List<String?> lutAssets) =>
+      _guard(() => _api.setFilters(lutAssets));
+
   /// JPEG bytes of a frame. Fails with [EngineFailureKind.cancelled] after
   /// [cancelThumbnail].
   @override

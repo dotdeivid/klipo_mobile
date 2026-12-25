@@ -50,6 +50,9 @@ abstract interface class PlaybackEngine {
     required bool muted,
   });
 
+  /// Changes the color filter (LUT asset or null) of each loaded clip, live.
+  Future<void> setFilters(List<String?> lutAssets);
+
   Future<void> disposePreview();
 }
 

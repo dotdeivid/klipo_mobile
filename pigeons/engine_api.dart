@@ -83,6 +83,7 @@ class ClipMessage {
     required this.maxSpeed,
     required this.speedSteps,
     required this.timelineStartUs,
+    this.lutAsset,
   });
 
   String sourceUri;
@@ -129,6 +130,10 @@ class ClipMessage {
   /// Where the item starts on the timeline. Audios use it to leave silent
   /// gaps; for video clips, which play back to back, it is informational.
   int timelineStartUs;
+
+  /// Flutter asset path of the color filter's LUT image (an N x N^2 PNG), or
+  /// null for no filter. Only video clips and pictures carry one.
+  String? lutAsset;
 }
 
 /// A text or picture drawn over the exported video, in canvas coordinates.
@@ -326,6 +331,10 @@ abstract class EngineApi {
   /// [volumes] and [audioVolumes] have one gain per clip and audio of the
   /// last [setClips], and [muted] silences the clips (not the audios).
   void setVolumes(List<double> volumes, List<double> audioVolumes, bool muted);
+
+  /// Changes the color filter of each clip of the last [setClips] without
+  /// loading them again: [lutAssets] has one LUT asset (or null) per clip.
+  void setFilters(List<String?> lutAssets);
 
   /// Returns a JPEG thumbnail of the frame at [timeUs] of the source video,
   /// with its short edge at least [minShortEdgePx]. When [exact] is false the

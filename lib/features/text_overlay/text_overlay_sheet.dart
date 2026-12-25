@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../editor/application/overlay_text_layout.dart';
 import '../../editor/domain/overlay.dart';
+import '../../editor/presentation/widgets/category_tab.dart';
 import '../../editor/presentation/widgets/editor_panel.dart';
 
 /// Swatches for the text and for its background box (ARGB).
@@ -136,7 +137,7 @@ class _TextOverlaySheetState extends State<_TextOverlaySheet> {
               _ChipRow(
                 children: [
                   for (final group in OverlayFontGroup.values)
-                    _GroupTab(
+                    CategoryTab(
                       label: _groupLabels[group]!,
                       selected: _group == group,
                       onTap: () => setState(() => _group = group),
@@ -334,47 +335,6 @@ class _ChipRow extends StatelessWidget {
           for (final child in children)
             Padding(padding: const EdgeInsets.only(right: 8), child: child),
         ],
-      ),
-    );
-  }
-}
-
-/// A font category as plain text, like a tab: the chosen one is bright and
-/// underlined, the rest dimmed, so they do not read as fonts to pick.
-class _GroupTab extends StatelessWidget {
-  const _GroupTab({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(6),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(4, 8, 4, 6),
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(
-              color: selected ? scheme.primary : Colors.transparent,
-              width: 2,
-            ),
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-            color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
-          ),
-        ),
       ),
     );
   }
