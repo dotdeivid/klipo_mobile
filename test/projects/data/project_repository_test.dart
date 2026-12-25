@@ -51,7 +51,7 @@ void main() {
                   id: 't',
                   content: const TextContent(
                     text: 'Hola 👋',
-                    font: OverlayFont.serif,
+                    font: OverlayFont.orbitron,
                     sizeFraction: 0.1,
                     color: 0xFFFF0000,
                     background: 0x80000000,

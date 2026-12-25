@@ -1,15 +1,54 @@
-/// Generic font families an overlay text can use: every one exists on
-/// Android and can be drawn by Flutter, so preview and export match.
+/// Families of [OverlayFont], for browsing them.
+enum OverlayFontGroup {
+  basic,
+  modern,
+  futuristic,
+  comic,
+  elegant,
+  handwriting,
+  retro,
+}
+
+/// Fonts an overlay text can use. The basic ones are Android's generic
+/// families; the rest ship with the app (open licenses, in assets/fonts), so
+/// Flutter draws the same glyphs in the preview and in the exported PNG.
 enum OverlayFont {
-  sansSerif('sans-serif'),
-  serif('serif'),
-  monospace('monospace'),
-  cursive('cursive');
+  sansSerif('sans-serif', OverlayFontGroup.basic),
+  serif('serif', OverlayFontGroup.basic),
+  monospace('monospace', OverlayFontGroup.basic),
+  cursive('cursive', OverlayFontGroup.basic),
+  poppins('Poppins', OverlayFontGroup.modern),
+  bebasNeue('Bebas Neue', OverlayFontGroup.modern),
+  archivoBlack('Archivo Black', OverlayFontGroup.modern),
+  oswald('Oswald', OverlayFontGroup.modern),
+  orbitron('Orbitron', OverlayFontGroup.futuristic),
+  audiowide('Audiowide', OverlayFontGroup.futuristic),
+  pressStart2P('Press Start 2P', OverlayFontGroup.futuristic),
+  monoton('Monoton', OverlayFontGroup.futuristic),
+  rubikGlitch('Rubik Glitch', OverlayFontGroup.futuristic),
+  shareTechMono('Share Tech Mono', OverlayFontGroup.futuristic),
+  bangers('Bangers', OverlayFontGroup.comic),
+  luckiestGuy('Luckiest Guy', OverlayFontGroup.comic),
+  comicNeue('Comic Neue', OverlayFontGroup.comic),
+  bungee('Bungee', OverlayFontGroup.comic),
+  playfairDisplay('Playfair Display', OverlayFontGroup.elegant),
+  cinzel('Cinzel', OverlayFontGroup.elegant),
+  abrilFatface('Abril Fatface', OverlayFontGroup.elegant),
+  pacifico('Pacifico', OverlayFontGroup.handwriting),
+  dancingScript('Dancing Script', OverlayFontGroup.handwriting),
+  permanentMarker('Permanent Marker', OverlayFontGroup.handwriting),
+  caveat('Caveat', OverlayFontGroup.handwriting),
+  lobster('Lobster', OverlayFontGroup.handwriting),
+  rye('Rye', OverlayFontGroup.retro),
+  bevan('Bevan', OverlayFontGroup.retro);
 
-  const OverlayFont(this.family);
+  const OverlayFont(this.family, this.group);
 
-  /// Family name understood by the platform's font matcher.
+  /// Flutter font family: a generic platform name or a bundled font.
   final String family;
+
+  /// Kind of font, to group them in the picker.
+  final OverlayFontGroup group;
 }
 
 /// What an [Overlay] shows.

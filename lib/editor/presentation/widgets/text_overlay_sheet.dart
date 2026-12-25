@@ -31,6 +31,19 @@ const _fontLabels = {
   OverlayFont.cursive: 'Cursiva',
 };
 
+const _groupLabels = {
+  OverlayFontGroup.basic: 'Básicas',
+  OverlayFontGroup.modern: 'Modernas',
+  OverlayFontGroup.futuristic: 'Futuristas',
+  OverlayFontGroup.comic: 'Cómic',
+  OverlayFontGroup.elegant: 'Serias',
+  OverlayFontGroup.handwriting: 'Escritura',
+  OverlayFontGroup.retro: 'Retro',
+};
+
+/// What the picker shows for [font]: the bundled ones go by their own name.
+String _fontLabel(OverlayFont font) => _fontLabels[font] ?? font.family;
+
 const _minSize = 0.03;
 const _maxSize = 0.15;
 
@@ -63,6 +76,7 @@ class _TextOverlaySheetState extends State<_TextOverlaySheet> {
     text: widget.initial?.text ?? '',
   )..addListener(() => setState(() {}));
   late TextContent _style = widget.initial ?? const TextContent(text: '');
+  late OverlayFontGroup _group = _style.font.group;
 
   @override
   void dispose() {
@@ -97,7 +111,9 @@ class _TextOverlaySheetState extends State<_TextOverlaySheet> {
               const SizedBox(height: 12),
               TextField(
                 controller: _text,
-                autofocus: true,
+                // Only a new, empty text needs the keyboard at once: editing
+                // often just changes the style, and the keyboard moves it all.
+                autofocus: widget.initial == null,
                 minLines: 1,
                 maxLines: 4,
                 textCapitalization: TextCapitalization.sentences,
@@ -107,19 +123,31 @@ class _TextOverlaySheetState extends State<_TextOverlaySheet> {
                 ),
               ),
               const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
+              _ChipRow(
+                children: [
+                  for (final group in OverlayFontGroup.values)
+                    _GroupTab(
+                      label: _groupLabels[group]!,
+                      selected: _group == group,
+                      onTap: () => setState(() => _group = group),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              _ChipRow(
                 children: [
                   for (final font in OverlayFont.values)
-                    ChoiceChip(
-                      label: Text(
-                        _fontLabels[font]!,
-                        style: TextStyle(fontFamily: font.family),
+                    if (font.group == _group)
+                      ChoiceChip(
+                        label: Text(
+                          _fontLabel(font),
+                          style: TextStyle(fontFamily: font.family),
+                        ),
+                        selected: _style.font == font,
+                        onSelected: (_) => setState(
+                          () => _style = _style.copyWith(font: font),
+                        ),
                       ),
-                      selected: _style.font == font,
-                      onSelected: (_) =>
-                          setState(() => _style = _style.copyWith(font: font)),
-                    ),
                 ],
               ),
               Row(
@@ -277,6 +305,67 @@ class _Swatches extends StatelessWidget {
             label: 'Color',
           ),
       ],
+    );
+  }
+}
+
+/// One line of chips that scrolls sideways when it does not fit.
+class _ChipRow extends StatelessWidget {
+  const _ChipRow({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final child in children)
+            Padding(padding: const EdgeInsets.only(right: 8), child: child),
+        ],
+      ),
+    );
+  }
+}
+
+/// A font category as plain text, like a tab: the chosen one is bright and
+/// underlined, the rest dimmed, so they do not read as fonts to pick.
+class _GroupTab extends StatelessWidget {
+  const _GroupTab({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(4, 8, 4, 6),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: selected ? scheme.primary : Colors.transparent,
+              width: 2,
+            ),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+            color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
+          ),
+        ),
+      ),
     );
   }
 }
