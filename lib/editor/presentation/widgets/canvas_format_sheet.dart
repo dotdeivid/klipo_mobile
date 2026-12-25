@@ -4,12 +4,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../application/editor_controller.dart';
 import '../../domain/canvas_format.dart';
 import 'canvas_format_labels.dart';
+import 'editor_panel.dart';
 
 /// Lets the user change the shape of the canvas of the open project.
 Future<void> showCanvasFormatSheet(BuildContext context, WidgetRef ref) {
-  return showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
+  return showEditorPanel<void>(
+    context,
     isScrollControlled: true,
     builder: (context) => const _CanvasFormatSheet(),
   );

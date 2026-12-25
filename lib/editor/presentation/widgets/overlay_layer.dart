@@ -6,6 +6,7 @@ import '../../application/overlay_geometry.dart';
 import '../../application/overlay_gesture_controller.dart';
 import '../../application/overlay_text_layout.dart';
 import '../../application/playback_controller.dart';
+import '../../application/text_draft_controller.dart';
 import '../../domain/overlay.dart' as domain;
 import '../timeline/thumbnail_tile.dart';
 
@@ -29,12 +30,29 @@ class OverlayLayer extends ConsumerWidget {
     );
     final positionUs = ref.watch(playbackPositionProvider);
     final gesture = ref.watch(overlayGestureProvider);
+    final draft = ref.watch(textDraftProvider);
+    final shown = [
+      for (final overlay in overlaysAt(overlays, positionUs))
+        overlay.id == draft?.overlayId
+            ? overlay.copyWith(content: draft!.content)
+            : overlay,
+      // A new text shows centered, as it will be added, while it is styled.
+      if (draft != null &&
+          draft.overlayId == null &&
+          draft.content.text.trim().isNotEmpty)
+        domain.Overlay(
+          id: '',
+          content: draft.content,
+          startUs: positionUs,
+          durationUs: 1,
+        ),
+    ];
     final frame = Theme.of(context).colorScheme.primary;
     return IgnorePointer(
       child: Stack(
         fit: StackFit.expand,
         children: [
-          for (final overlay in overlaysAt(overlays, positionUs))
+          for (final overlay in shown)
             _OverlayView(
               key: ValueKey(overlay.id),
               overlay: overlay,

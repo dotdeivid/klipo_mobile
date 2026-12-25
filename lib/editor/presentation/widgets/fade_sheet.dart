@@ -11,6 +11,7 @@ import 'speed_sheet.dart';
 import 'package:flutter/painting.dart' as painting;
 
 import '../../domain/project_edits.dart';
+import 'editor_panel.dart';
 
 /// Fade length used when a fade is turned on.
 const defaultFadeUs = 500000;
@@ -28,9 +29,8 @@ const fadeStepUs = 100000;
 /// each. Fade in and fade out together never exceed the clip. The "Inicio"
 /// tab holds the effects at the clip's start, "Final" those at its end.
 Future<void> showFadeSheet(BuildContext context, WidgetRef ref, String clipId) {
-  return showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
+  return showEditorPanel<void>(
+    context,
     builder: (context) => _FadeSheet(clipId: clipId),
   );
 }

@@ -6,9 +6,11 @@ import '../../engine/engine_failure.dart';
 import '../application/audio_import.dart';
 import '../application/editor_controller.dart';
 import '../application/playback_controller.dart';
+import '../application/text_draft_controller.dart';
 import '../application/video_import.dart';
 import '../domain/clip.dart';
 import '../domain/overlay.dart';
+import 'widgets/editor_panel.dart';
 import 'widgets/text_overlay_sheet.dart';
 
 /// Picks videos and adds them at the end of the timeline.
@@ -63,9 +65,8 @@ Future<void> addAudio(BuildContext context, WidgetRef ref) async {
 /// returns the chosen audios; null when the user cancels or it fails (the
 /// failure is shown).
 Future<List<Clip>?> _pickAudios(BuildContext context, WidgetRef ref) async {
-  final source = await showModalBottomSheet<_AudioSource>(
-    context: context,
-    showDragHandle: true,
+  final source = await showEditorPanel<_AudioSource>(
+    context,
     builder: (context) => SafeArea(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -113,7 +114,16 @@ Future<List<Clip>?> _pickAudios(BuildContext context, WidgetRef ref) async {
 Future<void> addTextOverlay(BuildContext context, WidgetRef ref) async {
   await ref.read(playbackProvider.notifier).pause();
   if (!context.mounted) return;
-  final content = await showTextOverlaySheet(context);
+  final draft = ref.read(textDraftProvider.notifier);
+  final TextContent? content;
+  try {
+    content = await showTextOverlaySheet(
+      context,
+      onChanged: (c) => draft.show(TextDraft(null, c)),
+    );
+  } finally {
+    draft.clear();
+  }
   if (content == null) return;
   ref
       .read(editorProvider.notifier)
@@ -155,7 +165,17 @@ Future<void> editSelectedText(BuildContext context, WidgetRef ref) async {
   if (overlay == null || content is! TextContent) return;
   await ref.read(playbackProvider.notifier).pause();
   if (!context.mounted) return;
-  final edited = await showTextOverlaySheet(context, initial: content);
+  final draft = ref.read(textDraftProvider.notifier);
+  final TextContent? edited;
+  try {
+    edited = await showTextOverlaySheet(
+      context,
+      initial: content,
+      onChanged: (c) => draft.show(TextDraft(overlay.id, c)),
+    );
+  } finally {
+    draft.clear();
+  }
   if (edited == null) return;
   ref
       .read(editorProvider.notifier)

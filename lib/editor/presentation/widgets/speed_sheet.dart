@@ -6,6 +6,7 @@ import '../../application/editor_controller.dart';
 import '../../application/playback_controller.dart';
 import '../../domain/clip.dart';
 import '../../domain/project_edits.dart';
+import 'editor_panel.dart';
 
 /// Speeds the slider stops at, from [minClipSpeed] to [maxClipSpeed].
 const speedStops = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0];
@@ -17,9 +18,8 @@ Future<void> showSpeedSheet(
   WidgetRef ref,
   String? clipId,
 ) {
-  return showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
+  return showEditorPanel<void>(
+    context,
     builder: (context) => _SpeedSheet(clipId: clipId),
   );
 }
