@@ -13,7 +13,9 @@ import com.klipo.klipo_mobile.engine.EngineClip
 /**
  * Builds the preview [Composition]: the clips in one sequence, each fitted by
  * [presentation], and the audios in a second one. Pure: it touches no player.
- * [clipGain] and [audioGain] are read while playing, so volume changes apply live.
+ * [clipGain] and [audioGain] are read while playing, so volume changes apply live,
+ * and so are the fades [clipFade] returns: every clip gets a fade effect, so a
+ * fade added later needs no new composition.
  */
 @OptIn(UnstableApi::class)
 internal fun buildPreviewComposition(
@@ -23,6 +25,7 @@ internal fun buildPreviewComposition(
     presentation: Presentation,
     clipGain: (Int) -> Float,
     audioGain: (Int) -> Float,
+    clipFade: (Int) -> FadeSource,
     lutEffect: (Int) -> Effect? = { null },
 ): Composition {
     val items = clips.mapIndexed { index, clip ->
@@ -31,12 +34,12 @@ internal fun buildPreviewComposition(
                 Effects(
                     listOf(
                         stereoMix(),
-                        VolumeAudioProcessor(live = true, fade = clip.takeIf { it.hasFades }) {
+                        VolumeAudioProcessor(live = true, fade = clipFade(index)) {
                             clipGain(index)
                         },
                     ),
                     // The filter goes first: it colors the clip's own frames, not the canvas around them.
-                    listOfNotNull(lutEffect(index), presentation, clip.fadeEffect(starts[index])),
+                    listOfNotNull(lutEffect(index), presentation, FadeToBlack(clipFade(index), starts[index])),
                 ),
             )
             .build()
@@ -52,7 +55,7 @@ internal fun buildPreviewComposition(
                 buildAudioSequence(audios, declareDuration = true) { index, audio ->
                     listOf(
                         stereoMix(),
-                        VolumeAudioProcessor(live = true, fade = audio.takeIf { it.hasFades }) {
+                        VolumeAudioProcessor(live = true, fade = audio.takeIf { it.hasFades }?.let { FadeSource.of(it) }) {
                             audioGain(index)
                         },
                     )

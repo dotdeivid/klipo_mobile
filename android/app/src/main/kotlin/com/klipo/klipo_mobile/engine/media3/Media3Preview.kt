@@ -112,6 +112,15 @@ internal class Media3Preview(
     @Volatile
     private var filters: Array<String?> = emptyArray()
 
+    /** Fade in and out of each clip, in microseconds, read live by its fade effect and processor. */
+    @Volatile
+    private var fades = Fades(LongArray(0), LongArray(0))
+
+    private class Fades(val ins: LongArray, val outs: LongArray) {
+        fun inUs(index: Int) = ins.getOrElse(index) { 0L }
+        fun outUs(index: Int) = outs.getOrElse(index) { 0L }
+    }
+
     private class Gains(val clips: FloatArray, val audios: FloatArray, val muted: Boolean) {
         fun clip(index: Int) = if (muted) 0f else clips.getOrElse(index) { 1f }
         fun audio(index: Int) = audios.getOrElse(index) { 1f }
@@ -141,6 +150,10 @@ internal class Media3Preview(
             gains.muted,
         )
         filters = Array(clips.size) { clips[it].lutAsset }
+        fades = Fades(
+            LongArray(clips.size) { clips[it].fadeInUs },
+            LongArray(clips.size) { clips[it].fadeOutUs },
+        )
         val starts = timelineStarts(clips)
         timeline.starts = starts
         // The scrubber's player cannot draw pictures on a surface: dragging
@@ -164,6 +177,7 @@ internal class Media3Preview(
             presentation,
             clipGain = { gains.clip(it) },
             audioGain = { gains.audio(it) },
+            clipFade = { index -> FadeSource(clips[index].durationUs, { fades.inUs(index) }, { fades.outUs(index) }) },
             // Every clip gets a live filter, so choosing one never reloads.
             lutEffect = { index -> LiveColorLut(context) { filters.getOrNull(index) } },
         )
@@ -288,9 +302,20 @@ internal class Media3Preview(
         lutAssets.forEach { asset -> asset?.let { FilterLuts.bitmap(context, it) } }
         filters = lutAssets.toTypedArray()
         scrubber.setFilters(scrubIndices.indices.filter { scrubIndices[it] >= 0 }.map { lutAssets.getOrNull(it) })
-        // A paused player shows its last frame until asked for a new one, and
-        // ignores a seek to the millisecond it is at: seeking 1 ms away draws
-        // the same frame again, with the new filter.
+        redrawPaused()
+    }
+
+    override fun setFades(fadeInsUs: List<Long>, fadeOutsUs: List<Long>) {
+        fades = Fades(fadeInsUs.toLongArray(), fadeOutsUs.toLongArray())
+        redrawPaused()
+    }
+
+    /**
+     * A paused player shows its last frame until asked for a new one, and
+     * ignores a seek to the millisecond it is at: seeking 1 ms away draws
+     * the same frame again, with what changed live (a filter, a fade).
+     */
+    private fun redrawPaused() {
         if (!playWhenReady && !scrubbing) {
             slot?.exec {
                 val positionMs = player.currentPosition

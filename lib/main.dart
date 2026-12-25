@@ -20,6 +20,7 @@ import 'features/replace/replace.dart';
 import 'features/speed/speed.dart';
 import 'features/text_overlay/text_overlay.dart';
 import 'features/theme_toggle/theme_toggle.dart';
+import 'features/transitions/transitions.dart';
 import 'features/volume/volume.dart';
 import 'settings/application/theme_mode_controller.dart';
 
@@ -35,6 +36,7 @@ Future<void> main() async {
     speedFeature,
     effectsFeature,
     filtersFeature,
+    transitionsFeature,
     volumeFeature,
     canvasFeature,
     replaceFeature,

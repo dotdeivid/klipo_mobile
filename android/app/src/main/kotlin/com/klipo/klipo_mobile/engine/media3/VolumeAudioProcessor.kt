@@ -29,7 +29,7 @@ import kotlin.math.tanh
 @OptIn(UnstableApi::class)
 internal class VolumeAudioProcessor(
     private val live: Boolean,
-    private val fade: EngineClip? = null,
+    private val fade: FadeSource? = null,
     private val gain: () -> Float,
 ) : BaseAudioProcessor() {
 
@@ -67,7 +67,7 @@ internal class VolumeAudioProcessor(
             var g = if (from == target || frames <= 1) target else from + (target - from) * frame / (frames - 1)
             if (fade != null) {
                 val atUs = startUs + frame * 1_000_000L / sampleRate
-                g *= fadeGain(atUs, fade.durationUs, fade.fadeInUs, fade.fadeOutUs)
+                g *= fadeGain(atUs, fade.durationUs, fade.inUs(), fade.outUs())
             }
             repeat(inputAudioFormat.channelCount) {
                 if (bytesPerSample == 2) {
@@ -150,5 +150,5 @@ internal fun EngineClip.audioEffects() =
     if (volume == 1f && !hasFades) {
         emptyList()
     } else {
-        listOf(VolumeAudioProcessor(live = false, fade = takeIf { it.hasFades }) { volume })
+        listOf(VolumeAudioProcessor(live = false, fade = takeIf { it.hasFades }?.let { FadeSource.of(it) }) { volume })
     }

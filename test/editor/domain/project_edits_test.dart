@@ -691,4 +691,128 @@ void main() {
       );
     },
   );
+
+  test(
+    'a fade-to-black transition is clamped, plays as fades and follows edits',
+    () {
+      // "a" and "b" are 10 s each, "short" is 1 s, "c" closes the strip.
+      final project = Project([
+        fakeClip(id: 'a'),
+        fakeClip(id: 'b'),
+        fakeClip(id: 'short', endUs: 1000000),
+        fakeClip(id: 'c'),
+      ]);
+      int? durationOf(Project p, String id) =>
+          p.clips.firstWhere((c) => c.id == id).transition?.durationUs;
+
+      final set = <String, (Project, int?)>{
+        'kept': (
+          project.setTransition('a', const ClipTransition.fadeBlack(1000000)),
+          1000000,
+        ),
+        'capped at 2 s': (
+          project.setTransition('a', const ClipTransition.fadeBlack(9000000)),
+          maxTransitionUs,
+        ),
+        'raised to the minimum': (
+          project.setTransition('a', const ClipTransition.fadeBlack(1)),
+          minTransitionUs,
+        ),
+        'capped by the shorter clip': (
+          project.setTransition('b', const ClipTransition.fadeBlack(2000000)),
+          1000000,
+        ),
+        'removed': (
+          project
+              .setTransition('a', const ClipTransition.fadeBlack(1000000))
+              .setTransition('a', null),
+          null,
+        ),
+      };
+      for (final MapEntry(key: name, value: (edited, expected))
+          in set.entries) {
+        expect(
+          durationOf(edited, name == 'capped by the shorter clip' ? 'b' : 'a'),
+          expected,
+          reason: name,
+        );
+      }
+      expect(
+        durationOf(
+          project.setTransition('c', const ClipTransition.fadeBlack(1000000)),
+          'c',
+        ),
+        isNull,
+        reason: 'the last clip has none',
+      );
+
+      // Fades played: at least half the transition on each side of the cut,
+      // never below the user's own fades, which stay stored unchanged.
+      final withOwn = project
+          .setFades('a', fadeOutUs: 800000)
+          .setFades('b', fadeInUs: 100000)
+          .setTransition('a', const ClipTransition.fadeBlack(1000000));
+      (int, int) fades(Project p, int i) =>
+          (p.effectiveFadesAt(i).inUs, p.effectiveFadesAt(i).outUs);
+      expect(fades(withOwn, 0), (0, 800000), reason: 'own fade out is longer');
+      expect(fades(withOwn, 1), (
+        500000,
+        0,
+      ), reason: 'half goes on the next clip');
+      expect(
+        withOwn.clips[1].fades.inUs,
+        100000,
+        reason: 'stored fades untouched',
+      );
+      final items = PlaybackPlan.forExport(withOwn).items;
+      expect(
+        (items[1].toMessage().fadeInUs, items[0].toMessage().fadeOutUs),
+        (500000, 800000),
+      );
+
+      // A change of transition or fades alone never changes the played ranges.
+      final base = PlaybackPlan.of(project);
+      for (final edited in [
+        withOwn,
+        project.setFades('b', fadeOutUs: 300000),
+      ]) {
+        final plan = PlaybackPlan.of(edited);
+        expect(plan.sameRangesAs(base), isTrue);
+        expect(plan.sameFadesAs(base), isFalse);
+      }
+
+      // Structure edits drop the junctions they touch.
+      final linked = project
+          .setTransition('a', const ClipTransition.fadeBlack(1000000))
+          .setTransition('b', const ClipTransition.fadeBlack(500000));
+      final split = linked.splitAt(4000000, newId: () => 'a2');
+      expect(
+        (durationOf(split, 'a'), durationOf(split, 'a2')),
+        (null, 1000000),
+        reason: 'split',
+      );
+      expect(
+        (
+          durationOf(linked.remove('b'), 'a'),
+          durationOf(linked.remove('a'), 'b'),
+        ),
+        (null, 500000),
+        reason: 'remove',
+      );
+      final copy = linked.duplicate('a', newId: () => 'a2');
+      expect(
+        (durationOf(copy, 'a'), durationOf(copy, 'a2')),
+        (null, 1000000),
+        reason: 'duplicate',
+      );
+      // [b, short, a, c]: "b" still meets "short", the rest meet new clips.
+      final moved = linked.moveClip('a', 2);
+      expect(moved.clips.map((c) => c.transition?.durationUs), [
+        500000,
+        null,
+        null,
+        null,
+      ], reason: 'move');
+    },
+  );
 }

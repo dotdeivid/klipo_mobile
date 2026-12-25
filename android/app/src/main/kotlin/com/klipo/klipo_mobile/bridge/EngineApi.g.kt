@@ -1235,6 +1235,12 @@ interface EngineApi {
    */
   fun setFilters(lutAssets: List<String?>)
   /**
+   * Changes the fades of each clip of the last [setClips] without loading
+   * them again: [fadeInsUs] and [fadeOutsUs] have one value per clip, the
+   * time it takes to come from and to black.
+   */
+  fun setFades(fadeInsUs: List<Long>, fadeOutsUs: List<Long>)
+  /**
    * Returns a JPEG thumbnail of the frame at [timeUs] of the source video,
    * with its short edge at least [minShortEdgePx]. When [exact] is false the
    * nearest key frame is used (much faster).
@@ -1467,6 +1473,25 @@ interface EngineApi {
             val lutAssetsArg = args[0] as List<String?>
             val wrapped: List<Any?> = try {
               api.setFilters(lutAssetsArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.setFades$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val fadeInsUsArg = args[0] as List<Long>
+            val fadeOutsUsArg = args[1] as List<Long>
+            val wrapped: List<Any?> = try {
+              api.setFades(fadeInsUsArg, fadeOutsUsArg)
               listOf(null)
             } catch (exception: Throwable) {
               EngineApiPigeonUtils.wrapError(exception)

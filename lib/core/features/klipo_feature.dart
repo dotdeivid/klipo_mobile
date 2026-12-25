@@ -190,6 +190,40 @@ class PreviewLayer {
   onTap;
 }
 
+/// A button the timeline draws where two video clips meet, on the strip.
+/// It stands for something that belongs to the junction (a transition), so
+/// the core only places it and the feature decides what it does.
+class JunctionAction {
+  const JunctionAction({
+    required this.id,
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.activeIcon,
+    this.isActive,
+  });
+
+  final String id;
+  final IconData icon;
+
+  /// Shown instead of [icon] when [isActive] says the junction has something
+  /// set.
+  final IconData? activeIcon;
+  final String label;
+
+  /// Whether the junction after clip [outgoing] already has something set.
+  final bool Function(Clip outgoing)? isActive;
+
+  /// [outgoing] is the clip before the junction, [incoming] the one after.
+  final void Function(
+    BuildContext context,
+    WidgetRef ref,
+    Clip outgoing,
+    Clip incoming,
+  )
+  onPressed;
+}
+
 /// An optional piece of the app. It plugs into the core only through its
 /// contributions, so leaving it out of the list in main.dart removes it
 /// completely.
@@ -203,6 +237,7 @@ class KlipoFeature {
     this.exportSteps = const [],
     this.timelineRows = const [],
     this.previewLayers = const [],
+    this.junctionActions = const [],
     this.init,
   });
 
@@ -215,6 +250,7 @@ class KlipoFeature {
   final List<ExportStep> exportSteps;
   final List<TimelineRow> timelineRows;
   final List<PreviewLayer> previewLayers;
+  final List<JunctionAction> junctionActions;
 
   /// Runs once at startup, before the first frame (e.g. restore a setting).
   final Future<void> Function(ProviderContainer container)? init;

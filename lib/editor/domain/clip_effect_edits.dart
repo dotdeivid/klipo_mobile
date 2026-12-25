@@ -6,7 +6,8 @@ import 'project.dart';
 import 'project_edit_support.dart';
 import 'speed_curve.dart';
 
-/// Per-clip effects: placement, volume, fades, speed and color filter.
+/// Per-clip effects: placement, volume, fades, speed, color filter and the
+/// transition into the next clip.
 extension ClipEffectEdits on Project {
   /// Places clip [clipId] on the canvas with [transform].
   Project setTransform(String clipId, ClipTransform transform) =>
@@ -53,6 +54,27 @@ extension ClipEffectEdits on Project {
       if (edited[i] != clips[i]) return copyWith(clips: edited);
     }
     return this;
+  }
+
+  /// Sets the transition of video clip [clipId] into the next one; null
+  /// removes it. Its duration is clamped to [minTransitionUs] up to what
+  /// [ProjectQueries.transitionLimitAt] allows; where none fits (the last
+  /// clip, or clips too short) it is removed.
+  Project setTransition(String clipId, ClipTransition? transition) {
+    final index = indexOfClip(clipId);
+    if (index < 0) return this;
+    final limitUs = transitionLimitAt(index);
+    final ClipTransition? valid =
+        transition == null || limitUs < minTransitionUs
+        ? null
+        : transition.copyWith(
+            durationUs: transition.durationUs.clamp(minTransitionUs, limitUs),
+          );
+    return replaceItem(
+      clipId,
+      (clip) =>
+          clip.copyWith(transition: valid, clearTransition: valid == null),
+    );
   }
 
   /// Sets the speed of video clip [clipId], clamped to

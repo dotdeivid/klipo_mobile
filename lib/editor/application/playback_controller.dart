@@ -130,6 +130,7 @@ class PlaybackController extends Notifier<PlaybackViewState> {
         // the sound changed): keep the player as is, at most move the
         // playhead and change the volumes.
         if (!plan.sameFiltersAs(_requestedPlan)) _setFilters(plan);
+        if (!plan.sameFadesAs(_requestedPlan)) _setFades(plan);
         if (!plan.sameItemsAs(_requestedPlan) || muted != _requestedMuted) {
           _setVolumes(plan, muted);
         }
@@ -225,6 +226,19 @@ class PlaybackController extends Notifier<PlaybackViewState> {
     _enqueue(() {
       _loadedPlan = plan;
       return _engine.setFilters([for (final item in plan.items) item.lutAsset]);
+    });
+  }
+
+  /// Applies the clip fades of [plan], whose ranges are the loaded ones,
+  /// without reloading.
+  void _setFades(PlaybackPlan plan) {
+    _requestedPlan = plan;
+    _enqueue(() {
+      _loadedPlan = plan;
+      return _engine.setFades(
+        [for (final item in plan.items) item.fades.inUs],
+        [for (final item in plan.items) item.fades.outUs],
+      );
     });
   }
 

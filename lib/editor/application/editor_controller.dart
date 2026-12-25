@@ -265,6 +265,11 @@ class EditorController extends Notifier<EditorState> {
         : state.project.setFilter(clipId, filter),
   );
 
+  /// Sets the transition of video clip [clipId] into the next one; null
+  /// removes it (see [ProjectEdits.setTransition]). One history step.
+  void setTransition(String clipId, ClipTransition? transition) =>
+      _commitKeepingSelection(state.project.setTransition(clipId, transition));
+
   /// Sets the fades of a clip or audio (see [ProjectEdits.setFades]).
   void setFades(String clipId, {int? fadeInUs, int? fadeOutUs}) =>
       _commitKeepingSelection(

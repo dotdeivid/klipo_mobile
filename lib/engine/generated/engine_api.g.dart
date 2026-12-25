@@ -1420,6 +1420,28 @@ class EngineApi {
     );
   }
 
+  /// Changes the fades of each clip of the last [setClips] without loading
+  /// them again: [fadeInsUs] and [fadeOutsUs] have one value per clip, the
+  /// time it takes to come from and to black.
+  Future<void> setFades(List<int> fadeInsUs, List<int> fadeOutsUs) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.setFades$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[fadeInsUs, fadeOutsUs],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
   /// Returns a JPEG thumbnail of the frame at [timeUs] of the source video,
   /// with its short edge at least [minShortEdgePx]. When [exact] is false the
   /// nearest key frame is used (much faster).
