@@ -8,10 +8,14 @@ import '../../domain/project_edits.dart';
 /// A thumbnail slot inside a clip. [leftPx] is relative to the clip's left edge.
 class TileSpan {
   const TileSpan({
+    required this.slot,
     required this.timeUs,
     required this.leftPx,
     required this.widthPx,
   });
+
+  /// Position on the source time grid: unique within a clip.
+  final int slot;
 
   /// Source time of the frame shown.
   final int timeUs;
@@ -19,7 +23,8 @@ class TileSpan {
   final double widthPx;
 }
 
-/// A clip placed on the timeline with its tiles that fall in a window.
+/// A clip or audio placed on the timeline, with the tiles of a clip that
+/// fall in a window (audios have none).
 ///
 /// Usually the whole span is active. While a handle is dragged inward, the
 /// span keeps its original extent and the part outside
@@ -27,6 +32,7 @@ class TileSpan {
 class ClipSpan {
   const ClipSpan({
     required this.clip,
+    required this.fromUs,
     required this.leftPx,
     required this.widthPx,
     required this.activeLeftPx,
@@ -35,6 +41,9 @@ class ClipSpan {
   });
 
   final Clip clip;
+
+  /// Source time at the span's left edge.
+  final int fromUs;
   final double leftPx;
   final double widthPx;
   final double activeLeftPx;
@@ -78,15 +87,33 @@ class TimelineLayout {
 
   double get totalWidthPx => project.durationUs * pxPerUs;
 
+  /// How far the timeline scrolls: to the end of the video or of the audios.
+  double get scrollWidthPx => project.timelineEndUs * pxPerUs;
+
+  /// Where the audio row ends; it may pass the video's end.
+  double get audiosWidthPx => project.audiosDurationUs * pxPerUs;
+
   bool get exactFrames => stepUs < exactFramesBelowUs;
 
   /// Clips intersecting [fromPx, toPx), with only the tiles inside it.
-  List<ClipSpan> visibleClips(double fromPx, double toPx) {
+  List<ClipSpan> visibleClips(double fromPx, double toPx) =>
+      _visible(project.clips, fromPx, toPx, withTiles: true);
+
+  /// Audios intersecting [fromPx, toPx).
+  List<ClipSpan> visibleAudios(double fromPx, double toPx) =>
+      _visible(project.audios, fromPx, toPx, withTiles: false);
+
+  List<ClipSpan> _visible(
+    List<Clip> track,
+    double fromPx,
+    double toPx, {
+    required bool withTiles,
+  }) {
     final spans = <ClipSpan>[];
     var clipStartUs = 0;
-    for (final clip in project.clips) {
+    for (final clip in track) {
       final span = clip.id == trim?.clipId
-          ? _trimmedSpan(clip, clipStartUs * pxPerUs, fromPx, toPx)
+          ? _trimmedSpan(clip, clipStartUs * pxPerUs, fromPx, toPx, withTiles)
           : _span(
               clip,
               clip.startUs,
@@ -94,6 +121,7 @@ class TimelineLayout {
               clipStartUs * pxPerUs,
               fromPx,
               toPx,
+              withTiles: withTiles,
             );
       clipStartUs += clip.durationUs;
       if (span.leftPx + span.widthPx < fromPx) continue;
@@ -110,8 +138,9 @@ class TimelineLayout {
     double baseLeftPx,
     double fromPx,
     double toPx,
+    bool withTiles,
   ) {
-    final edited = _draft.clips[_draft.indexOfClip(base.id)];
+    final edited = _draft.findClip(base.id)!;
     switch (trim!.edge) {
       case TrimEdge.start:
         // The right edge stays; the left edge follows the handle.
@@ -124,6 +153,7 @@ class TimelineLayout {
           leftPx,
           fromPx,
           toPx,
+          withTiles: withTiles,
           activeFromUs: edited.startUs,
         );
       case TrimEdge.end:
@@ -135,6 +165,7 @@ class TimelineLayout {
           baseLeftPx,
           fromPx,
           toPx,
+          withTiles: withTiles,
           activeToUs: edited.endUs,
         );
     }
@@ -149,27 +180,39 @@ class TimelineLayout {
     double leftPx,
     double windowFromPx,
     double windowToPx, {
+    required bool withTiles,
     int? activeFromUs,
     int? activeToUs,
   }) {
     return ClipSpan(
       clip: clip,
+      fromUs: fromUs,
       leftPx: leftPx,
       widthPx: (toUs - fromUs) * pxPerUs,
       activeLeftPx: ((activeFromUs ?? fromUs) - fromUs) * pxPerUs,
       activeRightPx: ((activeToUs ?? toUs) - fromUs) * pxPerUs,
-      tiles: _tiles(fromUs, toUs, windowFromPx - leftPx, windowToPx - leftPx),
+      tiles: withTiles
+          ? _tiles(
+              fromUs,
+              toUs,
+              windowFromPx - leftPx,
+              windowToPx - leftPx,
+              still: clip.isImage,
+            )
+          : const [],
     );
   }
 
   /// Tiles of source [fromUs, toUs) inside [windowFromPx, windowToPx),
-  /// positioned relative to the span's left edge.
+  /// positioned relative to the span's left edge. A [still] picture shows
+  /// the same frame in every tile.
   List<TileSpan> _tiles(
     int fromUs,
     int toUs,
     double windowFromPx,
-    double windowToPx,
-  ) {
+    double windowToPx, {
+    required bool still,
+  }) {
     final tiles = <TileSpan>[];
     final tileWidthPx = stepUs * pxPerUs;
     for (var k = fromUs ~/ stepUs; k <= (toUs - 1) ~/ stepUs; k++) {
@@ -177,7 +220,12 @@ class TimelineLayout {
       if (leftPx + tileWidthPx < windowFromPx) continue;
       if (leftPx >= windowToPx) break;
       tiles.add(
-        TileSpan(timeUs: k * stepUs, leftPx: leftPx, widthPx: tileWidthPx),
+        TileSpan(
+          slot: k,
+          timeUs: still ? 0 : k * stepUs,
+          leftPx: leftPx,
+          widthPx: tileWidthPx,
+        ),
       );
     }
     return tiles;

@@ -111,7 +111,8 @@ int _deepHash(Object? value) {
   return value.hashCode;
 }
 
-/// Technical description of a source video. Times are in microseconds.
+/// Technical description of a source video or picture. Times are in
+/// microseconds.
 class MediaInfoMessage {
   MediaInfoMessage({
     required this.uri,
@@ -120,10 +121,12 @@ class MediaInfoMessage {
     required this.height,
     required this.rotationDegrees,
     required this.hasAudio,
+    required this.isImage,
   });
 
   String uri;
 
+  /// 0 for a picture, which lasts as long as the clip made from it.
   int durationUs;
 
   int width;
@@ -134,8 +137,19 @@ class MediaInfoMessage {
 
   bool hasAudio;
 
+  /// A still picture (photo); its size is already upright.
+  bool isImage;
+
   List<Object?> _toList() {
-    return <Object?>[uri, durationUs, width, height, rotationDegrees, hasAudio];
+    return <Object?>[
+      uri,
+      durationUs,
+      width,
+      height,
+      rotationDegrees,
+      hasAudio,
+      isImage,
+    ];
   }
 
   Object encode() {
@@ -151,6 +165,7 @@ class MediaInfoMessage {
       height: result[3]! as int,
       rotationDegrees: result[4]! as int,
       hasAudio: result[5]! as bool,
+      isImage: result[6]! as bool,
     );
   }
 
@@ -168,7 +183,8 @@ class MediaInfoMessage {
         _deepEquals(width, other.width) &&
         _deepEquals(height, other.height) &&
         _deepEquals(rotationDegrees, other.rotationDegrees) &&
-        _deepEquals(hasAudio, other.hasAudio);
+        _deepEquals(hasAudio, other.hasAudio) &&
+        _deepEquals(isImage, other.isImage);
   }
 
   @override
@@ -177,27 +193,94 @@ class MediaInfoMessage {
 
   @override
   String toString() {
-    return 'MediaInfoMessage(uri: $uri, durationUs: $durationUs, width: $width, height: $height, rotationDegrees: $rotationDegrees, hasAudio: $hasAudio)';
+    return 'MediaInfoMessage(uri: $uri, durationUs: $durationUs, width: $width, height: $height, rotationDegrees: $rotationDegrees, hasAudio: $hasAudio, isImage: $isImage)';
   }
 }
 
-/// A trimmed range of a source video.
+/// The sound of a file: an audio file or the soundtrack of a video.
+class AudioSourceMessage {
+  AudioSourceMessage({
+    required this.uri,
+    required this.name,
+    required this.durationUs,
+  });
+
+  String uri;
+
+  /// File name without its extension, to show to the user.
+  String name;
+
+  int durationUs;
+
+  List<Object?> _toList() {
+    return <Object?>[uri, name, durationUs];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static AudioSourceMessage decode(Object result) {
+    result as List<Object?>;
+    return AudioSourceMessage(
+      uri: result[0]! as String,
+      name: result[1]! as String,
+      durationUs: result[2]! as int,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! AudioSourceMessage || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(uri, other.uri) &&
+        _deepEquals(name, other.name) &&
+        _deepEquals(durationUs, other.durationUs);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'AudioSourceMessage(uri: $uri, name: $name, durationUs: $durationUs)';
+  }
+}
+
+/// A trimmed range of a source video, or of the sound of a source.
 class ClipMessage {
   ClipMessage({
     required this.sourceUri,
+    required this.sourceDurationUs,
     required this.startUs,
     required this.endUs,
+    required this.volume,
     required this.scale,
     required this.rotationDegrees,
     required this.offsetX,
     required this.offsetY,
+    required this.isImage,
+    required this.fadeInUs,
+    required this.fadeOutUs,
   });
 
   String sourceUri;
 
+  /// Length of the whole source, before trimming.
+  int sourceDurationUs;
+
   int startUs;
 
   int endUs;
+
+  /// Gain of the clip's sound: 0 silences it, 1 keeps it, 2 doubles it.
+  double volume;
 
   /// Placement on the canvas (export only): scale over the fitted size,
   /// clockwise degrees, and offsets as fractions of the canvas size.
@@ -209,15 +292,29 @@ class ClipMessage {
 
   double offsetY;
 
+  /// A still picture shown for [endUs] - [startUs].
+  bool isImage;
+
+  /// Fade from black and silence at the start, and to them at the end; 0
+  /// means none.
+  int fadeInUs;
+
+  int fadeOutUs;
+
   List<Object?> _toList() {
     return <Object?>[
       sourceUri,
+      sourceDurationUs,
       startUs,
       endUs,
+      volume,
       scale,
       rotationDegrees,
       offsetX,
       offsetY,
+      isImage,
+      fadeInUs,
+      fadeOutUs,
     ];
   }
 
@@ -229,12 +326,17 @@ class ClipMessage {
     result as List<Object?>;
     return ClipMessage(
       sourceUri: result[0]! as String,
-      startUs: result[1]! as int,
-      endUs: result[2]! as int,
-      scale: result[3]! as double,
-      rotationDegrees: result[4]! as double,
-      offsetX: result[5]! as double,
-      offsetY: result[6]! as double,
+      sourceDurationUs: result[1]! as int,
+      startUs: result[2]! as int,
+      endUs: result[3]! as int,
+      volume: result[4]! as double,
+      scale: result[5]! as double,
+      rotationDegrees: result[6]! as double,
+      offsetX: result[7]! as double,
+      offsetY: result[8]! as double,
+      isImage: result[9]! as bool,
+      fadeInUs: result[10]! as int,
+      fadeOutUs: result[11]! as int,
     );
   }
 
@@ -248,12 +350,17 @@ class ClipMessage {
       return true;
     }
     return _deepEquals(sourceUri, other.sourceUri) &&
+        _deepEquals(sourceDurationUs, other.sourceDurationUs) &&
         _deepEquals(startUs, other.startUs) &&
         _deepEquals(endUs, other.endUs) &&
+        _deepEquals(volume, other.volume) &&
         _deepEquals(scale, other.scale) &&
         _deepEquals(rotationDegrees, other.rotationDegrees) &&
         _deepEquals(offsetX, other.offsetX) &&
-        _deepEquals(offsetY, other.offsetY);
+        _deepEquals(offsetY, other.offsetY) &&
+        _deepEquals(isImage, other.isImage) &&
+        _deepEquals(fadeInUs, other.fadeInUs) &&
+        _deepEquals(fadeOutUs, other.fadeOutUs);
   }
 
   @override
@@ -262,7 +369,7 @@ class ClipMessage {
 
   @override
   String toString() {
-    return 'ClipMessage(sourceUri: $sourceUri, startUs: $startUs, endUs: $endUs, scale: $scale, rotationDegrees: $rotationDegrees, offsetX: $offsetX, offsetY: $offsetY)';
+    return 'ClipMessage(sourceUri: $sourceUri, sourceDurationUs: $sourceDurationUs, startUs: $startUs, endUs: $endUs, volume: $volume, scale: $scale, rotationDegrees: $rotationDegrees, offsetX: $offsetX, offsetY: $offsetY, isImage: $isImage, fadeInUs: $fadeInUs, fadeOutUs: $fadeOutUs)';
   }
 }
 
@@ -499,20 +606,23 @@ class _PigeonCodec extends StandardMessageCodec {
     } else if (value is MediaInfoMessage) {
       buffer.putUint8(129);
       writeValue(buffer, value.encode());
-    } else if (value is ClipMessage) {
+    } else if (value is AudioSourceMessage) {
       buffer.putUint8(130);
       writeValue(buffer, value.encode());
-    } else if (value is VideoSizeMessage) {
+    } else if (value is ClipMessage) {
       buffer.putUint8(131);
       writeValue(buffer, value.encode());
-    } else if (value is PlaybackStateMessage) {
+    } else if (value is VideoSizeMessage) {
       buffer.putUint8(132);
       writeValue(buffer, value.encode());
-    } else if (value is ExportWarningMessage) {
+    } else if (value is PlaybackStateMessage) {
       buffer.putUint8(133);
       writeValue(buffer, value.encode());
-    } else if (value is ExportResultMessage) {
+    } else if (value is ExportWarningMessage) {
       buffer.putUint8(134);
+      writeValue(buffer, value.encode());
+    } else if (value is ExportResultMessage) {
+      buffer.putUint8(135);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -525,14 +635,16 @@ class _PigeonCodec extends StandardMessageCodec {
       case 129:
         return MediaInfoMessage.decode(readValue(buffer)!);
       case 130:
-        return ClipMessage.decode(readValue(buffer)!);
+        return AudioSourceMessage.decode(readValue(buffer)!);
       case 131:
-        return VideoSizeMessage.decode(readValue(buffer)!);
+        return ClipMessage.decode(readValue(buffer)!);
       case 132:
-        return PlaybackStateMessage.decode(readValue(buffer)!);
+        return VideoSizeMessage.decode(readValue(buffer)!);
       case 133:
-        return ExportWarningMessage.decode(readValue(buffer)!);
+        return PlaybackStateMessage.decode(readValue(buffer)!);
       case 134:
+        return ExportWarningMessage.decode(readValue(buffer)!);
+      case 135:
         return ExportResultMessage.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
@@ -557,11 +669,11 @@ class VideoPickerApi {
 
   final String pigeonVar_messageChannelSuffix;
 
-  /// Opens the system video picker. Returns the content:// URI, or null when
-  /// the user cancels.
-  Future<String?> pickVideo() async {
+  /// Opens the system gallery picker for one video or photo. Returns the
+  /// content:// URI, or null when the user cancels.
+  Future<String?> pickMedia() async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickVideo$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickMedia$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -577,11 +689,51 @@ class VideoPickerApi {
     return pigeonVar_replyValue as String?;
   }
 
-  /// Opens the system picker allowing several videos, in the order chosen.
-  /// Returns an empty list when the user cancels.
-  Future<List<String>> pickVideos() async {
+  /// Opens the system gallery picker allowing several videos and photos, in
+  /// the order chosen. Returns an empty list when the user cancels.
+  Future<List<String>> pickManyMedia() async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickVideos$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickManyMedia$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return (pigeonVar_replyValue! as List<Object?>).cast<String>();
+  }
+
+  /// Opens the system file picker for one video, which, unlike the gallery
+  /// picker, gives its real file name. Null when the user cancels.
+  Future<String?> pickVideoFile() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickVideoFile$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+    return pigeonVar_replyValue as String?;
+  }
+
+  /// Opens the system file picker for audio files, allowing several.
+  /// Returns an empty list when the user cancels.
+  Future<List<String>> pickAudios() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickAudios$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -635,6 +787,50 @@ class EngineApi {
     return pigeonVar_replyValue! as MediaInfoMessage;
   }
 
+  /// Reads the sound of [uri] (an audio file or a video). Fails with
+  /// `no_audio` when it has none.
+  Future<AudioSourceMessage> probeAudio(String uri) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.probeAudio$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[uri],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as AudioSourceMessage;
+  }
+
+  /// Loudness of the sound of [uri]: one byte (0 silent, 255 loudest peak)
+  /// per [stepUs] of the source, from its start.
+  Future<Uint8List> audioLevels(String uri, int stepUs) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.audioLevels$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[uri, stepUs],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as Uint8List;
+  }
+
   /// Creates the preview player and returns the Flutter texture id.
   Future<int> createPreview() async {
     final pigeonVar_channelName =
@@ -655,10 +851,14 @@ class EngineApi {
   }
 
   /// Replaces the playlist and moves to [positionInClipUs] of [clipIndex].
+  /// Frames are fitted into a black canvas of [canvasAspectRatio]. [audios]
+  /// play back to back from the start, mixed with the sound of the clips.
   Future<void> setClips(
     List<ClipMessage> clips,
+    List<ClipMessage> audios,
     int clipIndex,
     int positionInClipUs,
+    double canvasAspectRatio,
   ) async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.klipo_mobile.EngineApi.setClips$pigeonVar_messageChannelSuffix';
@@ -668,7 +868,7 @@ class EngineApi {
       binaryMessenger: pigeonVar_binaryMessenger,
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[clips, clipIndex, positionInClipUs],
+      <Object?>[clips, audios, clipIndex, positionInClipUs, canvasAspectRatio],
     );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
@@ -751,6 +951,32 @@ class EngineApi {
     );
   }
 
+  /// Changes the sound while playing, without loading the clips again:
+  /// [volumes] and [audioVolumes] have one gain per clip and audio of the
+  /// last [setClips], and [muted] silences the clips (not the audios).
+  Future<void> setVolumes(
+    List<double> volumes,
+    List<double> audioVolumes,
+    bool muted,
+  ) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.setVolumes$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[volumes, audioVolumes, muted],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
   /// Returns a JPEG thumbnail of the frame at [timeUs] of the source video,
   /// with its short edge at least [minShortEdgePx]. When [exact] is false the
   /// nearest key frame is used (much faster).
@@ -800,7 +1026,8 @@ class EngineApi {
     );
   }
 
-  /// Exports [clips] to the gallery in a foreground service. Releases the
+  /// Exports [clips], with [audios] mixed in, to the gallery in a foreground
+  /// service. Releases the
   /// preview decoders; reload the preview with [setClips] when it ends.
   /// Progress and the result arrive through [EngineEventsApi].
   ///
@@ -808,6 +1035,7 @@ class EngineApi {
   /// [canvasAspectWidth]:[canvasAspectHeight]; both 0 keep the video's shape.
   Future<void> startExport(
     List<ClipMessage> clips,
+    List<ClipMessage> audios,
     int canvasAspectWidth,
     int canvasAspectHeight,
   ) async {
@@ -819,7 +1047,7 @@ class EngineApi {
       binaryMessenger: pigeonVar_binaryMessenger,
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[clips, canvasAspectWidth, canvasAspectHeight],
+      <Object?>[clips, audios, canvasAspectWidth, canvasAspectHeight],
     );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(

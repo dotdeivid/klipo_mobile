@@ -48,8 +48,15 @@ class EditorState {
 
   bool get canRedo => trim == null && history.canRedo;
 
+  /// Whether the selection is an audio rather than a video clip.
+  bool get audioSelected =>
+      selectedClipId != null && project.isAudio(selectedClipId!);
+
+  /// Audios can always be deleted; the last video clip cannot.
   bool get canDelete =>
-      trim == null && selectedClipId != null && project.clips.length > 1;
+      trim == null &&
+      selectedClipId != null &&
+      (audioSelected || project.clips.length > 1);
 }
 
 /// Edits the project. Every edit goes through [History], except the frames
@@ -92,7 +99,7 @@ class EditorController extends Notifier<EditorState> {
   }
 
   void beginTrim(String clipId, TrimEdge edge) {
-    if (state.trim != null || state.project.indexOfClip(clipId) < 0) return;
+    if (state.trim != null || state.project.findClip(clipId) == null) return;
     final base = state.project;
     state = EditorState(
       history: state.history,
@@ -129,11 +136,14 @@ class EditorController extends Notifier<EditorState> {
     );
   }
 
-  /// Splits the clip under [positionUs]. Returns false when it cannot.
+  /// Splits the clip under [positionUs], or the audio there when an audio
+  /// is selected. Returns false when it cannot.
   bool splitAt(int positionUs) {
     if (state.trim != null) return false;
     final project = state.project;
-    final split = project.splitAt(positionUs);
+    final split = state.audioSelected
+        ? project.splitAudioAt(positionUs)
+        : project.splitAt(positionUs);
     if (identical(split, project)) return false;
     state = EditorState(
       history: state.history.commit(split),
@@ -145,10 +155,17 @@ class EditorController extends Notifier<EditorState> {
 
   /// Deletes the selected clip. The playhead stays on the frame it shows,
   /// or moves to where the clip started if it was inside the clip.
+  /// Deleting an audio leaves the playhead where it is.
   void deleteSelected({required int playheadUs}) {
     final clipId = state.selectedClipId;
     if (!state.canDelete || clipId == null) return;
     final project = state.project;
+    if (state.audioSelected) {
+      state = EditorState(
+        history: state.history.commit(project.remove(clipId)),
+      );
+      return;
+    }
     final index = project.indexOfClip(clipId);
     final startUs = project.clipStartUs(index);
     final endUs = startUs + project.clips[index].durationUs;
@@ -165,6 +182,7 @@ class EditorController extends Notifier<EditorState> {
   }
 
   /// Places clip [clipId] on the canvas; one history step per gesture.
+  /// Audios have no picture: [clipId] must be a video clip.
   void setTransform(String clipId, ClipTransform transform) {
     if (state.trim != null) return;
     final project = state.project;
@@ -176,6 +194,34 @@ class EditorController extends Notifier<EditorState> {
     );
   }
 
+  /// Sets the volume of clip or audio [clipId]; 0 silences it. One history
+  /// step.
+  void setVolume(String clipId, double volume) =>
+      _commitKeepingSelection(state.project.setVolume(clipId, volume));
+
+  /// Sets the fades of a clip or audio (see [ProjectEdits.setFades]).
+  void setFades(String clipId, {int? fadeInUs, int? fadeOutUs}) =>
+      _commitKeepingSelection(
+        state.project.setFades(
+          clipId,
+          fadeInUs: fadeInUs,
+          fadeOutUs: fadeOutUs,
+        ),
+      );
+
+  /// Silences or restores the sound of every video.
+  void toggleVideoMuted() => _commitKeepingSelection(
+    state.project.copyWith(videoMuted: !state.project.videoMuted),
+  );
+
+  void _commitKeepingSelection(Project edited) {
+    if (state.trim != null || edited == state.project) return;
+    state = EditorState(
+      history: state.history.commit(edited),
+      selectedClipId: state.selectedClipId,
+    );
+  }
+
   /// Adds [clips] at the end and moves the playhead to the first of them.
   void append(List<Clip> clips) {
     if (clips.isEmpty || state.trim != null) return;
@@ -183,6 +229,14 @@ class EditorController extends Notifier<EditorState> {
     state = EditorState(
       history: state.history.commit(project.append(clips)),
       focusUs: project.durationUs,
+    );
+  }
+
+  /// Adds [audios] after the last audio; the playhead stays.
+  void appendAudios(List<Clip> audios) {
+    if (audios.isEmpty || state.trim != null) return;
+    state = EditorState(
+      history: state.history.commit(state.project.appendAudios(audios)),
     );
   }
 
@@ -199,7 +253,7 @@ class EditorController extends Notifier<EditorState> {
     state = EditorState(
       history: history,
       selectedClipId:
-          selected != null && history.present.indexOfClip(selected) >= 0
+          selected != null && history.present.findClip(selected) != null
           ? selected
           : null,
     );

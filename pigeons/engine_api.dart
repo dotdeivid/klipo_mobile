@@ -13,7 +13,8 @@ import 'package:pigeon/pigeon.dart';
     dartPackageName: 'klipo_mobile',
   ),
 )
-/// Technical description of a source video. Times are in microseconds.
+/// Technical description of a source video or picture. Times are in
+/// microseconds.
 class MediaInfoMessage {
   MediaInfoMessage({
     required this.uri,
@@ -22,31 +23,63 @@ class MediaInfoMessage {
     required this.height,
     required this.rotationDegrees,
     required this.hasAudio,
+    required this.isImage,
   });
 
   String uri;
+
+  /// 0 for a picture, which lasts as long as the clip made from it.
   int durationUs;
   int width;
   int height;
   int rotationDegrees;
   bool hasAudio;
+
+  /// A still picture (photo); its size is already upright.
+  bool isImage;
 }
 
-/// A trimmed range of a source video.
+/// The sound of a file: an audio file or the soundtrack of a video.
+class AudioSourceMessage {
+  AudioSourceMessage({
+    required this.uri,
+    required this.name,
+    required this.durationUs,
+  });
+
+  String uri;
+
+  /// File name without its extension, to show to the user.
+  String name;
+  int durationUs;
+}
+
+/// A trimmed range of a source video, or of the sound of a source.
 class ClipMessage {
   ClipMessage({
     required this.sourceUri,
+    required this.sourceDurationUs,
     required this.startUs,
     required this.endUs,
+    required this.volume,
     required this.scale,
     required this.rotationDegrees,
     required this.offsetX,
     required this.offsetY,
+    required this.isImage,
+    required this.fadeInUs,
+    required this.fadeOutUs,
   });
 
   String sourceUri;
+
+  /// Length of the whole source, before trimming.
+  int sourceDurationUs;
   int startUs;
   int endUs;
+
+  /// Gain of the clip's sound: 0 silences it, 1 keeps it, 2 doubles it.
+  double volume;
 
   /// Placement on the canvas (export only): scale over the fitted size,
   /// clockwise degrees, and offsets as fractions of the canvas size.
@@ -54,6 +87,14 @@ class ClipMessage {
   double rotationDegrees;
   double offsetX;
   double offsetY;
+
+  /// A still picture shown for [endUs] - [startUs].
+  bool isImage;
+
+  /// Fade from black and silence at the start, and to them at the end; 0
+  /// means none.
+  int fadeInUs;
+  int fadeOutUs;
 }
 
 /// Size of the video as it must be displayed (already rotated).
@@ -107,15 +148,25 @@ class ExportResultMessage {
 
 @HostApi()
 abstract class VideoPickerApi {
-  /// Opens the system video picker. Returns the content:// URI, or null when
-  /// the user cancels.
+  /// Opens the system gallery picker for one video or photo. Returns the
+  /// content:// URI, or null when the user cancels.
   @async
-  String? pickVideo();
+  String? pickMedia();
 
-  /// Opens the system picker allowing several videos, in the order chosen.
+  /// Opens the system gallery picker allowing several videos and photos, in
+  /// the order chosen. Returns an empty list when the user cancels.
+  @async
+  List<String> pickManyMedia();
+
+  /// Opens the system file picker for one video, which, unlike the gallery
+  /// picker, gives its real file name. Null when the user cancels.
+  @async
+  String? pickVideoFile();
+
+  /// Opens the system file picker for audio files, allowing several.
   /// Returns an empty list when the user cancels.
   @async
-  List<String> pickVideos();
+  List<String> pickAudios();
 }
 
 @HostApi()
@@ -123,11 +174,29 @@ abstract class EngineApi {
   @async
   MediaInfoMessage probe(String uri);
 
+  /// Reads the sound of [uri] (an audio file or a video). Fails with
+  /// `no_audio` when it has none.
+  @async
+  AudioSourceMessage probeAudio(String uri);
+
+  /// Loudness of the sound of [uri]: one byte (0 silent, 255 loudest peak)
+  /// per [stepUs] of the source, from its start.
+  @async
+  Uint8List audioLevels(String uri, int stepUs);
+
   /// Creates the preview player and returns the Flutter texture id.
   int createPreview();
 
   /// Replaces the playlist and moves to [positionInClipUs] of [clipIndex].
-  void setClips(List<ClipMessage> clips, int clipIndex, int positionInClipUs);
+  /// Frames are fitted into a black canvas of [canvasAspectRatio]. [audios]
+  /// play back to back from the start, mixed with the sound of the clips.
+  void setClips(
+    List<ClipMessage> clips,
+    List<ClipMessage> audios,
+    int clipIndex,
+    int positionInClipUs,
+    double canvasAspectRatio,
+  );
 
   void play();
 
@@ -137,6 +206,15 @@ abstract class EngineApi {
 
   /// Optimizes the player for many quick seeks while the user drags.
   void setScrubbing(bool enabled);
+
+  /// Changes the sound while playing, without loading the clips again:
+  /// [volumes] and [audioVolumes] have one gain per clip and audio of the
+  /// last [setClips], and [muted] silences the clips (not the audios).
+  void setVolumes(
+    List<double> volumes,
+    List<double> audioVolumes,
+    bool muted,
+  );
 
   /// Returns a JPEG thumbnail of the frame at [timeUs] of the source video,
   /// with its short edge at least [minShortEdgePx]. When [exact] is false the
@@ -153,7 +231,8 @@ abstract class EngineApi {
   /// Cancels a pending [thumbnail] request; it then fails with `cancelled`.
   void cancelThumbnail(int requestId);
 
-  /// Exports [clips] to the gallery in a foreground service. Releases the
+  /// Exports [clips], with [audios] mixed in, to the gallery in a foreground
+  /// service. Releases the
   /// preview decoders; reload the preview with [setClips] when it ends.
   /// Progress and the result arrive through [EngineEventsApi].
   ///
@@ -161,6 +240,7 @@ abstract class EngineApi {
   /// [canvasAspectWidth]:[canvasAspectHeight]; both 0 keep the video's shape.
   void startExport(
     List<ClipMessage> clips,
+    List<ClipMessage> audios,
     int canvasAspectWidth,
     int canvasAspectHeight,
   );

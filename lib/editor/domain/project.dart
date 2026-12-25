@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'canvas_format.dart';
 import 'clip.dart';
 
@@ -22,16 +24,34 @@ class ClipLocation {
 }
 
 /// The edited sequence: clips played back to back, without gaps, composed
-/// on a [canvas].
+/// on a [canvas]. [videoMuted] silences the sound of every video at once.
+/// [audios] play back to back from the start, mixed with the videos' sound,
+/// and are cut where the video ends.
 class Project {
-  Project([List<Clip> clips = const [], this.canvas = CanvasFormat.original])
-    : clips = List.unmodifiable(clips);
+  Project([
+    List<Clip> clips = const [],
+    this.canvas = CanvasFormat.original,
+    this.videoMuted = false,
+    List<Clip> audios = const [],
+  ]) : clips = List.unmodifiable(clips),
+       audios = List.unmodifiable(audios);
 
   final List<Clip> clips;
   final CanvasFormat canvas;
+  final bool videoMuted;
+  final List<Clip> audios;
 
-  Project copyWith({List<Clip>? clips, CanvasFormat? canvas}) =>
-      Project(clips ?? this.clips, canvas ?? this.canvas);
+  Project copyWith({
+    List<Clip>? clips,
+    CanvasFormat? canvas,
+    bool? videoMuted,
+    List<Clip>? audios,
+  }) => Project(
+    clips ?? this.clips,
+    canvas ?? this.canvas,
+    videoMuted ?? this.videoMuted,
+    audios ?? this.audios,
+  );
 
   bool get isEmpty => clips.isEmpty;
 
@@ -43,24 +63,18 @@ class Project {
 
   int get durationUs => clips.fold(0, (sum, clip) => sum + clip.durationUs);
 
+  /// Length of all the audios together, which may pass the video's end.
+  int get audiosDurationUs =>
+      audios.fold(0, (sum, audio) => sum + audio.durationUs);
+
+  /// How far the timeline can be edited: the video, or the audios when they
+  /// are longer. Past the video's end nothing plays nor is exported.
+  int get timelineEndUs => math.max(durationUs, audiosDurationUs);
+
   /// Finds the clip under [positionUs]. A position on a cut belongs to the
   /// clip that starts there; the end of the timeline belongs to the last clip.
   /// Returns null for an empty project.
-  ClipLocation? locate(int positionUs) {
-    if (clips.isEmpty) return null;
-    var clipStartUs = 0;
-    for (var i = 0; i < clips.length; i++) {
-      final clipEndUs = clipStartUs + clips[i].durationUs;
-      if (positionUs < clipEndUs) {
-        return ClipLocation(
-          i,
-          positionUs < clipStartUs ? 0 : positionUs - clipStartUs,
-        );
-      }
-      clipStartUs = clipEndUs;
-    }
-    return ClipLocation(clips.length - 1, clips.last.durationUs);
-  }
+  ClipLocation? locate(int positionUs) => locateIn(clips, positionUs);
 
   /// Timeline position of [offsetUs] inside the clip at [clipIndex].
   /// Out-of-range values are clamped.
@@ -76,13 +90,43 @@ class Project {
 
   @override
   bool operator ==(Object other) {
-    if (other is! Project || other.clips.length != clips.length) return false;
+    if (other is! Project ||
+        other.canvas != canvas ||
+        other.videoMuted != videoMuted ||
+        other.clips.length != clips.length ||
+        other.audios.length != audios.length) {
+      return false;
+    }
     for (var i = 0; i < clips.length; i++) {
       if (other.clips[i] != clips[i]) return false;
+    }
+    for (var i = 0; i < audios.length; i++) {
+      if (other.audios[i] != audios[i]) return false;
     }
     return true;
   }
 
   @override
-  int get hashCode => Object.hashAll(clips);
+  int get hashCode => Object.hash(
+    canvas,
+    videoMuted,
+    Object.hashAll(clips),
+    Object.hashAll(audios),
+  );
+}
+
+/// Finds the item of [track] (clips played back to back) under
+/// [positionUs]. A position on a cut belongs to the item that starts there;
+/// past the end, to the last item. Null for an empty track.
+ClipLocation? locateIn(List<Clip> track, int positionUs) {
+  if (track.isEmpty) return null;
+  var startUs = 0;
+  for (var i = 0; i < track.length; i++) {
+    final endUs = startUs + track[i].durationUs;
+    if (positionUs < endUs) {
+      return ClipLocation(i, positionUs < startUs ? 0 : positionUs - startUs);
+    }
+    startUs = endUs;
+  }
+  return ClipLocation(track.length - 1, track.last.durationUs);
 }

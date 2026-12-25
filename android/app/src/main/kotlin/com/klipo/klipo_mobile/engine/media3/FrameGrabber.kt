@@ -15,7 +15,7 @@ import kotlin.coroutines.coroutineContext
 import kotlin.math.ceil
 
 /**
- * Extracts small video frames. Keeps one retriever per source (they are slow
+ * Extracts small video frames, or the picture itself for a photo. Keeps one retriever per source (they are slow
  * to open and not thread-safe) and evicts the least recently used ones.
  */
 internal class FrameGrabber(
@@ -36,6 +36,7 @@ internal class FrameGrabber(
 
     /** Must be called off the main thread. */
     suspend fun grab(uri: String, timeUs: Long, minShortEdgePx: Int, exact: Boolean): Bitmap {
+        if (Pictures.isImage(context, uri)) return Pictures.decode(context, uri, minShortEdgePx * PICTURE_BOX)
         val source = sourceFor(uri)
         return source.lock.withLock {
             coroutineContext.ensureActive()
@@ -91,5 +92,8 @@ internal class FrameGrabber(
 
     private companion object {
         const val MAX_SOURCES = 4
+
+        /** Long side, in short edges, a picture is decoded at: covers panoramas. */
+        const val PICTURE_BOX = 3
     }
 }

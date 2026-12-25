@@ -15,8 +15,6 @@ import androidx.core.app.ServiceCompat
 import com.klipo.klipo_mobile.EngineHolder
 import com.klipo.klipo_mobile.MainActivity
 import com.klipo.klipo_mobile.R
-import com.klipo.klipo_mobile.engine.CanvasAspect
-import com.klipo.klipo_mobile.engine.EngineClip
 import com.klipo.klipo_mobile.engine.EngineErrorCode
 import com.klipo.klipo_mobile.engine.EngineException
 import com.klipo.klipo_mobile.engine.ExportJob
@@ -48,16 +46,15 @@ class ExportService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val canvas = ExportCoordinator.pendingCanvas
-        val clips = ExportCoordinator.takePendingClips()
+        val request = ExportCoordinator.takePending()
         startInForeground()
-        if (clips == null) {
+        if (request == null) {
             // Cancelled before starting, or restarted by the system.
             stop()
             return START_NOT_STICKY
         }
         ExportCoordinator.service = this
-        scope.launch { export(clips, canvas) }
+        scope.launch { export(request) }
         return START_NOT_STICKY
     }
 
@@ -81,7 +78,8 @@ class ExportService : Service() {
         super.onDestroy()
     }
 
-    private suspend fun export(clips: List<EngineClip>, canvas: CanvasAspect?) {
+    private suspend fun export(request: ExportRequest) {
+        val clips = request.clips
         try {
             ExportStorage.clearTemp(this)
             val target = withContext(Dispatchers.IO) {
@@ -99,7 +97,7 @@ class ExportService : Service() {
                 discardOutput()
                 return
             }
-            job = engine.startExport(clips, canvas, target.path, Listener(target))
+            job = engine.startExport(clips, request.audios, request.canvas, target.path, Listener(target))
         } catch (e: EngineException) {
             fail(e)
         } catch (e: IOException) {

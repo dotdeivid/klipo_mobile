@@ -22,22 +22,25 @@ interface ExportEvents {
  * Hands an export request from the UI to [ExportService] and its events back.
  * Only one export runs at a time. Used from the main thread.
  */
+/** What to export: video clips, audios mixed in from the start, and the frame shape. */
+data class ExportRequest(
+    val clips: List<EngineClip>,
+    val audios: List<EngineClip>,
+    val canvas: CanvasAspect?,
+)
+
 object ExportCoordinator {
     /** Where events go; null while no UI listens (they are then dropped). */
     var events: ExportEvents? = null
 
-    internal var pendingClips: List<EngineClip>? = null
-        private set
-    internal var pendingCanvas: CanvasAspect? = null
-        private set
+    private var pending: ExportRequest? = null
     internal var service: ExportService? = null
     private var running = false
 
-    fun start(context: Context, clips: List<EngineClip>, canvas: CanvasAspect?) {
+    fun start(context: Context, request: ExportRequest) {
         if (running) throw EngineException(EngineErrorCode.EXPORT_BUSY, "An export is already running")
         running = true
-        pendingClips = clips
-        pendingCanvas = canvas
+        pending = request
         ContextCompat.startForegroundService(context, Intent(context, ExportService::class.java))
     }
 
@@ -47,13 +50,13 @@ object ExportCoordinator {
             current.cancelExport()
         } else if (running) {
             // The service has not started yet.
-            pendingClips = null
+            pending = null
             finish()
             events?.onFailed(EngineException(EngineErrorCode.CANCELLED, "Export cancelled"))
         }
     }
 
-    internal fun takePendingClips(): List<EngineClip>? = pendingClips.also { pendingClips = null }
+    internal fun takePending(): ExportRequest? = pending.also { pending = null }
 
     internal fun finish() {
         running = false

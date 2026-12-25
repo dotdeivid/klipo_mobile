@@ -10,13 +10,13 @@ import com.klipo.klipo_mobile.bridge.EngineEventsApi
 import com.klipo.klipo_mobile.bridge.PickerBridge
 import com.klipo.klipo_mobile.bridge.VideoPickerApi
 import com.klipo.klipo_mobile.export.ExportCoordinator
-import com.klipo.klipo_mobile.picker.VideoPicker
+import com.klipo.klipo_mobile.picker.MediaPicker
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 
 class MainActivity : FlutterFragmentActivity() {
     // Activity result launchers must be registered before the activity starts.
-    private val videoPicker = VideoPicker(this)
+    private val mediaPicker = MediaPicker(this)
 
     // Only shows the export progress; exporting works without it.
     private val notificationPermission =
@@ -36,7 +36,7 @@ class MainActivity : FlutterFragmentActivity() {
         engineBridge = bridge
         ExportCoordinator.events = bridge
         EngineApi.setUp(messenger, bridge)
-        VideoPickerApi.setUp(messenger, PickerBridge(videoPicker))
+        VideoPickerApi.setUp(messenger, PickerBridge(mediaPicker))
     }
 
     private fun askForNotifications() {

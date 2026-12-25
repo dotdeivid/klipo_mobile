@@ -3,6 +3,7 @@ package com.klipo.klipo_mobile.engine.media3
 import android.content.Context
 import android.graphics.Bitmap
 import com.klipo.klipo_mobile.engine.CanvasAspect
+import com.klipo.klipo_mobile.engine.AudioSource
 import com.klipo.klipo_mobile.engine.EngineClip
 import com.klipo.klipo_mobile.engine.ExportJob
 import com.klipo.klipo_mobile.engine.ExportListener
@@ -30,6 +31,7 @@ class Media3VideoEngine(context: Context) : VideoEngine {
     private val thumbnailDispatcher = Dispatchers.IO.limitedParallelism(2)
     private val frameGrabber = FrameGrabber(appContext, backgroundScope)
     private val thumbnailCache = ThumbnailCache(File(appContext.cacheDir, "thumbnails"))
+    private val audioLevels = AudioLevels(appContext, File(appContext.cacheDir, "levels"))
 
     init {
         backgroundScope.launch { thumbnailCache.trimDisk() }
@@ -37,6 +39,12 @@ class Media3VideoEngine(context: Context) : VideoEngine {
 
     override suspend fun probe(uri: String): MediaInfo =
         withContext(Dispatchers.IO) { MediaProber.probe(appContext, uri) }
+
+    override suspend fun probeAudio(uri: String): AudioSource =
+        withContext(Dispatchers.IO) { MediaProber.probeAudio(appContext, uri) }
+
+    override suspend fun audioLevels(uri: String, stepUs: Long): ByteArray =
+        withContext(thumbnailDispatcher) { audioLevels.read(uri, stepUs) }
 
     override fun createPreview(surface: PreviewSurface, listener: PreviewListener): VideoPreview =
         Media3Preview(appContext, surface, listener)
@@ -65,6 +73,7 @@ class Media3VideoEngine(context: Context) : VideoEngine {
 
     override suspend fun startExport(
         clips: List<EngineClip>,
+        audios: List<EngineClip>,
         canvas: CanvasAspect?,
         outputPath: String,
         listener: ExportListener,
@@ -72,7 +81,7 @@ class Media3VideoEngine(context: Context) : VideoEngine {
         val sources = withContext(Dispatchers.IO) {
             clips.map { it.sourceUri }.distinct().associateWith { SourceFormat.read(appContext, it) }
         }
-        return Media3ExportJob(appContext, clips, canvas, sources, outputPath, listener).also { it.start() }
+        return Media3ExportJob(appContext, clips, audios, canvas, sources, outputPath, listener).also { it.start() }
     }
 
     override fun release() {

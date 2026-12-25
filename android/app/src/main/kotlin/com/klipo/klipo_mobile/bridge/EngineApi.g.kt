@@ -200,17 +200,21 @@ class EngineApiError (
 ) : RuntimeException()
 
 /**
- * Technical description of a source video. Times are in microseconds.
+ * Technical description of a source video or picture. Times are in
+ * microseconds.
  *
  * Generated class from Pigeon that represents data sent in messages.
  */
 data class MediaInfoMessage (
   val uri: String,
+  /** 0 for a picture, which lasts as long as the clip made from it. */
   val durationUs: Long,
   val width: Long,
   val height: Long,
   val rotationDegrees: Long,
-  val hasAudio: Boolean
+  val hasAudio: Boolean,
+  /** A still picture (photo); its size is already upright. */
+  val isImage: Boolean
 )
  {
   companion object {
@@ -221,7 +225,8 @@ data class MediaInfoMessage (
       val height = pigeonVar_list[3] as Long
       val rotationDegrees = pigeonVar_list[4] as Long
       val hasAudio = pigeonVar_list[5] as Boolean
-      return MediaInfoMessage(uri, durationUs, width, height, rotationDegrees, hasAudio)
+      val isImage = pigeonVar_list[6] as Boolean
+      return MediaInfoMessage(uri, durationUs, width, height, rotationDegrees, hasAudio, isImage)
     }
   }
   fun toList(): List<Any?> {
@@ -232,6 +237,7 @@ data class MediaInfoMessage (
       height,
       rotationDegrees,
       hasAudio,
+      isImage,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -242,7 +248,7 @@ data class MediaInfoMessage (
       return true
     }
     val other = other as MediaInfoMessage
-    return EngineApiPigeonUtils.deepEquals(this.uri, other.uri) && EngineApiPigeonUtils.deepEquals(this.durationUs, other.durationUs) && EngineApiPigeonUtils.deepEquals(this.width, other.width) && EngineApiPigeonUtils.deepEquals(this.height, other.height) && EngineApiPigeonUtils.deepEquals(this.rotationDegrees, other.rotationDegrees) && EngineApiPigeonUtils.deepEquals(this.hasAudio, other.hasAudio)
+    return EngineApiPigeonUtils.deepEquals(this.uri, other.uri) && EngineApiPigeonUtils.deepEquals(this.durationUs, other.durationUs) && EngineApiPigeonUtils.deepEquals(this.width, other.width) && EngineApiPigeonUtils.deepEquals(this.height, other.height) && EngineApiPigeonUtils.deepEquals(this.rotationDegrees, other.rotationDegrees) && EngineApiPigeonUtils.deepEquals(this.hasAudio, other.hasAudio) && EngineApiPigeonUtils.deepEquals(this.isImage, other.isImage)
   }
 
   override fun hashCode(): Int {
@@ -253,22 +259,77 @@ data class MediaInfoMessage (
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.height)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.rotationDegrees)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.hasAudio)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.isImage)
     return result
   }
   override fun toString(): String {
-    return "MediaInfoMessage(uri=$uri, durationUs=$durationUs, width=$width, height=$height, rotationDegrees=$rotationDegrees, hasAudio=$hasAudio)"
+    return "MediaInfoMessage(uri=$uri, durationUs=$durationUs, width=$width, height=$height, rotationDegrees=$rotationDegrees, hasAudio=$hasAudio, isImage=$isImage)"
   }
 }
 
 /**
- * A trimmed range of a source video.
+ * The sound of a file: an audio file or the soundtrack of a video.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class AudioSourceMessage (
+  val uri: String,
+  /** File name without its extension, to show to the user. */
+  val name: String,
+  val durationUs: Long
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): AudioSourceMessage {
+      val uri = pigeonVar_list[0] as String
+      val name = pigeonVar_list[1] as String
+      val durationUs = pigeonVar_list[2] as Long
+      return AudioSourceMessage(uri, name, durationUs)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      uri,
+      name,
+      durationUs,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as AudioSourceMessage
+    return EngineApiPigeonUtils.deepEquals(this.uri, other.uri) && EngineApiPigeonUtils.deepEquals(this.name, other.name) && EngineApiPigeonUtils.deepEquals(this.durationUs, other.durationUs)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.uri)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.name)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.durationUs)
+    return result
+  }
+  override fun toString(): String {
+    return "AudioSourceMessage(uri=$uri, name=$name, durationUs=$durationUs)"
+  }
+}
+
+/**
+ * A trimmed range of a source video, or of the sound of a source.
  *
  * Generated class from Pigeon that represents data sent in messages.
  */
 data class ClipMessage (
   val sourceUri: String,
+  /** Length of the whole source, before trimming. */
+  val sourceDurationUs: Long,
   val startUs: Long,
   val endUs: Long,
+  /** Gain of the clip's sound: 0 silences it, 1 keeps it, 2 doubles it. */
+  val volume: Double,
   /**
    * Placement on the canvas (export only): scale over the fitted size,
    * clockwise degrees, and offsets as fractions of the canvas size.
@@ -276,30 +337,48 @@ data class ClipMessage (
   val scale: Double,
   val rotationDegrees: Double,
   val offsetX: Double,
-  val offsetY: Double
+  val offsetY: Double,
+  /** A still picture shown for [endUs] - [startUs]. */
+  val isImage: Boolean,
+  /**
+   * Fade from black and silence at the start, and to them at the end; 0
+   * means none.
+   */
+  val fadeInUs: Long,
+  val fadeOutUs: Long
 )
  {
   companion object {
     fun fromList(pigeonVar_list: List<Any?>): ClipMessage {
       val sourceUri = pigeonVar_list[0] as String
-      val startUs = pigeonVar_list[1] as Long
-      val endUs = pigeonVar_list[2] as Long
-      val scale = pigeonVar_list[3] as Double
-      val rotationDegrees = pigeonVar_list[4] as Double
-      val offsetX = pigeonVar_list[5] as Double
-      val offsetY = pigeonVar_list[6] as Double
-      return ClipMessage(sourceUri, startUs, endUs, scale, rotationDegrees, offsetX, offsetY)
+      val sourceDurationUs = pigeonVar_list[1] as Long
+      val startUs = pigeonVar_list[2] as Long
+      val endUs = pigeonVar_list[3] as Long
+      val volume = pigeonVar_list[4] as Double
+      val scale = pigeonVar_list[5] as Double
+      val rotationDegrees = pigeonVar_list[6] as Double
+      val offsetX = pigeonVar_list[7] as Double
+      val offsetY = pigeonVar_list[8] as Double
+      val isImage = pigeonVar_list[9] as Boolean
+      val fadeInUs = pigeonVar_list[10] as Long
+      val fadeOutUs = pigeonVar_list[11] as Long
+      return ClipMessage(sourceUri, sourceDurationUs, startUs, endUs, volume, scale, rotationDegrees, offsetX, offsetY, isImage, fadeInUs, fadeOutUs)
     }
   }
   fun toList(): List<Any?> {
     return listOf(
       sourceUri,
+      sourceDurationUs,
       startUs,
       endUs,
+      volume,
       scale,
       rotationDegrees,
       offsetX,
       offsetY,
+      isImage,
+      fadeInUs,
+      fadeOutUs,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -310,22 +389,27 @@ data class ClipMessage (
       return true
     }
     val other = other as ClipMessage
-    return EngineApiPigeonUtils.deepEquals(this.sourceUri, other.sourceUri) && EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.endUs, other.endUs) && EngineApiPigeonUtils.deepEquals(this.scale, other.scale) && EngineApiPigeonUtils.deepEquals(this.rotationDegrees, other.rotationDegrees) && EngineApiPigeonUtils.deepEquals(this.offsetX, other.offsetX) && EngineApiPigeonUtils.deepEquals(this.offsetY, other.offsetY)
+    return EngineApiPigeonUtils.deepEquals(this.sourceUri, other.sourceUri) && EngineApiPigeonUtils.deepEquals(this.sourceDurationUs, other.sourceDurationUs) && EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.endUs, other.endUs) && EngineApiPigeonUtils.deepEquals(this.volume, other.volume) && EngineApiPigeonUtils.deepEquals(this.scale, other.scale) && EngineApiPigeonUtils.deepEquals(this.rotationDegrees, other.rotationDegrees) && EngineApiPigeonUtils.deepEquals(this.offsetX, other.offsetX) && EngineApiPigeonUtils.deepEquals(this.offsetY, other.offsetY) && EngineApiPigeonUtils.deepEquals(this.isImage, other.isImage) && EngineApiPigeonUtils.deepEquals(this.fadeInUs, other.fadeInUs) && EngineApiPigeonUtils.deepEquals(this.fadeOutUs, other.fadeOutUs)
   }
 
   override fun hashCode(): Int {
     var result = javaClass.hashCode()
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.sourceUri)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.sourceDurationUs)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.startUs)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.endUs)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.volume)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.scale)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.rotationDegrees)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.offsetX)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.offsetY)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.isImage)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.fadeInUs)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.fadeOutUs)
     return result
   }
   override fun toString(): String {
-    return "ClipMessage(sourceUri=$sourceUri, startUs=$startUs, endUs=$endUs, scale=$scale, rotationDegrees=$rotationDegrees, offsetX=$offsetX, offsetY=$offsetY)"
+    return "ClipMessage(sourceUri=$sourceUri, sourceDurationUs=$sourceDurationUs, startUs=$startUs, endUs=$endUs, volume=$volume, scale=$scale, rotationDegrees=$rotationDegrees, offsetX=$offsetX, offsetY=$offsetY, isImage=$isImage, fadeInUs=$fadeInUs, fadeOutUs=$fadeOutUs)"
   }
 }
 
@@ -534,25 +618,30 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
       }
       130.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ClipMessage.fromList(it)
+          AudioSourceMessage.fromList(it)
         }
       }
       131.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          VideoSizeMessage.fromList(it)
+          ClipMessage.fromList(it)
         }
       }
       132.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          PlaybackStateMessage.fromList(it)
+          VideoSizeMessage.fromList(it)
         }
       }
       133.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportWarningMessage.fromList(it)
+          PlaybackStateMessage.fromList(it)
         }
       }
       134.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          ExportWarningMessage.fromList(it)
+        }
+      }
+      135.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           ExportResultMessage.fromList(it)
         }
@@ -566,24 +655,28 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
         stream.write(129)
         writeValue(stream, value.toList())
       }
-      is ClipMessage -> {
+      is AudioSourceMessage -> {
         stream.write(130)
         writeValue(stream, value.toList())
       }
-      is VideoSizeMessage -> {
+      is ClipMessage -> {
         stream.write(131)
         writeValue(stream, value.toList())
       }
-      is PlaybackStateMessage -> {
+      is VideoSizeMessage -> {
         stream.write(132)
         writeValue(stream, value.toList())
       }
-      is ExportWarningMessage -> {
+      is PlaybackStateMessage -> {
         stream.write(133)
         writeValue(stream, value.toList())
       }
-      is ExportResultMessage -> {
+      is ExportWarningMessage -> {
         stream.write(134)
+        writeValue(stream, value.toList())
+      }
+      is ExportResultMessage -> {
+        stream.write(135)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -595,15 +688,25 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
 /** Generated interface from Pigeon that represents a handler of messages from Flutter. */
 interface VideoPickerApi {
   /**
-   * Opens the system video picker. Returns the content:// URI, or null when
-   * the user cancels.
+   * Opens the system gallery picker for one video or photo. Returns the
+   * content:// URI, or null when the user cancels.
    */
-  suspend fun pickVideo(): String?
+  suspend fun pickMedia(): String?
   /**
-   * Opens the system picker allowing several videos, in the order chosen.
+   * Opens the system gallery picker allowing several videos and photos, in
+   * the order chosen. Returns an empty list when the user cancels.
+   */
+  suspend fun pickManyMedia(): List<String>
+  /**
+   * Opens the system file picker for one video, which, unlike the gallery
+   * picker, gives its real file name. Null when the user cancels.
+   */
+  suspend fun pickVideoFile(): String?
+  /**
+   * Opens the system file picker for audio files, allowing several.
    * Returns an empty list when the user cancels.
    */
-  suspend fun pickVideos(): List<String>
+  suspend fun pickAudios(): List<String>
 
   companion object {
     /** The codec used by VideoPickerApi. */
@@ -615,12 +718,12 @@ interface VideoPickerApi {
     fun setUp(binaryMessenger: BinaryMessenger, api: VideoPickerApi?, messageChannelSuffix: String = "") {
       val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
       run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickVideo$separatedMessageChannelSuffix", codec)
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickMedia$separatedMessageChannelSuffix", codec)
         if (api != null) {
           channel.setMessageHandler { _, reply ->
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
-                listOf(api.pickVideo())
+                listOf(api.pickMedia())
               } catch (exception: Throwable) {
                 EngineApiPigeonUtils.wrapError(exception)
               }
@@ -632,12 +735,46 @@ interface VideoPickerApi {
         }
       }
       run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickVideos$separatedMessageChannelSuffix", codec)
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickManyMedia$separatedMessageChannelSuffix", codec)
         if (api != null) {
           channel.setMessageHandler { _, reply ->
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
-                listOf(api.pickVideos())
+                listOf(api.pickManyMedia())
+              } catch (exception: Throwable) {
+                EngineApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickVideoFile$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.pickVideoFile())
+              } catch (exception: Throwable) {
+                EngineApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickAudios$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.pickAudios())
               } catch (exception: Throwable) {
                 EngineApiPigeonUtils.wrapError(exception)
               }
@@ -654,15 +791,35 @@ interface VideoPickerApi {
 /** Generated interface from Pigeon that represents a handler of messages from Flutter. */
 interface EngineApi {
   suspend fun probe(uri: String): MediaInfoMessage
+  /**
+   * Reads the sound of [uri] (an audio file or a video). Fails with
+   * `no_audio` when it has none.
+   */
+  suspend fun probeAudio(uri: String): AudioSourceMessage
+  /**
+   * Loudness of the sound of [uri]: one byte (0 silent, 255 loudest peak)
+   * per [stepUs] of the source, from its start.
+   */
+  suspend fun audioLevels(uri: String, stepUs: Long): ByteArray
   /** Creates the preview player and returns the Flutter texture id. */
   fun createPreview(): Long
-  /** Replaces the playlist and moves to [positionInClipUs] of [clipIndex]. */
-  fun setClips(clips: List<ClipMessage>, clipIndex: Long, positionInClipUs: Long)
+  /**
+   * Replaces the playlist and moves to [positionInClipUs] of [clipIndex].
+   * Frames are fitted into a black canvas of [canvasAspectRatio]. [audios]
+   * play back to back from the start, mixed with the sound of the clips.
+   */
+  fun setClips(clips: List<ClipMessage>, audios: List<ClipMessage>, clipIndex: Long, positionInClipUs: Long, canvasAspectRatio: Double)
   fun play()
   fun pause()
   fun seekTo(clipIndex: Long, positionInClipUs: Long)
   /** Optimizes the player for many quick seeks while the user drags. */
   fun setScrubbing(enabled: Boolean)
+  /**
+   * Changes the sound while playing, without loading the clips again:
+   * [volumes] and [audioVolumes] have one gain per clip and audio of the
+   * last [setClips], and [muted] silences the clips (not the audios).
+   */
+  fun setVolumes(volumes: List<Double>, audioVolumes: List<Double>, muted: Boolean)
   /**
    * Returns a JPEG thumbnail of the frame at [timeUs] of the source video,
    * with its short edge at least [minShortEdgePx]. When [exact] is false the
@@ -672,14 +829,15 @@ interface EngineApi {
   /** Cancels a pending [thumbnail] request; it then fails with `cancelled`. */
   fun cancelThumbnail(requestId: Long)
   /**
-   * Exports [clips] to the gallery in a foreground service. Releases the
+   * Exports [clips], with [audios] mixed in, to the gallery in a foreground
+   * service. Releases the
    * preview decoders; reload the preview with [setClips] when it ends.
    * Progress and the result arrive through [EngineEventsApi].
    *
    * The video is fitted, centered and letterboxed in black, into a frame of
    * [canvasAspectWidth]:[canvasAspectHeight]; both 0 keep the video's shape.
    */
-  fun startExport(clips: List<ClipMessage>, canvasAspectWidth: Long, canvasAspectHeight: Long)
+  fun startExport(clips: List<ClipMessage>, audios: List<ClipMessage>, canvasAspectWidth: Long, canvasAspectHeight: Long)
   /** Cancels the export; it then fails with `cancelled`. */
   fun cancelExport()
   fun disposePreview()
@@ -715,6 +873,45 @@ interface EngineApi {
         }
       }
       run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.probeAudio$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val uriArg = args[0] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.probeAudio(uriArg))
+              } catch (exception: Throwable) {
+                EngineApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.audioLevels$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val uriArg = args[0] as String
+            val stepUsArg = args[1] as Long
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.audioLevels(uriArg, stepUsArg))
+              } catch (exception: Throwable) {
+                EngineApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
         val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.createPreview$separatedMessageChannelSuffix", codec)
         if (api != null) {
           channel.setMessageHandler { _, reply ->
@@ -735,10 +932,12 @@ interface EngineApi {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
             val clipsArg = args[0] as List<ClipMessage>
-            val clipIndexArg = args[1] as Long
-            val positionInClipUsArg = args[2] as Long
+            val audiosArg = args[1] as List<ClipMessage>
+            val clipIndexArg = args[2] as Long
+            val positionInClipUsArg = args[3] as Long
+            val canvasAspectRatioArg = args[4] as Double
             val wrapped: List<Any?> = try {
-              api.setClips(clipsArg, clipIndexArg, positionInClipUsArg)
+              api.setClips(clipsArg, audiosArg, clipIndexArg, positionInClipUsArg, canvasAspectRatioArg)
               listOf(null)
             } catch (exception: Throwable) {
               EngineApiPigeonUtils.wrapError(exception)
@@ -819,6 +1018,26 @@ interface EngineApi {
         }
       }
       run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.setVolumes$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val volumesArg = args[0] as List<Double>
+            val audioVolumesArg = args[1] as List<Double>
+            val mutedArg = args[2] as Boolean
+            val wrapped: List<Any?> = try {
+              api.setVolumes(volumesArg, audioVolumesArg, mutedArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
         val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.thumbnail$separatedMessageChannelSuffix", codec)
         if (api != null) {
           channel.setMessageHandler { message, reply ->
@@ -865,10 +1084,11 @@ interface EngineApi {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
             val clipsArg = args[0] as List<ClipMessage>
-            val canvasAspectWidthArg = args[1] as Long
-            val canvasAspectHeightArg = args[2] as Long
+            val audiosArg = args[1] as List<ClipMessage>
+            val canvasAspectWidthArg = args[2] as Long
+            val canvasAspectHeightArg = args[3] as Long
             val wrapped: List<Any?> = try {
-              api.startExport(clipsArg, canvasAspectWidthArg, canvasAspectHeightArg)
+              api.startExport(clipsArg, audiosArg, canvasAspectWidthArg, canvasAspectHeightArg)
               listOf(null)
             } catch (exception: Throwable) {
               EngineApiPigeonUtils.wrapError(exception)
