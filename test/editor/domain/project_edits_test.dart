@@ -269,4 +269,60 @@ void main() {
     );
     expect(split.trimEnd('p', 20000000).clips[1].durationUs, 20000000);
   });
+
+  test('speed, duplicate and move rearrange the strip', () {
+    // A 10 s video, a 3 s picture and a 4 s video.
+    final project = Project([
+      fakeClip(id: 'a'),
+      fakeClip(id: 'p', isImage: true),
+      fakeClip(id: 'b', sourceDurationUs: 4000000),
+    ]);
+    String strip(Project p) => p.clips.map((c) => c.id).join();
+
+    final fast = project.setSpeed('a', 2);
+    expect(
+      (fast.clips.first.durationUs, fast.clips.first.endUs, fast.durationUs),
+      (5000000, 10000000, 12000000),
+      reason: 'a faster clip lasts less and keeps its source range',
+    );
+    expect(project.setSpeed('p', 2), same(project), reason: 'pictures');
+    expect(project.setSpeed('a', 9).clips.first.speed, maxClipSpeed);
+    expect(
+      fast
+          .splitAt(2000000, newId: () => 'a2')
+          .clips
+          .take(2)
+          .map((c) => (c.startUs, c.endUs, c.durationUs)),
+      [(0, 4000000, 2000000), (4000000, 10000000, 3000000)],
+      reason: '2 s of a 2x clip are 4 s of its source',
+    );
+    expect(
+      fast.positionOf(fast.sourceAt(3000000)!),
+      3000000,
+      reason: 'source points round trip through the speed',
+    );
+
+    final all = project.setSpeedOfAll(0.5);
+    expect(
+      [for (final c in all.clips) c.speed],
+      [0.5, 1.0, 0.5],
+      reason: 'every video, not pictures',
+    );
+    expect((all.commonSpeed, fast.commonSpeed), (0.5, null));
+
+    final copied = project.duplicate('p', newId: () => 'q');
+    expect(strip(copied), 'apqb');
+    expect(copied.clips[2].isImage, isTrue);
+
+    final cases = <String, (Project, String)>{
+      'to the start': (project.moveClip('b', 0), 'bap'),
+      'to the end': (project.moveClip('a', 2), 'pba'),
+      'past the end is clamped': (project.moveClip('a', 9), 'pba'),
+      'same place does nothing': (project.moveClip('p', 1), 'apb'),
+    };
+    for (final MapEntry(key: name, value: (moved, expected)) in cases.entries) {
+      expect(strip(moved), expected, reason: name);
+    }
+    expect(project.moveClip('p', 1), same(project));
+  });
 }

@@ -1,5 +1,7 @@
 package com.klipo.klipo_mobile.engine
 
+import kotlin.math.roundToLong
+
 /**
  * Technical description of a source video or picture. Times are in
  * microseconds; a picture has no duration (0) and is already upright.
@@ -36,8 +38,14 @@ data class EngineClip(
     /** Fade from black and silence at the start, and to them at the end; 0 means none. */
     val fadeInUs: Long = 0,
     val fadeOutUs: Long = 0,
+    /** Playback speed: 2 plays twice as fast, so the clip lasts half as long. */
+    val speed: Float = 1f,
 ) {
-    val durationUs get() = endUs - startUs
+    /** Length of the clip's range of its source. */
+    val sourceSpanUs get() = endUs - startUs
+
+    /** Length of the clip on the timeline, after its [speed]. */
+    val durationUs get() = if (speed == 1f) sourceSpanUs else (sourceSpanUs / speed.toDouble()).roundToLong()
     val hasFades get() = fadeInUs > 0 || fadeOutUs > 0
 }
 

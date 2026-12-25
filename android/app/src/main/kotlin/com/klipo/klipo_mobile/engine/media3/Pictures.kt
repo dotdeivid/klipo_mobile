@@ -8,6 +8,10 @@ import android.media.ExifInterface
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
+import androidx.media3.common.util.ExperimentalApi
+import androidx.media3.common.audio.SpeedProvider
+import androidx.media3.common.SpeedParameters
+import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.EditedMediaItem
 import com.klipo.klipo_mobile.engine.EngineClip
@@ -81,7 +85,7 @@ internal object Pictures {
 internal fun EngineClip.mediaItem(): MediaItem {
     val builder = MediaItem.Builder().setUri(sourceUri)
     return if (isImage) {
-        builder.setImageDurationMs(durationUs / 1000).build()
+        builder.setImageDurationMs(sourceSpanUs / 1000).build()
     } else {
         builder.setClippingConfiguration(
             MediaItem.ClippingConfiguration.Builder()
@@ -94,16 +98,34 @@ internal fun EngineClip.mediaItem(): MediaItem {
 
 /**
  * Starts an [EditedMediaItem] for the clip. A video declares its whole
- * source length (CompositionPlayer needs it); a picture lasts the clip's
- * length at [Pictures.FRAME_RATE].
+ * source length (CompositionPlayer needs it) and plays at its speed, keeping
+ * the pitch of its sound; a picture lasts the clip's length at
+ * [Pictures.FRAME_RATE].
  */
-@OptIn(UnstableApi::class)
+@OptIn(UnstableApi::class, ExperimentalApi::class)
 internal fun EngineClip.editedItem(declareDuration: Boolean): EditedMediaItem.Builder {
     val builder = EditedMediaItem.Builder(mediaItem())
     if (isImage) {
         builder.setFrameRate(Pictures.FRAME_RATE)
-    } else if (declareDuration) {
-        builder.setDurationUs(sourceDurationUs)
+        return builder
+    }
+    if (declareDuration) builder.setDurationUs(sourceDurationUs)
+    if (speed != 1f) {
+        builder.setSpeed(SpeedParameters(ConstantSpeed(speed), /* shouldMaintainPitch= */ true))
+        // Faster clips would otherwise have more frames per second than
+        // players and encoders handle.
+        if (speed > 1f) builder.setFrameRate(MAX_SPED_UP_FRAME_RATE)
     }
     return builder
+}
+
+/** Highest frame rate of a sped-up clip. */
+private const val MAX_SPED_UP_FRAME_RATE = 60
+
+/** The same [speed] all along. */
+@OptIn(UnstableApi::class)
+private class ConstantSpeed(private val speed: Float) : SpeedProvider {
+    override fun getSpeed(timeUs: Long) = speed
+
+    override fun getNextSpeedChangeTimeUs(timeUs: Long) = C.TIME_UNSET
 }

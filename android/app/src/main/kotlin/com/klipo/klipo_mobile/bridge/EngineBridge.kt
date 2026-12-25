@@ -224,6 +224,7 @@ class EngineBridge(
         isImage = isImage,
         fadeInUs = fadeInUs,
         fadeOutUs = fadeOutUs,
+        speed = speed.toFloat(),
     )
 
     private val previewListener = object : PreviewListener {

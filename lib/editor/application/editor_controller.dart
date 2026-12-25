@@ -209,6 +209,50 @@ class EditorController extends Notifier<EditorState> {
         ),
       );
 
+  /// Sets the speed of video clip [clipId], or of every video clip when
+  /// null. The playhead stays on the frame it shows. One history step.
+  void setSpeed(String? clipId, double speed, {required int playheadUs}) {
+    if (state.trim != null) return;
+    final project = state.project;
+    final edited = clipId == null
+        ? project.setSpeedOfAll(speed)
+        : project.setSpeed(clipId, speed);
+    if (identical(edited, project)) return;
+    final anchor = project.sourceAt(playheadUs);
+    state = EditorState(
+      history: state.history.commit(edited),
+      selectedClipId: state.selectedClipId,
+      focusUs: anchor == null ? null : edited.positionOf(anchor),
+    );
+  }
+
+  /// Places a copy of the selected clip or audio right after it and selects
+  /// the copy; the playhead stays.
+  void duplicateSelected() {
+    final clipId = state.selectedClipId;
+    if (state.trim != null || clipId == null) return;
+    final copyId = newClipId();
+    final edited = state.project.duplicate(clipId, newId: () => copyId);
+    if (identical(edited, state.project)) return;
+    state = EditorState(
+      history: state.history.commit(edited),
+      selectedClipId: copyId,
+    );
+  }
+
+  /// Moves video clip [clipId] to [toIndex] of the strip (see
+  /// [ProjectEdits.moveClip]), selects it and puts the playhead on its start.
+  void moveClip(String clipId, int toIndex) {
+    if (state.trim != null) return;
+    final edited = state.project.moveClip(clipId, toIndex);
+    if (identical(edited, state.project)) return;
+    state = EditorState(
+      history: state.history.commit(edited),
+      selectedClipId: clipId,
+      focusUs: edited.clipStartUs(edited.indexOfClip(clipId)),
+    );
+  }
+
   /// Silences or restores the sound of every video.
   void toggleVideoMuted() => _commitKeepingSelection(
     state.project.copyWith(videoMuted: !state.project.videoMuted),

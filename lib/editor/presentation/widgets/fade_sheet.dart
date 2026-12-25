@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../application/editor_controller.dart';
 import '../../domain/clip.dart' show Clip;
+
 import 'package:flutter/painting.dart' as painting;
+
 import '../../domain/project_edits.dart';
 
 /// Fade length used when a fade is turned on.

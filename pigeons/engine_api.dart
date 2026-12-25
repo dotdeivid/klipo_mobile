@@ -69,6 +69,7 @@ class ClipMessage {
     required this.isImage,
     required this.fadeInUs,
     required this.fadeOutUs,
+    required this.speed,
   });
 
   String sourceUri;
@@ -95,6 +96,10 @@ class ClipMessage {
   /// means none.
   int fadeInUs;
   int fadeOutUs;
+
+  /// Playback speed: 2 plays twice as fast, so the clip lasts half as long.
+  /// Fades are in timeline time, after the speed.
+  double speed;
 }
 
 /// Size of the video as it must be displayed (already rotated).

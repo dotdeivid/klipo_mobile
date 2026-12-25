@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -86,6 +88,21 @@ class _TimelineViewState extends ConsumerState<TimelineView>
   // Trim drag.
   double _trimStartFocalX = 0;
   int _trimBaseEdgeUs = 0;
+  double _trimSpeed = 1;
+
+  // Reorder drag: the clip held, where it was and where it would go.
+  String? _reorderId;
+  int _reorderFrom = 0;
+  int _reorderTo = 0;
+  double _reorderFingerX = 0;
+
+  /// Viewport x of the first square.
+  double _reorderRowLeft = 0;
+
+  /// False on the first frame, when the squares still have the clips'
+  /// sizes, so they shrink into place.
+  bool _reorderSettled = false;
+  Timer? _reorderScroll;
 
   int _reportedPositionUs = 0;
 
@@ -100,6 +117,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
 
   @override
   void dispose() {
+    _reorderScroll?.cancel();
     _fling.dispose();
     _follow.dispose();
     _scrollPx.dispose();
@@ -167,6 +185,10 @@ class _TimelineViewState extends ConsumerState<TimelineView>
             onScaleStart: _onScaleStart,
             onScaleUpdate: _onScaleUpdate,
             onScaleEnd: _onScaleEnd,
+            onLongPressStart: _onLongPressStart,
+            onLongPressMoveUpdate: _onLongPressMoveUpdate,
+            onLongPressEnd: (_) => _endReorder(),
+            onLongPressCancel: _endReorder,
             child: ClipRect(
               child: Stack(
                 children: [
@@ -188,12 +210,15 @@ class _TimelineViewState extends ConsumerState<TimelineView>
                   ),
                   // Outside the moving layer so they stay tappable wherever
                   // the strip is.
-                  Positioned.fill(
-                    child: AnimatedBuilder(
-                      animation: _scrollPx,
-                      builder: (context, _) => _buildStripButtons(),
+                  if (_reorderId == null)
+                    Positioned.fill(
+                      child: AnimatedBuilder(
+                        animation: _scrollPx,
+                        builder: (context, _) => _buildStripButtons(),
+                      ),
                     ),
-                  ),
+                  if (_reorderId != null)
+                    Positioned.fill(child: _buildReorder(shortEdgePx)),
                   const Center(child: _Playhead(height: _height)),
                 ],
               ),
@@ -230,7 +255,11 @@ class _TimelineViewState extends ConsumerState<TimelineView>
               ),
             ),
           ),
-        for (final span in _layout.visibleClips(fromPx, toPx))
+        // While reordering, the clips are drawn as squares instead.
+        for (final span
+            in _reorderId == null
+                ? _layout.visibleClips(fromPx, toPx)
+                : const <ClipSpan>[])
           _spanBox(
             span,
             top: _stripTop,
@@ -351,6 +380,14 @@ class _TimelineViewState extends ConsumerState<TimelineView>
                   (span.clip.id == _selectedClipId ? _handleWidthPx + 4 : 4),
               bottom: 4,
               child: _VolumeBadge(span.clip),
+            ),
+          if (span.clip.speed != 1)
+            Positioned(
+              left:
+                  span.activeLeftPx +
+                  (span.clip.id == _selectedClipId ? _handleWidthPx + 4 : 4),
+              bottom: 4,
+              child: _Badge(child: Text(formatSpeed(span.clip.speed))),
             ),
           if (span.clip.id == _selectedClipId) ...[
             Positioned(
@@ -479,6 +516,161 @@ class _TimelineViewState extends ConsumerState<TimelineView>
 
   // Gestures
 
+  // Reordering
+
+  static const _reorderGapPx = 6.0;
+  static const _reorderEdgePx = 48.0;
+  static const _reorderScrollPxPerTick = 10.0;
+
+  double get _squareStepPx => _stripHeight + _reorderGapPx;
+
+  /// Holding a video clip lifts it: every clip shrinks to a square and the
+  /// held one follows the finger until it is dropped.
+  void _onLongPressStart(LongPressStartDetails details) {
+    final project = _layout.project;
+    final y = details.localPosition.dy;
+    if (_trimming ||
+        project.clips.length < 2 ||
+        y < _stripTop ||
+        y > _stripTop + _stripHeight) {
+      return;
+    }
+    final x = _timelineX(details.localPosition);
+    if (x < 0 || x >= _layout.totalWidthPx) return;
+    final location = project.locate((x / _layout.pxPerUs).round());
+    if (location == null) return;
+    _stopFling();
+    _follow.stop();
+    ref.read(playbackProvider.notifier).pause();
+    HapticFeedback.mediumImpact();
+    final fingerX = details.localPosition.dx;
+    setState(() {
+      _reorderId = project.clips[location.clipIndex].id;
+      _reorderFrom = location.clipIndex;
+      _reorderTo = location.clipIndex;
+      _reorderFingerX = fingerX;
+      // The held clip's square starts under the finger.
+      _reorderRowLeft =
+          fingerX - location.clipIndex * _squareStepPx - _stripHeight / 2;
+      _reorderSettled = false;
+    });
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _reorderId != null) {
+        setState(() => _reorderSettled = true);
+      }
+    });
+    _reorderScroll = Timer.periodic(
+      const Duration(milliseconds: 16),
+      (_) => _scrollReorderRow(),
+    );
+  }
+
+  void _onLongPressMoveUpdate(LongPressMoveUpdateDetails details) {
+    if (_reorderId == null) return;
+    setState(() {
+      _reorderFingerX = details.localPosition.dx;
+      _reorderTo = _reorderTarget();
+    });
+  }
+
+  /// With the finger near an edge, moves the row the other way so far
+  /// clips come into reach.
+  void _scrollReorderRow() {
+    if (_reorderId == null) return;
+    final count = _layout.project.clips.length;
+    final rowWidthPx = count * _squareStepPx - _reorderGapPx;
+    double delta = 0;
+    if (_reorderFingerX < _reorderEdgePx) {
+      delta = _reorderScrollPxPerTick;
+    } else if (_reorderFingerX > _viewportWidth - _reorderEdgePx) {
+      delta = -_reorderScrollPxPerTick;
+    }
+    if (delta == 0) return;
+    // Keep the row's ends reachable, never scrolled past them.
+    final minLeft = math.min(
+      _reorderEdgePx,
+      _viewportWidth - _reorderEdgePx - rowWidthPx,
+    );
+    final left = (_reorderRowLeft + delta).clamp(minLeft, _reorderEdgePx);
+    if (left == _reorderRowLeft) return;
+    setState(() {
+      _reorderRowLeft = left;
+      _reorderTo = _reorderTarget();
+    });
+  }
+
+  /// Index the held clip would take if dropped now.
+  int _reorderTarget() {
+    final count = _layout.project.clips.length;
+    final slot =
+        (_reorderFingerX - _reorderRowLeft - _stripHeight / 2) / _squareStepPx;
+    return slot.round().clamp(0, count - 1);
+  }
+
+  void _endReorder() {
+    final clipId = _reorderId;
+    if (clipId == null) return;
+    _reorderScroll?.cancel();
+    _reorderScroll = null;
+    final to = _reorderTo;
+    setState(() => _reorderId = null);
+    if (to != _reorderFrom) {
+      ref.read(editorProvider.notifier).moveClip(clipId, to);
+    }
+  }
+
+  /// The clips as squares in a row, the held one under the finger and the
+  /// others making room where it would go.
+  Widget _buildReorder(int shortEdgePx) {
+    final project = _layout.project;
+    final clips = project.clips;
+    final stripLeftPx = _halfViewport - _scrollPx.value;
+    final squares = <Widget>[];
+    var rest = 0;
+    for (var i = 0; i < clips.length; i++) {
+      final clip = clips[i];
+      if (clip.id == _reorderId) continue;
+      final slot = rest < _reorderTo ? rest : rest + 1;
+      rest++;
+      squares.add(
+        AnimatedPositioned(
+          key: ValueKey(clip.id),
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          left: _reorderSettled
+              ? _reorderRowLeft + slot * _squareStepPx
+              : stripLeftPx + project.clipStartUs(i) * _layout.pxPerUs,
+          top: _stripTop,
+          width: _reorderSettled
+              ? _stripHeight
+              : clip.durationUs * _layout.pxPerUs - 2 * _clipGapPx,
+          height: _stripHeight,
+          child: _ReorderSquare(clip: clip, shortEdgePx: shortEdgePx),
+        ),
+      );
+    }
+    final held = clips[_reorderFrom];
+    squares.add(
+      AnimatedPositioned(
+        key: ValueKey(held.id),
+        // Follows the finger at once; only the first shrink is animated.
+        duration: _reorderSettled
+            ? Duration.zero
+            : const Duration(milliseconds: 180),
+        left: _reorderSettled
+            ? _reorderFingerX - _stripHeight / 2
+            : stripLeftPx + project.clipStartUs(_reorderFrom) * _layout.pxPerUs,
+        top: _stripTop - 6,
+        width: _reorderSettled
+            ? _stripHeight
+            : held.durationUs * _layout.pxPerUs - 2 * _clipGapPx,
+        height: _stripHeight,
+        child: _ReorderSquare(clip: held, shortEdgePx: shortEdgePx, held: true),
+      ),
+    );
+    return Stack(clipBehavior: Clip.none, children: squares);
+  }
+
   void _onTapUp(TapUpDetails details) {
     final notifier = ref.read(editorProvider.notifier);
     final x = _timelineX(details.localPosition);
@@ -545,6 +737,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
       final clip = _layout.project.findClip(clipId)!;
       _trimStartFocalX = details.localFocalPoint.dx;
       _trimBaseEdgeUs = edge == TrimEdge.start ? clip.startUs : clip.endUs;
+      _trimSpeed = clip.speed;
       ref.read(editorProvider.notifier).beginTrim(clipId, edge);
       return;
     }
@@ -583,7 +776,8 @@ class _TimelineViewState extends ConsumerState<TimelineView>
   void _updateTrim(double focalX) {
     if (ref.read(editorProvider).trim == null) return;
     final pxPerUs = _layout.pxPerUs;
-    final dxUs = ((focalX - _trimStartFocalX) / pxPerUs).round();
+    // The edge is in source time, which passes faster on a faster clip.
+    final dxUs = ((focalX - _trimStartFocalX) / pxPerUs * _trimSpeed).round();
     // Clips keep their positions during the drag, so the handle simply
     // follows the finger.
     ref.read(editorProvider.notifier).updateTrim(_trimBaseEdgeUs + dxUs);
@@ -1065,6 +1259,44 @@ class _TrimHandle extends StatelessWidget {
               borderRadius: BorderRadius.circular(1),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A clip shrunk to a square while reordering: its first frame, raised and
+/// outlined when it is the [held] one.
+class _ReorderSquare extends StatelessWidget {
+  const _ReorderSquare({
+    required this.clip,
+    required this.shortEdgePx,
+    this.held = false,
+  });
+
+  final domain.Clip clip;
+  final int shortEdgePx;
+  final bool held;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(6),
+        border: held ? Border.all(color: colors.primary, width: 2) : null,
+        boxShadow: held
+            ? const [BoxShadow(color: Color(0x66000000), blurRadius: 8)]
+            : null,
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(6),
+        child: ThumbnailTile(
+          uri: clip.sourceUri,
+          timeUs: clip.isImage ? 0 : clip.startUs,
+          minShortEdgePx: shortEdgePx,
+          exact: false,
         ),
       ),
     );
