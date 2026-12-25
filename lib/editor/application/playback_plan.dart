@@ -92,14 +92,8 @@ class PlaybackPlan {
       a.timelineStartUs == b.timelineStartUs &&
       a.transform == b.transform &&
       a.isImage == b.isImage &&
-      a.fadeInUs == b.fadeInUs &&
-      a.fadeOutUs == b.fadeOutUs &&
-      a.speed == b.speed &&
-      a.speedRampInUs == b.speedRampInUs &&
-      a.speedRampInSpeed == b.speedRampInSpeed &&
-      a.speedRampInStartSpeed == b.speedRampInStartSpeed &&
-      a.speedRampOutUs == b.speedRampOutUs &&
-      a.speedRampOutSpeed == b.speedRampOutSpeed;
+      a.fades == b.fades &&
+      a.speed == b.speed;
 
   static bool _sameLists(
     List<PlaybackItem> a,
@@ -133,20 +127,20 @@ class PlaybackPlan {
           (!placed || last.timelineStartUs + last.durationUs == timelineUs) &&
           !last.isImage &&
           !clip.isImage &&
-          last.fadeOutUs == 0 &&
-          clip.fadeInUs == 0 &&
-          last.speedRampOutUs == 0 &&
-          clip.speedRampInUs == 0 &&
+          last.fades.outUs == 0 &&
+          clip.fades.inUs == 0 &&
+          last.speed.rampOutUs == 0 &&
+          clip.speed.rampInUs == 0 &&
           last.sourceUri == clip.sourceUri &&
           last.endUs == clip.startUs &&
-          last.bodySpeed == clip.curve.bodySpeed &&
+          last.bodySpeed == clip.speed.bodySpeed &&
           last.volume == volume &&
           (!withTransforms || last.transform == clip.transform)) {
         items.last = last.cutAt(
           clip.endUs,
-          fadeOutUs: clip.fadeOutUs,
-          speedRampOutUs: clip.speedRampOutUs,
-          speedRampOutSpeed: clip.speedRampOutSpeed,
+          fadeOutUs: clip.fades.outUs,
+          rampOutUs: clip.speed.rampOutUs,
+          rampOutSpeed: clip.speed.rampOutSpeed,
         );
       } else {
         items.add(
@@ -159,14 +153,8 @@ class PlaybackPlan {
             transform: withTransforms ? clip.transform : ClipTransform.identity,
             volume: volume,
             isImage: clip.isImage,
-            fadeInUs: clip.fadeInUs,
-            fadeOutUs: clip.fadeOutUs,
+            fades: clip.fades,
             speed: clip.speed,
-            speedRampInUs: clip.speedRampInUs,
-            speedRampInSpeed: clip.speedRampInSpeed,
-            speedRampInStartSpeed: clip.speedRampInStartSpeed,
-            speedRampOutUs: clip.speedRampOutUs,
-            speedRampOutSpeed: clip.speedRampOutSpeed,
           ),
         );
       }

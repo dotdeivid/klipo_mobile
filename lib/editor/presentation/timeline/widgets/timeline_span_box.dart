@@ -47,7 +47,7 @@ class TimelineSpanBox extends StatelessWidget {
         clipBehavior: Clip.none,
         children: [
           Positioned.fill(child: content),
-          if (span.clip.fadeInUs > 0 || span.clip.fadeOutUs > 0)
+          if (!span.clip.fades.isNone)
             Positioned(
               left: span.activeLeftPx,
               width: span.activeRightPx - span.activeLeftPx,
@@ -56,8 +56,8 @@ class TimelineSpanBox extends StatelessWidget {
               child: IgnorePointer(
                 child: CustomPaint(
                   painter: FadePainter(
-                    fadeInPx: span.clip.fadeInUs * pxPerUs,
-                    fadeOutPx: span.clip.fadeOutUs * pxPerUs,
+                    fadeInPx: span.clip.fades.inUs * pxPerUs,
+                    fadeOutPx: span.clip.fades.outUs * pxPerUs,
                   ),
                 ),
               ),
@@ -95,13 +95,13 @@ class TimelineSpanBox extends StatelessWidget {
               bottom: 4,
               child: VolumeBadge(span.clip),
             ),
-          if (SpeedBadge.shows(span.clip.curve.bodySpeed))
+          if (SpeedBadge.shows(span.clip.speed.bodySpeed))
             Positioned(
               left:
                   span.activeLeftPx +
                   (selected ? handleWidthPx + badgeGapPx : 4),
               bottom: 4,
-              child: SpeedBadge(span.clip.curve.bodySpeed),
+              child: SpeedBadge(span.clip.speed.bodySpeed),
             ),
           if (selected) ...[
             Positioned(

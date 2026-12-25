@@ -185,7 +185,8 @@ void main() {
     final plan = PlaybackPlan.of(project);
     expect(
       plan.items.map(
-        (i) => (i.sourceUri, i.isImage, i.durationUs, i.fadeInUs, i.fadeOutUs),
+        (i) =>
+            (i.sourceUri, i.isImage, i.durationUs, i.fades.inUs, i.fades.outUs),
       ),
       [
         ('content://v', false, 5000000, 0, 1000000),
@@ -206,7 +207,8 @@ void main() {
     final plan = PlaybackPlan.of(project);
     expect(
       plan.items.map(
-        (i) => (i.startUs, i.endUs, i.timelineStartUs, i.durationUs, i.speed),
+        (i) =>
+            (i.startUs, i.endUs, i.timelineStartUs, i.durationUs, i.speed.base),
       ),
       [
         (0, 4000000, 0, 4000000, 1.0),

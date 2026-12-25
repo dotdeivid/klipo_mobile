@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import '../../engine/generated/engine_api.g.dart'
     show ClipMessage, SpeedStepMessage;
+import '../domain/clip_fades.dart';
+import '../domain/clip_speed.dart';
 import '../domain/clip_transform.dart';
 import '../domain/speed_curve.dart';
 
@@ -18,14 +20,8 @@ class PlaybackItem {
     this.transform = ClipTransform.identity,
     this.volume = 1,
     this.isImage = false,
-    this.fadeInUs = 0,
-    this.fadeOutUs = 0,
-    this.speed = 1,
-    this.speedRampInUs = 0,
-    this.speedRampInSpeed = 1,
-    this.speedRampInStartSpeed = 1,
-    this.speedRampOutUs = 0,
-    this.speedRampOutSpeed = 1,
+    this.fades = ClipFades.none,
+    this.speed = ClipSpeed.none,
   });
 
   final String sourceUri;
@@ -36,17 +32,11 @@ class PlaybackItem {
   final ClipTransform transform;
   final double volume;
   final bool isImage;
-  final int fadeInUs;
-  final int fadeOutUs;
-  final double speed;
-  final int speedRampInUs;
-  final double speedRampInSpeed;
-  final double speedRampInStartSpeed;
-  final int speedRampOutUs;
-  final double speedRampOutSpeed;
+  final ClipFades fades;
+  final ClipSpeed speed;
 
-  /// Speed of the middle of the item (see [SpeedCurve.bodySpeed]).
-  double get bodySpeed => speedRampInUs > 0 ? speedRampInSpeed : speed;
+  /// Speed of the middle of the item (see [ClipSpeed.bodySpeed]).
+  double get bodySpeed => speed.bodySpeed;
 
   /// Length on the timeline, after the [speed] and its ramps.
   int get durationUs => _curve(endUs).durationUs;
@@ -55,40 +45,21 @@ class PlaybackItem {
   int sourceOffset(int timelineUs) => _curve(endUs).sourceAt(timelineUs);
 
   /// The speed curve of this item's range cut at [endUs].
-  SpeedCurve _curve(int endUs, {int? rampOutUs, double? rampOutSpeed}) =>
-      SpeedCurve(
-        sourceSpanUs: endUs - startUs,
-        speed: speed,
-        rampInUs: speedRampInUs,
-        rampInSpeed: speedRampInSpeed,
-        rampInStartSpeed: speedRampInStartSpeed,
-        rampOutUs: rampOutUs ?? speedRampOutUs,
-        rampOutSpeed: rampOutSpeed ?? speedRampOutSpeed,
-      );
+  SpeedCurve _curve(int endUs) => speed.curveFor(endUs - startUs);
 
-  /// The same item ending at [endUs] of its source, with [fadeOutUs] and
-  /// [speedRampOutUs] at its new end; the fade in is shortened if it no
-  /// longer fits.
+  /// The same item ending at [endUs] of its source, with [fadeOutUs] and the
+  /// ramp out ([rampOutUs] to [rampOutSpeed]) at its new end; the fade in is
+  /// shortened if it no longer fits.
   PlaybackItem cutAt(
     int endUs, {
     required int fadeOutUs,
-    int speedRampOutUs = 0,
-    double speedRampOutSpeed = 1,
+    int rampOutUs = 0,
+    double rampOutSpeed = 1,
   }) {
-    final (rampIn, rampOut) = SpeedCurve.clampRamps(
-      sourceSpanUs: endUs - startUs,
-      speed: speed,
-      inUs: speedRampInUs,
-      inSpeed: speedRampInSpeed,
-      inStartSpeed: speedRampInStartSpeed,
-      outUs: speedRampOutUs,
-      outSpeed: speedRampOutSpeed,
-    );
-    final length = _curve(
-      endUs,
-      rampOutUs: rampOut,
-      rampOutSpeed: speedRampOutSpeed,
-    ).durationUs;
+    final newSpeed = speed
+        .copyWith(rampOutUs: rampOutUs, rampOutSpeed: rampOutSpeed)
+        .fitTo(endUs - startUs);
+    final length = newSpeed.curveFor(endUs - startUs).durationUs;
     final fadeOut = math.min(fadeOutUs, length);
     return PlaybackItem(
       sourceUri: sourceUri,
@@ -99,14 +70,11 @@ class PlaybackItem {
       transform: transform,
       volume: volume,
       isImage: isImage,
-      fadeInUs: math.min(fadeInUs, length - fadeOut),
-      fadeOutUs: fadeOut,
-      speed: speed,
-      speedRampInUs: rampIn,
-      speedRampInSpeed: speedRampInSpeed,
-      speedRampInStartSpeed: speedRampInStartSpeed,
-      speedRampOutUs: rampOut,
-      speedRampOutSpeed: speedRampOutSpeed,
+      fades: ClipFades(
+        inUs: math.min(fades.inUs, length - fadeOut),
+        outUs: fadeOut,
+      ),
+      speed: newSpeed,
     );
   }
 
@@ -128,9 +96,9 @@ class PlaybackItem {
       offsetX: transform.offsetX,
       offsetY: transform.offsetY,
       isImage: isImage,
-      fadeInUs: fadeInUs,
-      fadeOutUs: fadeOutUs,
-      speed: speed,
+      fadeInUs: fades.inUs,
+      fadeOutUs: fades.outUs,
+      speed: speed.base,
       durationUs: curve.durationUs,
       maxSpeed: curve.maxSpeed,
       speedSteps: [
@@ -151,14 +119,8 @@ class PlaybackItem {
       other.transform == transform &&
       other.volume == volume &&
       other.isImage == isImage &&
-      other.fadeInUs == fadeInUs &&
-      other.fadeOutUs == fadeOutUs &&
-      other.speed == speed &&
-      other.speedRampInUs == speedRampInUs &&
-      other.speedRampInSpeed == speedRampInSpeed &&
-      other.speedRampInStartSpeed == speedRampInStartSpeed &&
-      other.speedRampOutUs == speedRampOutUs &&
-      other.speedRampOutSpeed == speedRampOutSpeed;
+      other.fades == fades &&
+      other.speed == speed;
 
   @override
   int get hashCode => Object.hash(
@@ -169,13 +131,7 @@ class PlaybackItem {
     transform,
     volume,
     isImage,
-    fadeInUs,
-    fadeOutUs,
+    fades,
     speed,
-    speedRampInUs,
-    speedRampInSpeed,
-    speedRampInStartSpeed,
-    speedRampOutUs,
-    speedRampOutSpeed,
   );
 }

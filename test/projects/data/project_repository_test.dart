@@ -142,12 +142,12 @@ void main() {
       reason: 'ranges, transforms, sound, pictures, fades, speed',
     );
     expect(
-      (restored.clips[1].speedRampInUs, restored.clips[1].speedRampOutSpeed),
+      (restored.clips[1].speed.rampInUs, restored.clips[1].speed.rampOutSpeed),
       (1500000, 0.5),
       reason: 'version 7 speed ramps',
     );
     expect(
-      listed.last.project.clips.single.speedRampInUs,
+      listed.last.project.clips.single.speed.rampInUs,
       0,
       reason: 'version 4: no ramps',
     );
@@ -179,9 +179,11 @@ void main() {
       sourceDurationUs: 10000000,
       startUs: 0,
       endUs: 10000000,
-      speedRampInUs: 1000000,
-      speedRampInSpeed: 2,
-      speedRampInStartSpeed: 1.5,
+      speed: const ClipSpeed(
+        rampInUs: 1000000,
+        rampInSpeed: 2,
+        rampInStartSpeed: 1.5,
+      ),
     );
     final encoded = ProjectCodec.encode(
       SavedProject(
@@ -192,7 +194,7 @@ void main() {
     );
     expect(encoded['version'], 8);
     expect(
-      ProjectCodec.decode(encoded).project.clips.single.speedRampInStartSpeed,
+      ProjectCodec.decode(encoded).project.clips.single.speed.rampInStartSpeed,
       1.5,
     );
     final v7Clip = Map.of(
@@ -203,7 +205,7 @@ void main() {
       'version': 7,
       'clips': [v7Clip],
     });
-    expect(v7.project.clips.single.speedRampInStartSpeed, 1);
+    expect(v7.project.clips.single.speed.rampInStartSpeed, 1);
 
     await repository.delete('new');
     expect((await repository.list()).map((p) => p.id), ['old', 'v1', 'v4']);

@@ -40,13 +40,13 @@ class _SpeedSheetState extends ConsumerState<_SpeedSheet> {
     final clipId = widget.clipId;
     final speed = clipId == null
         ? project.commonSpeed ?? 1
-        : project.findClip(clipId)?.speed ?? 1;
+        : project.findClip(clipId)?.speed.base ?? 1;
     final stop = _dragging ?? _nearestStop(speed);
     // The start effect's speed governs the body of the clip: specific
     // settings take priority over general ones.
     final overridden = clipId == null
-        ? project.clips.any((c) => c.speedRampInUs > 0)
-        : (project.findClip(clipId)?.speedRampInUs ?? 0) > 0;
+        ? project.clips.any((c) => c.speed.rampInUs > 0)
+        : (project.findClip(clipId)?.speed.rampInUs ?? 0) > 0;
 
     return SafeArea(
       child: Padding(
