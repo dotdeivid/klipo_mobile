@@ -129,6 +129,7 @@ class PlaybackController extends Notifier<PlaybackViewState> {
         // Same playlist (e.g. a clip was only moved on the canvas, or only
         // the sound changed): keep the player as is, at most move the
         // playhead and change the volumes.
+        if (!plan.sameFiltersAs(_requestedPlan)) _setFilters(plan);
         if (!plan.sameItemsAs(_requestedPlan) || muted != _requestedMuted) {
           _setVolumes(plan, muted);
         }
@@ -214,6 +215,16 @@ class PlaybackController extends Notifier<PlaybackViewState> {
         audioVolumes: [for (final item in plan.audioItems) item.volume],
         muted: muted,
       );
+    });
+  }
+
+  /// Applies the color filters of [plan], whose ranges are the loaded ones,
+  /// without reloading.
+  void _setFilters(PlaybackPlan plan) {
+    _requestedPlan = plan;
+    _enqueue(() {
+      _loadedPlan = plan;
+      return _engine.setFilters([for (final item in plan.items) item.lutAsset]);
     });
   }
 

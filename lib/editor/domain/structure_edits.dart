@@ -93,6 +93,7 @@ extension StructureEdits on Project {
       transform: old.transform,
       volume: old.volume,
       fades: old.fades,
+      filter: old.filter,
     );
     if (slot.isAudio) {
       // Keeps its start; a longer piece pushes the following audios.

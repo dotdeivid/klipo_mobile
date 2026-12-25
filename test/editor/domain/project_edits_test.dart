@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:klipo_mobile/editor/application/playback_plan.dart';
 import 'package:klipo_mobile/editor/domain/clip.dart';
 import 'package:klipo_mobile/editor/domain/canvas_format.dart';
 import 'package:klipo_mobile/editor/domain/project.dart';
@@ -659,4 +660,35 @@ void main() {
       expect(entry.value.$1, entry.value.$2, reason: entry.key);
     }
   });
+
+  test(
+    'filters are set per clip or for all and follow split and duplicate',
+    () {
+      final project = Project([fakeClip(id: 'a'), fakeClip(id: 'b')]);
+      List<String?> filters(Project p) => [for (final c in p.clips) c.filter];
+
+      final one = project.setFilter('a', 'bw_1');
+      expect(filters(one), ['bw_1', null]);
+      expect(filters(one.setFilter('a', null)), [null, null]);
+      expect(filters(project.setFilterOfAll('mood_2')), ['mood_2', 'mood_2']);
+      expect(project.setFilter('missing', 'bw_1'), project);
+
+      final split = one.splitAt(4000000, newId: () => 'a2');
+      expect(filters(split), ['bw_1', 'bw_1', null]);
+      expect(filters(one.duplicate('a', newId: () => 'a3')), [
+        'bw_1',
+        'bw_1',
+        null,
+      ]);
+
+      // Parts of a split keep playing as one item only with the same filter.
+      expect(PlaybackPlan.of(split).items, hasLength(2));
+      final differing = split.setFilter('a2', 'bw_2');
+      expect(PlaybackPlan.of(differing).items, hasLength(3));
+      expect(
+        PlaybackPlan.of(differing).items[1].toMessage().lutAsset,
+        'assets/filters/luts/bw_2.png',
+      );
+    },
+  );
 }

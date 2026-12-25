@@ -108,6 +108,10 @@ internal class Media3Preview(
     @Volatile
     private var gains = Gains(FloatArray(0), FloatArray(0), muted = false)
 
+    /** LUT asset of each clip's filter, read live by its effect on every frame. */
+    @Volatile
+    private var filters: Array<String?> = emptyArray()
+
     private class Gains(val clips: FloatArray, val audios: FloatArray, val muted: Boolean) {
         fun clip(index: Int) = if (muted) 0f else clips.getOrElse(index) { 1f }
         fun audio(index: Int) = audios.getOrElse(index) { 1f }
@@ -136,6 +140,7 @@ internal class Media3Preview(
             FloatArray(audios.size) { audios[it].volume },
             gains.muted,
         )
+        filters = Array(clips.size) { clips[it].lutAsset }
         val starts = timelineStarts(clips)
         timeline.starts = starts
         // The scrubber's player cannot draw pictures on a surface: dragging
@@ -145,7 +150,7 @@ internal class Media3Preview(
             videos.forEachIndexed { scrubIndex, clipIndex -> indices[clipIndex] = scrubIndex }
         }
         canScrub = videos.isNotEmpty()
-        scrubber.setClips(videos.map { clips[it] })
+        scrubber.setClips(videos.map { clips[it] }, size)
         // The previous composition, and the surface it held, are replaced.
         if (producer == ScrubProducer.COMPOSITION) producer = ScrubProducer.NONE
         if (size != outputSize) {
@@ -159,6 +164,8 @@ internal class Media3Preview(
             presentation,
             clipGain = { gains.clip(it) },
             audioGain = { gains.audio(it) },
+            // Every clip gets a live filter, so choosing one never reloads.
+            lutEffect = { index -> LiveColorLut(context) { filters.getOrNull(index) } },
         )
         this.composition = composition
         start(composition, timeline.globalMs(clipIndex, positionInClipUs))
@@ -274,6 +281,22 @@ internal class Media3Preview(
 
     override fun setVolumes(volumes: List<Float>, audioVolumes: List<Float>, muted: Boolean) {
         gains = Gains(volumes.toFloatArray(), audioVolumes.toFloatArray(), muted)
+    }
+
+    override fun setFilters(lutAssets: List<String?>) {
+        // Decoded here, so the GL thread only uploads them.
+        lutAssets.forEach { asset -> asset?.let { FilterLuts.bitmap(context, it) } }
+        filters = lutAssets.toTypedArray()
+        scrubber.setFilters(scrubIndices.indices.filter { scrubIndices[it] >= 0 }.map { lutAssets.getOrNull(it) })
+        // A paused player shows its last frame until asked for a new one, and
+        // ignores a seek to the millisecond it is at: seeking 1 ms away draws
+        // the same frame again, with the new filter.
+        if (!playWhenReady && !scrubbing) {
+            slot?.exec {
+                val positionMs = player.currentPosition
+                player.seekTo(if (positionMs > 0) positionMs - 1 else positionMs + 1)
+            }
+        }
     }
 
     override fun releaseDecoders() {

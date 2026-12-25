@@ -79,6 +79,12 @@ interface VideoPreview {
      */
     fun setVolumes(volumes: List<Float>, audioVolumes: List<Float>, muted: Boolean)
 
+    /**
+     * Changes the color filter (LUT asset or null) of each clip of the last
+     * [setClips] without interrupting playback.
+     */
+    fun setFilters(lutAssets: List<String?>)
+
     /** Stops playback and frees its decoders; [setClips] prepares it again. */
     fun releaseDecoders()
 

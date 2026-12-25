@@ -257,6 +257,14 @@ class EditorController extends Notifier<EditorState> {
   void setVolume(String clipId, double volume) =>
       _commitKeepingSelection(state.project.setVolume(clipId, volume));
 
+  /// Sets the color filter of video clip [clipId], or of every video clip
+  /// when null; a null [filter] removes it. One history step.
+  void setFilter(String? clipId, String? filter) => _commitKeepingSelection(
+    clipId == null
+        ? state.project.setFilterOfAll(filter)
+        : state.project.setFilter(clipId, filter),
+  );
+
   /// Sets the fades of a clip or audio (see [ProjectEdits.setFades]).
   void setFades(String clipId, {int? fadeInUs, int? fadeOutUs}) =>
       _commitKeepingSelection(

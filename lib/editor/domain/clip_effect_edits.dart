@@ -6,7 +6,7 @@ import 'project.dart';
 import 'project_edit_support.dart';
 import 'speed_curve.dart';
 
-/// Per-clip effects: placement, volume, fades and speed.
+/// Per-clip effects: placement, volume, fades, speed and color filter.
 extension ClipEffectEdits on Project {
   /// Places clip [clipId] on the canvas with [transform].
   Project setTransform(String clipId, ClipTransform transform) =>
@@ -32,6 +32,28 @@ extension ClipEffectEdits on Project {
           fades: ClipFades(inUs: fadeIn, outUs: fadeOut),
         );
       });
+
+  /// Sets the color filter of video clip or picture [clipId]; null removes
+  /// it. Audios have no picture to filter.
+  Project setFilter(String clipId, String? filter) {
+    if (indexOfClip(clipId) < 0) return this;
+    return replaceItem(
+      clipId,
+      (clip) => clip.copyWith(filter: filter, clearFilter: filter == null),
+    );
+  }
+
+  /// Sets the color filter of every video clip and picture.
+  Project setFilterOfAll(String? filter) {
+    final edited = [
+      for (final clip in clips)
+        clip.copyWith(filter: filter, clearFilter: filter == null),
+    ];
+    for (var i = 0; i < clips.length; i++) {
+      if (edited[i] != clips[i]) return copyWith(clips: edited);
+    }
+    return this;
+  }
 
   /// Sets the speed of video clip [clipId], clamped to
   /// [minClipSpeed]..[maxClipSpeed]. Pictures and audios keep theirs.

@@ -1,0 +1,418 @@
+{
+  "categories": [
+    {
+      "id": "bw",
+      "name": "Blanco y negro",
+      "filters": [
+        {
+          "id": "bw_1",
+          "name": "B/N 1"
+        },
+        {
+          "id": "bw_2",
+          "name": "B/N 2"
+        },
+        {
+          "id": "bw_3",
+          "name": "B/N 3"
+        },
+        {
+          "id": "bw_4",
+          "name": "B/N 4"
+        },
+        {
+          "id": "bw_5",
+          "name": "B/N 5"
+        },
+        {
+          "id": "bw_6",
+          "name": "B/N 6"
+        },
+        {
+          "id": "bw_7",
+          "name": "B/N 7"
+        },
+        {
+          "id": "bw_8",
+          "name": "B/N 8"
+        },
+        {
+          "id": "bw_9",
+          "name": "B/N 9"
+        },
+        {
+          "id": "bw_10",
+          "name": "B/N 10"
+        }
+      ]
+    },
+    {
+      "id": "cinematic",
+      "name": "Cinemático",
+      "filters": [
+        {
+          "id": "cinematic_1",
+          "name": "Cine 1"
+        },
+        {
+          "id": "cinematic_2",
+          "name": "Cine 2"
+        },
+        {
+          "id": "cinematic_3",
+          "name": "Cine 3"
+        },
+        {
+          "id": "cinematic_4",
+          "name": "Cine 4"
+        },
+        {
+          "id": "cinematic_5",
+          "name": "Cine 5"
+        },
+        {
+          "id": "cinematic_6",
+          "name": "Cine 6"
+        },
+        {
+          "id": "cinematic_7",
+          "name": "Cine 7"
+        },
+        {
+          "id": "cinematic_8",
+          "name": "Cine 8"
+        },
+        {
+          "id": "cinematic_9",
+          "name": "Cine 9"
+        },
+        {
+          "id": "cinematic_10",
+          "name": "Cine 10"
+        }
+      ]
+    },
+    {
+      "id": "mood",
+      "name": "Color y ambiente",
+      "filters": [
+        {
+          "id": "mood_amber_aqua",
+          "name": "Amber & Aqua"
+        },
+        {
+          "id": "mood_bloom",
+          "name": "Bloom"
+        },
+        {
+          "id": "mood_dark_moody",
+          "name": "Dark & Moody"
+        },
+        {
+          "id": "mood_golden_hour",
+          "name": "Golden Hour"
+        },
+        {
+          "id": "mood_heatwave",
+          "name": "Heatwave"
+        },
+        {
+          "id": "mood_honey_glow",
+          "name": "Honey Glow"
+        },
+        {
+          "id": "mood_lush_nature",
+          "name": "Lush Nature"
+        },
+        {
+          "id": "mood_moody_forest",
+          "name": "Moody Forest"
+        },
+        {
+          "id": "mood_super_vivid",
+          "name": "Super Vivid"
+        },
+        {
+          "id": "mood_urban_pop",
+          "name": "Urban Pop"
+        }
+      ]
+    },
+    {
+      "id": "boost",
+      "name": "Color intenso",
+      "filters": [
+        {
+          "id": "boost_aqua",
+          "name": "Aqua"
+        },
+        {
+          "id": "boost_aqua_and_orange_dark",
+          "name": "Aqua and Orange Dark"
+        },
+        {
+          "id": "boost_blues",
+          "name": "Blues"
+        },
+        {
+          "id": "boost_earth_tone_boost",
+          "name": "Earth Tone Boost"
+        },
+        {
+          "id": "boost_green_blues",
+          "name": "Green Blues"
+        },
+        {
+          "id": "boost_green_yellow",
+          "name": "Green Yellow"
+        },
+        {
+          "id": "boost_oranges",
+          "name": "Oranges"
+        },
+        {
+          "id": "boost_purple",
+          "name": "Purple"
+        },
+        {
+          "id": "boost_reds",
+          "name": "Reds"
+        },
+        {
+          "id": "boost_reds_oranges_yellows",
+          "name": "Reds Oranges Yellows"
+        }
+      ]
+    },
+    {
+      "id": "landscape",
+      "name": "Paisaje",
+      "filters": [
+        {
+          "id": "landscape_1",
+          "name": "Paisaje 1"
+        },
+        {
+          "id": "landscape_2",
+          "name": "Paisaje 2"
+        },
+        {
+          "id": "landscape_3",
+          "name": "Paisaje 3"
+        },
+        {
+          "id": "landscape_4",
+          "name": "Paisaje 4"
+        },
+        {
+          "id": "landscape_5",
+          "name": "Paisaje 5"
+        },
+        {
+          "id": "landscape_6",
+          "name": "Paisaje 6"
+        },
+        {
+          "id": "landscape_7",
+          "name": "Paisaje 7"
+        },
+        {
+          "id": "landscape_8",
+          "name": "Paisaje 8"
+        },
+        {
+          "id": "landscape_9",
+          "name": "Paisaje 9"
+        },
+        {
+          "id": "landscape_10",
+          "name": "Paisaje 10"
+        }
+      ]
+    },
+    {
+      "id": "lifestyle",
+      "name": "Estilo de vida",
+      "filters": [
+        {
+          "id": "lifestyle_1",
+          "name": "Estilo 1"
+        },
+        {
+          "id": "lifestyle_2",
+          "name": "Estilo 2"
+        },
+        {
+          "id": "lifestyle_3",
+          "name": "Estilo 3"
+        },
+        {
+          "id": "lifestyle_4",
+          "name": "Estilo 4"
+        },
+        {
+          "id": "lifestyle_5",
+          "name": "Estilo 5"
+        },
+        {
+          "id": "lifestyle_6",
+          "name": "Estilo 6"
+        },
+        {
+          "id": "lifestyle_7",
+          "name": "Estilo 7"
+        },
+        {
+          "id": "lifestyle_8",
+          "name": "Estilo 8"
+        },
+        {
+          "id": "lifestyle_9",
+          "name": "Estilo 9"
+        },
+        {
+          "id": "lifestyle_10",
+          "name": "Estilo 10"
+        }
+      ]
+    },
+    {
+      "id": "moody",
+      "name": "Moody",
+      "filters": [
+        {
+          "id": "moody_1",
+          "name": "Moody 1"
+        },
+        {
+          "id": "moody_2",
+          "name": "Moody 2"
+        },
+        {
+          "id": "moody_3",
+          "name": "Moody 3"
+        },
+        {
+          "id": "moody_4",
+          "name": "Moody 4"
+        },
+        {
+          "id": "moody_5",
+          "name": "Moody 5"
+        },
+        {
+          "id": "moody_6",
+          "name": "Moody 6"
+        },
+        {
+          "id": "moody_7",
+          "name": "Moody 7"
+        },
+        {
+          "id": "moody_8",
+          "name": "Moody 8"
+        },
+        {
+          "id": "moody_9",
+          "name": "Moody 9"
+        },
+        {
+          "id": "moody_10",
+          "name": "Moody 10"
+        }
+      ]
+    },
+    {
+      "id": "nature",
+      "name": "Naturaleza",
+      "filters": [
+        {
+          "id": "nature_1",
+          "name": "Natura 1"
+        },
+        {
+          "id": "nature_2",
+          "name": "Natura 2"
+        },
+        {
+          "id": "nature_3",
+          "name": "Natura 3"
+        },
+        {
+          "id": "nature_4",
+          "name": "Natura 4"
+        },
+        {
+          "id": "nature_5",
+          "name": "Natura 5"
+        },
+        {
+          "id": "nature_6",
+          "name": "Natura 6"
+        },
+        {
+          "id": "nature_7",
+          "name": "Natura 7"
+        },
+        {
+          "id": "nature_8",
+          "name": "Natura 8"
+        },
+        {
+          "id": "nature_9",
+          "name": "Natura 9"
+        },
+        {
+          "id": "nature_10",
+          "name": "Natura 10"
+        }
+      ]
+    },
+    {
+      "id": "portrait",
+      "name": "Retrato",
+      "filters": [
+        {
+          "id": "portrait_1",
+          "name": "Retrato 1"
+        },
+        {
+          "id": "portrait_2",
+          "name": "Retrato 2"
+        },
+        {
+          "id": "portrait_3",
+          "name": "Retrato 3"
+        },
+        {
+          "id": "portrait_4",
+          "name": "Retrato 4"
+        },
+        {
+          "id": "portrait_5",
+          "name": "Retrato 5"
+        },
+        {
+          "id": "portrait_6",
+          "name": "Retrato 6"
+        },
+        {
+          "id": "portrait_7",
+          "name": "Retrato 7"
+        },
+        {
+          "id": "portrait_8",
+          "name": "Retrato 8"
+        },
+        {
+          "id": "portrait_9",
+          "name": "Retrato 9"
+        },
+        {
+          "id": "portrait_10",
+          "name": "Retrato 10"
+        }
+      ]
+    }
+  ]
+}

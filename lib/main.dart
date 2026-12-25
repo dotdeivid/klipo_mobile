@@ -12,6 +12,7 @@ import 'features/canvas/canvas.dart';
 import 'features/duplicate/duplicate.dart';
 import 'features/effects/effects.dart';
 import 'features/export_resolutions/export_resolutions.dart';
+import 'features/filters/filters.dart';
 import 'features/fullscreen/fullscreen.dart';
 import 'features/image_overlay/image_overlay.dart';
 import 'features/layout_toggle/layout_toggle.dart';
@@ -33,6 +34,7 @@ Future<void> main() async {
     imageOverlayFeature,
     speedFeature,
     effectsFeature,
+    filtersFeature,
     volumeFeature,
     canvasFeature,
     replaceFeature,
