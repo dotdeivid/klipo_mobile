@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:klipo_mobile/core/features/feature_registry.dart';
+import 'package:klipo_mobile/core/features/klipo_feature.dart';
 import 'package:klipo_mobile/editor/application/audio_levels.dart';
 import 'package:klipo_mobile/editor/application/editor_controller.dart';
 import 'package:klipo_mobile/editor/application/playback_controller.dart';
@@ -46,6 +48,23 @@ void main() {
     final audio = fakeClip(id: 'audio', endUs: 2000000, name: 'Song');
     final container = ProviderContainer(
       overrides: [
+        featureRegistryProvider.overrideWithValue(
+          FeatureRegistry([
+            KlipoFeature(
+              id: 'audio',
+              timelineRows: [
+                TimelineRow(
+                  id: 'audio',
+                  order: 10,
+                  kind: TimelineRowKind.audio,
+                  icon: Icons.music_note,
+                  addLabel: 'Agregar audio',
+                  onAdd: (_, _) {},
+                ),
+              ],
+            ),
+          ]),
+        ),
         playbackProvider.overrideWith(_StillPlayback.new),
         thumbnailSourceProvider.overrideWithValue(_NoThumbnails()),
         audioLevelsProvider.overrideWith((ref, uri) async => Uint8List(0)),

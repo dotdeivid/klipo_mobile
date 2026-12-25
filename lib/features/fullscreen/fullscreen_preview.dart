@@ -4,12 +4,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/time/time_format.dart';
-import '../../application/canvas_gesture_controller.dart';
-import '../../application/editor_controller.dart';
-import '../../application/playback_controller.dart';
-import 'overlay_layer.dart';
-import 'preview_view.dart';
+import '../../core/features/feature_registry.dart';
+import '../../core/time/time_format.dart';
+import '../../editor/application/canvas_gesture_controller.dart';
+import '../../editor/application/editor_controller.dart';
+import '../../editor/application/playback_controller.dart';
+import '../../editor/presentation/widgets/overlay_layer.dart';
+import '../../editor/presentation/widgets/preview_view.dart';
 
 /// Pushes the fullscreen preview over the editor. The route is created
 /// inside the editor's provider scope, so it shares its state.
@@ -83,6 +84,17 @@ class _FullscreenPreviewState extends ConsumerState<FullscreenPreview> {
                                     IgnorePointer(
                                       child: OverlayLayer(canvas: size),
                                     ),
+                                    for (final layer
+                                        in ref
+                                            .watch(featureRegistryProvider)
+                                            .previewLayers)
+                                      IgnorePointer(
+                                        child: layer.builder(
+                                          context,
+                                          ref,
+                                          size,
+                                        ),
+                                      ),
                                   ],
                                 ),
                               ),

@@ -896,6 +896,51 @@ data class ExportStatusMessage (
     return "ExportStatusMessage(targets=$targets, index=$index, percent=$percent)"
   }
 }
+
+/**
+ * Installed app version.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class AppVersionMessage (
+  val name: String,
+  val build: Long
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): AppVersionMessage {
+      val name = pigeonVar_list[0] as String
+      val build = pigeonVar_list[1] as Long
+      return AppVersionMessage(name, build)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      name,
+      build,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as AppVersionMessage
+    return EngineApiPigeonUtils.deepEquals(this.name, other.name) && EngineApiPigeonUtils.deepEquals(this.build, other.build)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.name)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.build)
+    return result
+  }
+  override fun toString(): String {
+    return "AppVersionMessage(name=$name, build=$build)"
+  }
+}
 private open class EngineApiPigeonCodec : StandardMessageCodec() {
   override fun readValueOfType(type: Byte, buffer: ByteBuffer): Any? {
     return when (type) {
@@ -954,6 +999,11 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
           ExportStatusMessage.fromList(it)
         }
       }
+      140.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          AppVersionMessage.fromList(it)
+        }
+      }
       else -> super.readValueOfType(type, buffer)
     }
   }
@@ -1001,6 +1051,10 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
       }
       is ExportStatusMessage -> {
         stream.write(139)
+        writeValue(stream, value.toList())
+      }
+      is AppVersionMessage -> {
+        stream.write(140)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -1649,6 +1703,10 @@ interface AppSettingsApi {
    * before the app starts, such as the splash screen (Android 12+).
    */
   fun setDarkTheme(dark: Boolean)
+  /** Version name and build number of the installed app. */
+  fun appVersion(): AppVersionMessage
+  /** Opens [url] in the browser; does nothing when no app can handle it. */
+  fun openUrl(url: String)
 
   companion object {
     /** The codec used by AppSettingsApi. */
@@ -1667,6 +1725,39 @@ interface AppSettingsApi {
             val darkArg = args[0] as Boolean
             val wrapped: List<Any?> = try {
               api.setDarkTheme(darkArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.AppSettingsApi.appVersion$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              listOf(api.appVersion())
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.AppSettingsApi.openUrl$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val urlArg = args[0] as String
+            val wrapped: List<Any?> = try {
+              api.openUrl(urlArg)
               listOf(null)
             } catch (exception: Throwable) {
               EngineApiPigeonUtils.wrapError(exception)

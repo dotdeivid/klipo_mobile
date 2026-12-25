@@ -3,15 +3,14 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../application/editor_controller.dart';
-import '../../../core/time/time_format.dart';
-import '../../domain/speed_curve.dart';
-import 'speed_sheet.dart';
+import '../../editor/application/editor_controller.dart';
+import '../../core/time/time_format.dart';
+import '../../editor/domain/speed_curve.dart';
 
 import 'package:flutter/painting.dart' as painting;
 
-import '../../domain/project_edits.dart';
-import 'editor_panel.dart';
+import '../../editor/domain/project_edits.dart';
+import '../../editor/presentation/widgets/editor_panel.dart';
 
 /// Fade length used when a fade is turned on.
 const defaultFadeUs = 500000;

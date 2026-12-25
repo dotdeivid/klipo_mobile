@@ -1,10 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../application/editor_controller.dart';
-import '../../domain/canvas_format.dart';
-import 'canvas_format_labels.dart';
-import 'editor_panel.dart';
+import '../../editor/application/editor_controller.dart';
+import '../../editor/domain/canvas_format.dart';
+import '../../editor/presentation/widgets/canvas_format_labels.dart';
+import '../../editor/presentation/widgets/editor_panel.dart';
 
 /// Lets the user change the shape of the canvas of the open project.
 Future<void> showCanvasFormatSheet(BuildContext context, WidgetRef ref) {

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'app_info.dart';
 import 'engine_ports.dart';
 import 'system_theme.dart';
 import 'video_engine.dart';
@@ -39,3 +40,5 @@ final projectStorageProvider = Provider<ProjectStorage>(
 );
 
 final systemThemeProvider = Provider<SystemTheme>((ref) => NativeSystemTheme());
+
+final appInfoProvider = Provider<AppInfo>((ref) => NativeAppInfo());

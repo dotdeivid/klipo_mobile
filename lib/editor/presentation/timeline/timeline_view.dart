@@ -4,6 +4,8 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/features/feature_registry.dart';
+import '../../../core/features/klipo_feature.dart';
 import '../../application/editor_controller.dart';
 import '../../application/playback_controller.dart';
 import '../../domain/project.dart';
@@ -106,6 +108,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
         }
         _scroll.layout = TimelineLayout(
           project: project,
+          rows: _rows.map((row) => row.kind).toList(),
           pxPerSecond: _scroll.pxPerSecond!,
           tileExtentPx: TimelineMetrics.stripHeight,
           trim: editor.trim,
@@ -198,6 +201,9 @@ class _TimelineViewState extends ConsumerState<TimelineView>
 
   TimelineLayout get _layout => _scroll.layout;
 
+  /// The rows the enabled features provide, top to bottom.
+  List<TimelineRow> get _rows => ref.read(featureRegistryProvider).timelineRows;
+
   void _moveToReportedPosition() {
     if (!mounted) return;
     _scroll.moveToReportedPosition(ref.read(playbackPositionProvider));
@@ -267,7 +273,10 @@ class _TimelineViewState extends ConsumerState<TimelineView>
           ),
         ..._buildPlaceholders(rulerFromPx, rulerToPx),
         ..._buildOverlays(fromPx, toPx),
-        for (final span in _layout.visibleAudios(fromPx, toPx))
+        for (final span
+            in _layout.hasRow(TimelineRowKind.audio)
+                ? _layout.visibleAudios(fromPx, toPx)
+                : const <ClipSpan>[])
           if (span.clip.id != _gestures.audio.pieceId)
             _audioBox(
               span,
@@ -307,30 +316,19 @@ class _TimelineViewState extends ConsumerState<TimelineView>
       ),
     );
     return [
-      row(
-        'placeholder-audio',
-        _layout.audioTop,
-        TimelineMetrics.audioHeight,
-        Icons.music_note_outlined,
-        'Agregar audio',
-        project.audios.isEmpty,
-      ),
-      row(
-        'placeholder-text',
-        _layout.textRowTop,
-        TimelineMetrics.overlayRowHeight(_layout.textLaneCount),
-        Icons.title,
-        'Agregar texto',
-        _layout.textLaneCount == 0,
-      ),
-      row(
-        'placeholder-image',
-        _layout.imageRowTop,
-        TimelineMetrics.overlayRowHeight(_layout.imageLaneCount),
-        Icons.image_outlined,
-        'Agregar imagen',
-        _layout.imageLaneCount == 0,
-      ),
+      for (final r in _rows)
+        row(
+          'placeholder-${r.kind.name}',
+          _layout.rowTop(r.kind),
+          _layout.rowHeight(r.kind),
+          r.icon,
+          r.addLabel,
+          switch (r.kind) {
+            TimelineRowKind.audio => project.audios.isEmpty,
+            TimelineRowKind.text => _layout.textLaneCount == 0,
+            TimelineRowKind.image => _layout.imageLaneCount == 0,
+          },
+        ),
     ];
   }
 
@@ -342,8 +340,9 @@ class _TimelineViewState extends ConsumerState<TimelineView>
       for (var i = 0; i < overlays.length; i++)
         // Only the chips in the window, like clips and audios; the held one
         // always stays so the gesture keeps its widget.
-        if (overlays[i].id == _gestures.overlay.pieceId ||
-            TimelineHitTest.overlayInWindow(_layout, i, fromPx, toPx))
+        if (_layout.overlayHasRow(i) &&
+            (overlays[i].id == _gestures.overlay.pieceId ||
+                TimelineHitTest.overlayInWindow(_layout, i, fromPx, toPx)))
           _overlayChip(i, _layout.overlayRowTop(i), _layout.overlayLanes[i]),
     ];
   }
@@ -493,34 +492,20 @@ class _TimelineViewState extends ConsumerState<TimelineView>
           ),
         ),
         // Like the video "+": one at the end of every row, past its strip.
-        for (final (top, height, onPressed) in [
-          (
-            _layout.audioTop,
-            TimelineMetrics.audioHeight,
-            _trimming ? null : () => addAudio(context, ref),
-          ),
-          (
-            _layout.textRowTop,
-            TimelineMetrics.overlayRowHeight(_layout.textLaneCount),
-            _trimming ? null : () => addTextOverlay(context, ref),
-          ),
-          (
-            _layout.imageRowTop,
-            TimelineMetrics.overlayRowHeight(_layout.imageLaneCount),
-            _trimming ? null : () => addImageOverlay(context, ref),
-          ),
-        ])
+        for (final r in _rows)
           Positioned(
             left:
                 stripLeftPx +
                 _layout.scrollWidthPx +
                 TimelineMetrics.addButtonGapPx,
-            top: top,
+            top: _layout.rowTop(r.kind),
             width:
                 TimelineMetrics.stripHeight *
                 TimelineMetrics.addButtonWidthFactor,
-            height: height,
-            child: AddButton(onPressed: onPressed),
+            height: _layout.rowHeight(r.kind),
+            child: AddButton(
+              onPressed: _trimming ? null : () => r.onAdd(context, ref),
+            ),
           ),
       ],
     );
@@ -601,13 +586,8 @@ class _TimelineViewState extends ConsumerState<TimelineView>
       case TapSelect(:final id):
         ref.read(editorProvider.notifier).toggleSelection(id);
       case TapAdd(:final target):
-        switch (target) {
-          case AddTarget.audio:
-            addAudio(context, ref);
-          case AddTarget.text:
-            addTextOverlay(context, ref);
-          case AddTarget.image:
-            addImageOverlay(context, ref);
+        for (final row in _rows) {
+          if (row.kind == target) row.onAdd(context, ref);
         }
       case TapClear():
         if (_selection != null) {

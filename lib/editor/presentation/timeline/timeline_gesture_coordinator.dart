@@ -399,9 +399,8 @@ class TimelineGestureCoordinator {
 
   /// The handle of the selected clip under [local], if any.
   TrimEdge? _handleAt(Offset local) => TrimGesture.handleAt(
-    project: layout().project,
+    layout: layout(),
     selectedClipId: selectedId(),
-    pxPerUs: layout().pxPerUs,
     localY: local.dy,
     timelineX: scroll.timelineX(local),
   );

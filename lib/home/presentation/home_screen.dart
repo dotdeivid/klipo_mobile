@@ -2,12 +2,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/failure_messages.dart';
+import '../../core/features/feature_registry.dart';
 import '../../editor/application/editor_controller.dart';
 import '../../editor/presentation/editor_screen.dart';
 import '../../editor/domain/canvas_format.dart';
 import '../application/new_video_controller.dart';
 import '../../projects/domain/saved_project.dart';
-import '../../settings/application/theme_mode_controller.dart';
 import 'canvas_picker_screen.dart';
 import 'widgets/projects_row.dart';
 import '../../export/domain/export_failure.dart';
@@ -26,18 +26,11 @@ class HomeScreen extends ConsumerWidget {
     });
     final isBusy = ref.watch(newVideoProvider).isLoading;
 
-    final dark = ref.watch(themeModeProvider) == ThemeMode.dark;
-
     return Scaffold(
       appBar: AppBar(
         actions: [
-          IconButton(
-            tooltip: dark ? 'Tema claro' : 'Tema oscuro',
-            onPressed: () => ref.read(themeModeProvider.notifier).toggle(),
-            icon: Icon(
-              dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-            ),
-          ),
+          for (final action in ref.watch(featureRegistryProvider).homeActions)
+            action.builder(context, ref),
           const SizedBox(width: 8),
         ],
       ),
