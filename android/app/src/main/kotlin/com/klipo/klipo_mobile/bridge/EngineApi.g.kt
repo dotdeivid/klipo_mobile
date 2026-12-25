@@ -318,6 +318,52 @@ data class AudioSourceMessage (
 }
 
 /**
+ * A piece of a stepped speed curve: from [startUs] of source time (from the
+ * start of the clip) the clip plays at [speed], until the next step.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class SpeedStepMessage (
+  val startUs: Long,
+  val speed: Double
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): SpeedStepMessage {
+      val startUs = pigeonVar_list[0] as Long
+      val speed = pigeonVar_list[1] as Double
+      return SpeedStepMessage(startUs, speed)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      startUs,
+      speed,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as SpeedStepMessage
+    return EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.speed, other.speed)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.startUs)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.speed)
+    return result
+  }
+  override fun toString(): String {
+    return "SpeedStepMessage(startUs=$startUs, speed=$speed)"
+  }
+}
+
+/**
  * A trimmed range of a source video, or of the sound of a source.
  *
  * Generated class from Pigeon that represents data sent in messages.
@@ -352,17 +398,18 @@ data class ClipMessage (
    */
   val speed: Double,
   /**
-   * Progressive speed: over [speedRampInUs] of timeline at the start the
-   * speed goes linearly from 1x to [speedRampInSpeed], which then is the
-   * speed of the body of the item instead of [speed]; over the last
-   * [speedRampOutUs] it goes from the body speed to [speedRampOutSpeed]. 0
-   * means no ramp. Preview and export play them as steps of at most 100 ms
-   * of timeline at the midpoint speed.
+   * Length of the item on the timeline, after its speed and its speed ramps.
+   * Computed by Dart, which owns the speed curve; the engine only plays it.
    */
-  val speedRampInUs: Long,
-  val speedRampInSpeed: Double,
-  val speedRampOutUs: Long,
-  val speedRampOutSpeed: Double,
+  val durationUs: Long,
+  /** Fastest speed anywhere along the item. */
+  val maxSpeed: Double,
+  /**
+   * Progressive speed, already worked out by Dart: empty when the item plays
+   * at the constant [speed]; otherwise the steps of constant speed it plays
+   * (at most 100 ms of timeline each), in order, replacing [speed].
+   */
+  val speedSteps: List<SpeedStepMessage>,
   /**
    * Where the item starts on the timeline. Audios use it to leave silent
    * gaps; for video clips, which play back to back, it is informational.
@@ -385,12 +432,11 @@ data class ClipMessage (
       val fadeInUs = pigeonVar_list[10] as Long
       val fadeOutUs = pigeonVar_list[11] as Long
       val speed = pigeonVar_list[12] as Double
-      val speedRampInUs = pigeonVar_list[13] as Long
-      val speedRampInSpeed = pigeonVar_list[14] as Double
-      val speedRampOutUs = pigeonVar_list[15] as Long
-      val speedRampOutSpeed = pigeonVar_list[16] as Double
-      val timelineStartUs = pigeonVar_list[17] as Long
-      return ClipMessage(sourceUri, sourceDurationUs, startUs, endUs, volume, scale, rotationDegrees, offsetX, offsetY, isImage, fadeInUs, fadeOutUs, speed, speedRampInUs, speedRampInSpeed, speedRampOutUs, speedRampOutSpeed, timelineStartUs)
+      val durationUs = pigeonVar_list[13] as Long
+      val maxSpeed = pigeonVar_list[14] as Double
+      val speedSteps = pigeonVar_list[15] as List<SpeedStepMessage>
+      val timelineStartUs = pigeonVar_list[16] as Long
+      return ClipMessage(sourceUri, sourceDurationUs, startUs, endUs, volume, scale, rotationDegrees, offsetX, offsetY, isImage, fadeInUs, fadeOutUs, speed, durationUs, maxSpeed, speedSteps, timelineStartUs)
     }
   }
   fun toList(): List<Any?> {
@@ -408,10 +454,9 @@ data class ClipMessage (
       fadeInUs,
       fadeOutUs,
       speed,
-      speedRampInUs,
-      speedRampInSpeed,
-      speedRampOutUs,
-      speedRampOutSpeed,
+      durationUs,
+      maxSpeed,
+      speedSteps,
       timelineStartUs,
     )
   }
@@ -423,7 +468,7 @@ data class ClipMessage (
       return true
     }
     val other = other as ClipMessage
-    return EngineApiPigeonUtils.deepEquals(this.sourceUri, other.sourceUri) && EngineApiPigeonUtils.deepEquals(this.sourceDurationUs, other.sourceDurationUs) && EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.endUs, other.endUs) && EngineApiPigeonUtils.deepEquals(this.volume, other.volume) && EngineApiPigeonUtils.deepEquals(this.scale, other.scale) && EngineApiPigeonUtils.deepEquals(this.rotationDegrees, other.rotationDegrees) && EngineApiPigeonUtils.deepEquals(this.offsetX, other.offsetX) && EngineApiPigeonUtils.deepEquals(this.offsetY, other.offsetY) && EngineApiPigeonUtils.deepEquals(this.isImage, other.isImage) && EngineApiPigeonUtils.deepEquals(this.fadeInUs, other.fadeInUs) && EngineApiPigeonUtils.deepEquals(this.fadeOutUs, other.fadeOutUs) && EngineApiPigeonUtils.deepEquals(this.speed, other.speed) && EngineApiPigeonUtils.deepEquals(this.speedRampInUs, other.speedRampInUs) && EngineApiPigeonUtils.deepEquals(this.speedRampInSpeed, other.speedRampInSpeed) && EngineApiPigeonUtils.deepEquals(this.speedRampOutUs, other.speedRampOutUs) && EngineApiPigeonUtils.deepEquals(this.speedRampOutSpeed, other.speedRampOutSpeed) && EngineApiPigeonUtils.deepEquals(this.timelineStartUs, other.timelineStartUs)
+    return EngineApiPigeonUtils.deepEquals(this.sourceUri, other.sourceUri) && EngineApiPigeonUtils.deepEquals(this.sourceDurationUs, other.sourceDurationUs) && EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.endUs, other.endUs) && EngineApiPigeonUtils.deepEquals(this.volume, other.volume) && EngineApiPigeonUtils.deepEquals(this.scale, other.scale) && EngineApiPigeonUtils.deepEquals(this.rotationDegrees, other.rotationDegrees) && EngineApiPigeonUtils.deepEquals(this.offsetX, other.offsetX) && EngineApiPigeonUtils.deepEquals(this.offsetY, other.offsetY) && EngineApiPigeonUtils.deepEquals(this.isImage, other.isImage) && EngineApiPigeonUtils.deepEquals(this.fadeInUs, other.fadeInUs) && EngineApiPigeonUtils.deepEquals(this.fadeOutUs, other.fadeOutUs) && EngineApiPigeonUtils.deepEquals(this.speed, other.speed) && EngineApiPigeonUtils.deepEquals(this.durationUs, other.durationUs) && EngineApiPigeonUtils.deepEquals(this.maxSpeed, other.maxSpeed) && EngineApiPigeonUtils.deepEquals(this.speedSteps, other.speedSteps) && EngineApiPigeonUtils.deepEquals(this.timelineStartUs, other.timelineStartUs)
   }
 
   override fun hashCode(): Int {
@@ -441,15 +486,14 @@ data class ClipMessage (
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.fadeInUs)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.fadeOutUs)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.speed)
-    result = 31 * result + EngineApiPigeonUtils.deepHash(this.speedRampInUs)
-    result = 31 * result + EngineApiPigeonUtils.deepHash(this.speedRampInSpeed)
-    result = 31 * result + EngineApiPigeonUtils.deepHash(this.speedRampOutUs)
-    result = 31 * result + EngineApiPigeonUtils.deepHash(this.speedRampOutSpeed)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.durationUs)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.maxSpeed)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.speedSteps)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.timelineStartUs)
     return result
   }
   override fun toString(): String {
-    return "ClipMessage(sourceUri=$sourceUri, sourceDurationUs=$sourceDurationUs, startUs=$startUs, endUs=$endUs, volume=$volume, scale=$scale, rotationDegrees=$rotationDegrees, offsetX=$offsetX, offsetY=$offsetY, isImage=$isImage, fadeInUs=$fadeInUs, fadeOutUs=$fadeOutUs, speed=$speed, speedRampInUs=$speedRampInUs, speedRampInSpeed=$speedRampInSpeed, speedRampOutUs=$speedRampOutUs, speedRampOutSpeed=$speedRampOutSpeed, timelineStartUs=$timelineStartUs)"
+    return "ClipMessage(sourceUri=$sourceUri, sourceDurationUs=$sourceDurationUs, startUs=$startUs, endUs=$endUs, volume=$volume, scale=$scale, rotationDegrees=$rotationDegrees, offsetX=$offsetX, offsetY=$offsetY, isImage=$isImage, fadeInUs=$fadeInUs, fadeOutUs=$fadeOutUs, speed=$speed, durationUs=$durationUs, maxSpeed=$maxSpeed, speedSteps=$speedSteps, timelineStartUs=$timelineStartUs)"
   }
 }
 
@@ -738,8 +782,22 @@ data class ExportResultMessage (
  * Generated class from Pigeon that represents data sent in messages.
  */
 data class ExportTargetMessage (
-  /** Wanted short side in pixels (never scales up); 0 keeps the native size. */
+  /**
+   * Wanted short side in pixels (never scales up); 0 keeps the native size.
+   * Informational: the size to write is [outputWidth] x [outputHeight].
+   */
   val targetShortSide: Long,
+  /**
+   * Size of the frame to write, computed by Dart (canvas, placements and
+   * reduction included); 0 x 0 writes the video as is, with no frame drawn.
+   */
+  val outputWidth: Long,
+  val outputHeight: Long,
+  /**
+   * Output pixels over native pixels (at most 1): scales the bitrate and
+   * the space the export needs.
+   */
+  val pixelRatio: Double,
   /** Name in the gallery; empty picks a timestamped name. */
   val fileName: String
 )
@@ -747,13 +805,19 @@ data class ExportTargetMessage (
   companion object {
     fun fromList(pigeonVar_list: List<Any?>): ExportTargetMessage {
       val targetShortSide = pigeonVar_list[0] as Long
-      val fileName = pigeonVar_list[1] as String
-      return ExportTargetMessage(targetShortSide, fileName)
+      val outputWidth = pigeonVar_list[1] as Long
+      val outputHeight = pigeonVar_list[2] as Long
+      val pixelRatio = pigeonVar_list[3] as Double
+      val fileName = pigeonVar_list[4] as String
+      return ExportTargetMessage(targetShortSide, outputWidth, outputHeight, pixelRatio, fileName)
     }
   }
   fun toList(): List<Any?> {
     return listOf(
       targetShortSide,
+      outputWidth,
+      outputHeight,
+      pixelRatio,
       fileName,
     )
   }
@@ -765,17 +829,20 @@ data class ExportTargetMessage (
       return true
     }
     val other = other as ExportTargetMessage
-    return EngineApiPigeonUtils.deepEquals(this.targetShortSide, other.targetShortSide) && EngineApiPigeonUtils.deepEquals(this.fileName, other.fileName)
+    return EngineApiPigeonUtils.deepEquals(this.targetShortSide, other.targetShortSide) && EngineApiPigeonUtils.deepEquals(this.outputWidth, other.outputWidth) && EngineApiPigeonUtils.deepEquals(this.outputHeight, other.outputHeight) && EngineApiPigeonUtils.deepEquals(this.pixelRatio, other.pixelRatio) && EngineApiPigeonUtils.deepEquals(this.fileName, other.fileName)
   }
 
   override fun hashCode(): Int {
     var result = javaClass.hashCode()
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.targetShortSide)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.outputWidth)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.outputHeight)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.pixelRatio)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.fileName)
     return result
   }
   override fun toString(): String {
-    return "ExportTargetMessage(targetShortSide=$targetShortSide, fileName=$fileName)"
+    return "ExportTargetMessage(targetShortSide=$targetShortSide, outputWidth=$outputWidth, outputHeight=$outputHeight, pixelRatio=$pixelRatio, fileName=$fileName)"
   }
 }
 
@@ -844,40 +911,45 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
       }
       131.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ClipMessage.fromList(it)
+          SpeedStepMessage.fromList(it)
         }
       }
       132.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          OverlayMessage.fromList(it)
+          ClipMessage.fromList(it)
         }
       }
       133.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          VideoSizeMessage.fromList(it)
+          OverlayMessage.fromList(it)
         }
       }
       134.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          PlaybackStateMessage.fromList(it)
+          VideoSizeMessage.fromList(it)
         }
       }
       135.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportWarningMessage.fromList(it)
+          PlaybackStateMessage.fromList(it)
         }
       }
       136.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportResultMessage.fromList(it)
+          ExportWarningMessage.fromList(it)
         }
       }
       137.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportTargetMessage.fromList(it)
+          ExportResultMessage.fromList(it)
         }
       }
       138.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          ExportTargetMessage.fromList(it)
+        }
+      }
+      139.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           ExportStatusMessage.fromList(it)
         }
@@ -895,36 +967,40 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
         stream.write(130)
         writeValue(stream, value.toList())
       }
-      is ClipMessage -> {
+      is SpeedStepMessage -> {
         stream.write(131)
         writeValue(stream, value.toList())
       }
-      is OverlayMessage -> {
+      is ClipMessage -> {
         stream.write(132)
         writeValue(stream, value.toList())
       }
-      is VideoSizeMessage -> {
+      is OverlayMessage -> {
         stream.write(133)
         writeValue(stream, value.toList())
       }
-      is PlaybackStateMessage -> {
+      is VideoSizeMessage -> {
         stream.write(134)
         writeValue(stream, value.toList())
       }
-      is ExportWarningMessage -> {
+      is PlaybackStateMessage -> {
         stream.write(135)
         writeValue(stream, value.toList())
       }
-      is ExportResultMessage -> {
+      is ExportWarningMessage -> {
         stream.write(136)
         writeValue(stream, value.toList())
       }
-      is ExportTargetMessage -> {
+      is ExportResultMessage -> {
         stream.write(137)
         writeValue(stream, value.toList())
       }
-      is ExportStatusMessage -> {
+      is ExportTargetMessage -> {
         stream.write(138)
+        writeValue(stream, value.toList())
+      }
+      is ExportStatusMessage -> {
+        stream.write(139)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -1108,13 +1184,13 @@ interface EngineApi {
    * `onExportFailed`; a cancellation ends the current target and skips the
    * rest.
    *
-   * The video is fitted, centered and letterboxed in black, into a frame of
-   * [canvasAspectWidth]:[canvasAspectHeight]; both 0 keep the video's shape.
+   * Each video is fitted, centered and letterboxed in black, into the frame
+   * its target describes (the canvas shape included).
    * [overlays] are drawn on top of the composed frame, in list order. Each
-   * target's `targetShortSide` scales the output down so its short side has
-   * that many pixels (never up); 0 keeps the native size.
+   * target carries the size to write (`outputWidth` x `outputHeight`), which
+   * Dart computes.
    */
-  fun startExport(clips: List<ClipMessage>, audios: List<ClipMessage>, canvasAspectWidth: Long, canvasAspectHeight: Long, overlays: List<OverlayMessage>, targets: List<ExportTargetMessage>)
+  fun startExport(clips: List<ClipMessage>, audios: List<ClipMessage>, overlays: List<OverlayMessage>, targets: List<ExportTargetMessage>)
   /** The export running now, or null; lets a recreated UI follow it. */
   fun exportStatus(): ExportStatusMessage?
   /** Cancels the export; it then fails with `cancelled`. */
@@ -1364,12 +1440,10 @@ interface EngineApi {
             val args = message as List<Any?>
             val clipsArg = args[0] as List<ClipMessage>
             val audiosArg = args[1] as List<ClipMessage>
-            val canvasAspectWidthArg = args[2] as Long
-            val canvasAspectHeightArg = args[3] as Long
-            val overlaysArg = args[4] as List<OverlayMessage>
-            val targetsArg = args[5] as List<ExportTargetMessage>
+            val overlaysArg = args[2] as List<OverlayMessage>
+            val targetsArg = args[3] as List<ExportTargetMessage>
             val wrapped: List<Any?> = try {
-              api.startExport(clipsArg, audiosArg, canvasAspectWidthArg, canvasAspectHeightArg, overlaysArg, targetsArg)
+              api.startExport(clipsArg, audiosArg, overlaysArg, targetsArg)
               listOf(null)
             } catch (exception: Throwable) {
               EngineApiPigeonUtils.wrapError(exception)

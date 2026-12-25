@@ -1,18 +1,18 @@
 import 'dart:async';
 import 'dart:developer' as developer;
-import 'dart:ui' show Size;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../editor/application/playback_controller.dart';
-import '../../editor/application/playback_plan.dart';
-import '../../editor/domain/overlay.dart';
 import '../../editor/domain/project.dart';
 import '../../engine/engine_failure.dart';
 import '../../engine/engine_providers.dart';
-import '../domain/export_resolution.dart' hide nativeShortSide;
-import '../domain/export_resolution.dart' as export_size show nativeShortSide;
-import 'overlay_renderer.dart';
+import '../domain/export_resolution.dart';
+import 'export_request_builder.dart';
+
+export '../../engine/engine_failure.dart' show EngineFailure, EngineFailureKind;
+export '../../engine/export_events.dart'
+    show ExportWarning, HdrToSdr, ResolutionReduced;
 
 sealed class ExportState {
   const ExportState();
@@ -96,20 +96,11 @@ class ExportController extends Notifier<ExportState> {
     return const ExportIdle();
   }
 
+  ExportRequestBuilder get _builder => ExportRequestBuilder(ref);
+
   /// Short side of the project's native output, or null when unknown.
-  Future<int?> nativeShortSide(Project project) async {
-    try {
-      final probe = ref.read(mediaProbeProvider);
-      final infos = <String, MediaInfoMessage>{};
-      for (final uri in {for (final clip in project.clips) clip.sourceUri}) {
-        infos[uri] = await probe.probe(uri);
-      }
-      return export_size.nativeShortSide(project, infos);
-    } on Object catch (error) {
-      developer.log('Cannot probe the native size', error: error);
-      return null;
-    }
-  }
+  Future<int?> nativeShortSide(Project project) =>
+      _builder.nativeShortSide(project);
 
   /// Exports [project] once per entry of [resolutions], in the given order,
   /// in one native session. Returns once it is launched; follow [state].
@@ -119,49 +110,32 @@ class ExportController extends Notifier<ExportState> {
     DateTime? now,
   }) async {
     if (state is ExportRunning || resolutions.isEmpty) return;
-    final stamp = _timestamp(now ?? DateTime.now());
     _queue = resolutions;
-    _fileNames = [
-      for (final resolution in resolutions)
-        'Klipo_$stamp${resolution.fileSuffix}.mp4',
-    ];
+    _fileNames = ExportRequestBuilder.fileNames(
+      resolutions,
+      now ?? DateTime.now(),
+    );
     _index = 0;
     _cancelled = false;
     _saved.clear();
     _failed.clear();
     _warnings.clear();
     state = ExportRunning(0, total: _queue.length, resolution: _queue.first);
-    final List<OverlayMessage> overlays;
+    final ExportRequest request;
     try {
-      overlays = await _overlayMessages(project);
+      request = await _builder.build(project, _queue, _fileNames);
     } on Object catch (error) {
-      _reset();
-      _end(
-        ExportError(EngineFailure(EngineFailureKind.exportFailed, '$error')),
-      );
+      _fail(error);
       return;
     }
-    // Contiguous pieces of one source, placed alike, are a single cut.
-    final plan = PlaybackPlan.forExport(project);
-    List<ClipMessage> messages(List<PlaybackItem> items) => [
-      for (final item in items) item.toMessage(),
-    ];
     try {
       await ref
           .read(exportEngineProvider)
           .startExport(
-            messages(plan.items),
-            audios: messages(plan.audioItems),
-            canvasAspectWidth: project.canvas.aspectWidth,
-            canvasAspectHeight: project.canvas.aspectHeight,
-            overlays: overlays,
-            targets: [
-              for (var i = 0; i < _queue.length; i++)
-                ExportTargetMessage(
-                  targetShortSide: _queue[i].shortSide ?? 0,
-                  fileName: _fileNames[i],
-                ),
-            ],
+            request.clips,
+            audios: request.audios,
+            overlays: request.overlays,
+            targets: request.targets,
           );
     } on EngineFailure catch (failure) {
       // An export started before the app was reopened is still running:
@@ -170,8 +144,7 @@ class ExportController extends Notifier<ExportState> {
           await attachToRunning()) {
         return;
       }
-      _reset();
-      _end(ExportError(failure));
+      _fail(failure);
     }
   }
 
@@ -211,65 +184,6 @@ class ExportController extends Notifier<ExportState> {
       resolution: _queue[_index],
     );
     return true;
-  }
-
-  static String _timestamp(DateTime t) {
-    String two(int v) => v.toString().padLeft(2, '0');
-    return '${t.year.toString().padLeft(4, '0')}${two(t.month)}${two(t.day)}'
-        '_${two(t.hour)}${two(t.minute)}${two(t.second)}';
-  }
-
-  /// Short side, in pixels, of the canvas texts are rendered on. The engine
-  /// scales the result to the real output size.
-  static const overlayReferenceShortSidePx = 1080.0;
-
-  /// The overlays that appear in the video, ready for the engine: texts are
-  /// rendered to PNG files first. Anything starting after the video's end is
-  /// left out.
-  Future<List<OverlayMessage>> _overlayMessages(Project project) async {
-    final visible = [
-      for (final overlay in project.overlaysInDrawOrder)
-        if (overlay.startUs < project.durationUs) overlay,
-    ];
-    if (visible.isEmpty) return const [];
-    final aspect = project.canvasAspectRatio;
-    final canvasPx = aspect >= 1
-        ? Size(
-            overlayReferenceShortSidePx * aspect,
-            overlayReferenceShortSidePx,
-          )
-        : Size(
-            overlayReferenceShortSidePx,
-            overlayReferenceShortSidePx / aspect,
-          );
-    final render = ref.read(overlayRendererProvider);
-    final messages = <OverlayMessage>[];
-    for (final overlay in visible) {
-      final placement = overlay.placement;
-      final String source;
-      final double baseWidth;
-      switch (overlay.content) {
-        case ImageContent(:final sourceUri, :final baseWidthFraction):
-          source = sourceUri;
-          baseWidth = baseWidthFraction;
-        case TextContent():
-          source = await render(overlay, canvasPx);
-          baseWidth = await pngWidth(source) / canvasPx.width;
-      }
-      messages.add(
-        OverlayMessage(
-          isImage: overlay.content is ImageContent,
-          startUs: overlay.startUs,
-          durationUs: overlay.durationUs,
-          centerX: placement.centerX,
-          centerY: placement.centerY,
-          widthFraction: baseWidth * placement.scale,
-          rotationDegrees: placement.rotationDegrees,
-          source: source,
-        ),
-      );
-    }
-    return messages;
   }
 
   /// Cancels the running export and skips the rest of the batch.
@@ -348,6 +262,19 @@ class ExportController extends Notifier<ExportState> {
           );
     _reset();
     _end(result);
+  }
+
+  /// Ends the batch with [error], an engine failure or anything else the
+  /// request building threw (wrapped as an export failure).
+  void _fail(Object error) {
+    _reset();
+    _end(
+      ExportError(
+        error is EngineFailure
+            ? error
+            : EngineFailure(EngineFailureKind.exportFailed, '$error'),
+      ),
+    );
   }
 
   void _reset() {

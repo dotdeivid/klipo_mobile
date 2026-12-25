@@ -17,7 +17,7 @@ import androidx.media3.transformer.EditedMediaItem
 import com.klipo.klipo_mobile.engine.EngineClip
 import com.klipo.klipo_mobile.engine.EngineErrorCode
 import com.klipo.klipo_mobile.engine.EngineException
-import com.klipo.klipo_mobile.engine.SpeedCurve
+import com.klipo.klipo_mobile.engine.SpeedStep
 import kotlin.math.max
 
 /** Still pictures (photos) used as clips. */
@@ -112,12 +112,12 @@ internal fun EngineClip.editedItem(declareDuration: Boolean): EditedMediaItem.Bu
         return builder
     }
     if (declareDuration) builder.setDurationUs(sourceDurationUs)
-    if (speed != 1f || curve.hasRamps) {
-        val provider = curve.takeIf { it.hasRamps }?.let { SteppedSpeed(it) } ?: ConstantSpeed(speed)
+    if (speed != 1f || hasSpeedSteps) {
+        val provider = if (hasSpeedSteps) SteppedSpeed(speedSteps) else ConstantSpeed(speed)
         builder.setSpeed(SpeedParameters(provider, /* shouldMaintainPitch= */ true))
         // Faster clips would otherwise have more frames per second than
         // players and encoders handle.
-        if (curve.maxSpeed > 1f) builder.setFrameRate(MAX_SPED_UP_FRAME_RATE)
+        if (maxSpeed > 1f) builder.setFrameRate(MAX_SPED_UP_FRAME_RATE)
     }
     return builder
 }
@@ -126,21 +126,15 @@ internal fun EngineClip.editedItem(declareDuration: Boolean): EditedMediaItem.Bu
 private const val MAX_SPED_UP_FRAME_RATE = 60
 
 /**
- * The clip's speed ramps as constant-speed steps (see [SpeedCurve]). Times
+ * The clip's speed ramps as constant-speed steps worked out by Dart. Times
  * are source time from the start of the clipped range, which is what
  * Media3's speed-changing sources read; the same provider drives the preview
  * and the export.
  */
 @OptIn(UnstableApi::class)
-private class SteppedSpeed(curve: SpeedCurve) : SpeedProvider {
-    private val startsUs: LongArray
-    private val speeds: FloatArray
-
-    init {
-        val (starts, steps) = curve.stepStarts()
-        startsUs = starts
-        speeds = steps
-    }
+private class SteppedSpeed(steps: List<SpeedStep>) : SpeedProvider {
+    private val startsUs = LongArray(steps.size) { steps[it].startUs }
+    private val speeds = FloatArray(steps.size) { steps[it].speed }
 
     private fun indexAt(timeUs: Long): Int {
         var low = 0

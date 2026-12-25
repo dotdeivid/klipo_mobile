@@ -2,13 +2,13 @@ package com.klipo.klipo_mobile.engine.media3
 
 import android.content.Context
 import android.graphics.Bitmap
-import com.klipo.klipo_mobile.engine.CanvasAspect
 import com.klipo.klipo_mobile.engine.AudioSource
 import com.klipo.klipo_mobile.engine.EngineClip
 import com.klipo.klipo_mobile.engine.EngineOverlay
 import com.klipo.klipo_mobile.engine.ExportJob
 import com.klipo.klipo_mobile.engine.ExportListener
 import com.klipo.klipo_mobile.engine.MediaInfo
+import com.klipo.klipo_mobile.engine.OutputFrame
 import com.klipo.klipo_mobile.engine.PreviewListener
 import com.klipo.klipo_mobile.engine.PreviewSurface
 import com.klipo.klipo_mobile.engine.VideoEngine
@@ -91,8 +91,7 @@ class Media3VideoEngine(context: Context) : VideoEngine {
     override suspend fun startExport(
         clips: List<EngineClip>,
         audios: List<EngineClip>,
-        canvas: CanvasAspect?,
-        targetShortSide: Int?,
+        frame: OutputFrame?,
         overlays: List<EngineOverlay>,
         outputPath: String,
         listener: ExportListener,
@@ -101,7 +100,7 @@ class Media3VideoEngine(context: Context) : VideoEngine {
             clips.map { it.sourceUri }.distinct().associateWith { SourceFormat.read(appContext, it) }
         }
         val overlayEffects = withContext(Dispatchers.IO) { ExportOverlays.load(appContext, overlays) }
-        return Media3ExportJob(appContext, clips, audios, canvas, targetShortSide, overlayEffects, sources, outputPath, listener).also { it.start() }
+        return Media3ExportJob(appContext, clips, audios, frame, overlayEffects, sources, outputPath, listener).also { it.start() }
     }
 
     override fun release() {

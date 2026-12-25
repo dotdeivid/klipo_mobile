@@ -87,17 +87,17 @@ internal class VolumeAudioProcessor(
         const val SHORT_MIN = Short.MIN_VALUE.toFloat()
         const val SHORT_MAX = Short.MAX_VALUE.toFloat()
         const val SHORT_SCALE = 32768f
-
-        /**
-         * Keeps a boosted sample ([gain] above 1) under full scale with a soft
-         * curve above the knee, instead of clipping it, which distorts. At or
-         * below unity gain samples cannot overflow and pass unchanged.
-         */
-        fun softLimit(sample: Float, gain: Float): Float {
-            if (gain <= 1f) return sample
-            return bend(sample)
-        }
     }
+}
+
+/**
+ * Keeps a boosted sample ([gain] above 1) under full scale with a soft
+ * curve above the knee, instead of clipping it, which distorts. At or
+ * below unity gain samples cannot overflow and pass unchanged.
+ */
+internal fun softLimit(sample: Float, gain: Float): Float {
+    if (gain <= 1f) return sample
+    return bend(sample)
 }
 
 /** Level above which [bend] curves a sample instead of cutting it off. */

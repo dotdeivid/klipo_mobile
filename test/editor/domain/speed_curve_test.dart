@@ -88,5 +88,75 @@ void main() {
       ),
       500000,
     );
+
+    // Steps as the engine used to derive them: a 250 ms ramp in (1x to 2x)
+    // is 3 steps at the midpoint speeds, 97222 us of source apart, then the
+    // body at 2x.
+    final stepped = SpeedCurve(
+      sourceSpanUs: 1000000,
+      speed: 1,
+      rampInUs: 250000,
+      rampInSpeed: 2,
+    );
+    expect(stepped.durationUs, 562500);
+    expect(stepped.maxSpeed, 2);
+    expect(
+      [for (final s in stepped.stepStarts) s.startUs],
+      [0, 97222, 222222, 375000],
+    );
+    expect(
+      [for (final s in stepped.stepStarts) (s.speed * 1000).round()],
+      [1167, 1500, 1833, 2000],
+    );
+    expect(
+      SpeedCurve(sourceSpanUs: 1000000, speed: 2).stepStarts,
+      isEmpty,
+      reason: 'no ramps: the plain speed applies',
+    );
+
+    // A ramp in that starts at 1.5x (second part of a split inside a ramp):
+    // 1 s from 1.5x to 2x uses 1.75 s of source, the other 1.25 s run at 2x.
+    final resumed = SpeedCurve(
+      sourceSpanUs: 3000000,
+      speed: 1,
+      rampInUs: 1000000,
+      rampInSpeed: 2,
+      rampInStartSpeed: 1.5,
+    );
+    expect(resumed.durationUs, 1625000);
+    expect(resumed.sourceAt(1000000), 1750000);
+    expect(resumed.speedAt(0), 1.5);
+    expect(resumed.sourceAt(resumed.timelineAt(500000)), closeTo(500000, 2));
+    expect(
+      resumed.steps.fold<double>(0, (sum, s) => sum + s.sourceUs / s.speed),
+      closeTo(1625000, 2),
+    );
+  });
+
+  test('curve offsets map source and timeline, also outside the clip', () {
+    // (curve, source offset, expected timeline offset).
+    final plain = SpeedCurve(sourceSpanUs: 10000000, speed: 2);
+    // 2 s ramp 1x -> 2x uses 3 s; then 2x; then 2 s ramp 2x -> 1x.
+    final ramped = SpeedCurve(
+      sourceSpanUs: 10000000,
+      speed: 1,
+      rampInUs: 2000000,
+      rampInSpeed: 2,
+      rampOutUs: 2000000,
+      rampOutSpeed: 1,
+    );
+    final cases = [
+      (plain, 4000000.0, 2000000.0),
+      (plain, -2000000.0, -1000000.0),
+      (plain, 12000000.0, 6000000.0),
+      (ramped, 3000000.0, 2000000.0),
+      (ramped, 5000000.0, 3000000.0),
+      (ramped, -1000000.0, -1000000.0),
+      (ramped, 11000000.0, 7000000.0),
+    ];
+    for (final (curve, source, timeline) in cases) {
+      expect(curve.timelineOffsetOf(source), closeTo(timeline, 1));
+      expect(curve.sourceOffsetOf(timeline), closeTo(source, 1));
+    }
   });
 }

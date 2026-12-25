@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.ParcelFileDescriptor
+import android.util.Log
 import android.provider.MediaStore
 import java.io.File
 import java.io.IOException
@@ -50,7 +51,7 @@ internal sealed class ExportOutput {
         }
 
         override fun discard() {
-            runCatching { descriptor.close() }
+            runCatching { descriptor.close() }.onFailure { Log.w(TAG, "Cannot close the output descriptor", it) }
             context.contentResolver.delete(uri, null, null)
         }
     }
@@ -82,12 +83,15 @@ internal sealed class ExportOutput {
     }
 
     companion object {
+        private const val TAG = "ExportOutput"
+
         fun create(context: Context, displayName: String): ExportOutput {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return ViaTempFile(context, displayName)
             val uri = insertPending(context, displayName)
             val descriptor = try {
                 context.contentResolver.openFileDescriptor(uri, "rw")
             } catch (e: Exception) {
+                Log.w(TAG, "Cannot open the gallery entry, using a temporary file", e)
                 null
             }
             if (descriptor == null) {

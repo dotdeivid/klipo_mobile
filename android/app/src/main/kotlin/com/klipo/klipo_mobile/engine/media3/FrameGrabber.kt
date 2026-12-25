@@ -4,9 +4,21 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.Presentation
+import androidx.media3.exoplayer.SeekParameters
+import androidx.media3.inspector.frame.FrameExtractor
 import com.klipo.klipo_mobile.engine.EngineErrorCode
 import com.klipo.klipo_mobile.engine.EngineException
+import com.google.common.util.concurrent.FutureCallback
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.MoreExecutors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -17,13 +29,28 @@ import kotlin.math.ceil
 /**
  * Extracts small video frames, or the picture itself for a photo. Keeps one retriever per source (they are slow
  * to open and not thread-safe) and evicts the least recently used ones.
+ *
+ * Frames come from Media3's [FrameExtractor] first: it decodes through the same codecs as the preview, so 4K, HDR
+ * and long-GOP sources that the platform retriever fails on or returns blank for still get a picture. If it fails
+ * on a source, that source falls back to the retriever for good.
  */
+@OptIn(UnstableApi::class)
 internal class FrameGrabber(
     private val context: Context,
     private val releaseScope: CoroutineScope,
 ) {
     private class Source(val retriever: MediaMetadataRetriever, val longToShortRatio: Double) {
         val lock = Mutex()
+        // Seek parameters are fixed per extractor: one for exact frames, one for the nearest sync frame.
+        val extractors = arrayOfNulls<FrameExtractor>(2)
+        var extractorFailed = false
+
+        fun closeExtractors() {
+            extractors.forEachIndexed { index, extractor ->
+                extractor?.close()
+                extractors[index] = null
+            }
+        }
     }
 
     private val sources = object : LinkedHashMap<String, Source>(MAX_SOURCES, 0.75f, true) {
@@ -40,6 +67,7 @@ internal class FrameGrabber(
         val source = sourceFor(uri)
         return source.lock.withLock {
             coroutineContext.ensureActive()
+            extract(uri, source, timeUs, minShortEdgePx, exact)?.let { return@withLock it }
             // The frame is scaled to fit a square box: its short edge becomes
             // box / ratio, whatever the orientation.
             val box = ceil(minShortEdgePx * source.longToShortRatio).toInt()
@@ -50,6 +78,26 @@ internal class FrameGrabber(
             }
             source.retriever.getScaledFrameAtTime(timeUs, option, box, box)
                 ?: throw EngineException(EngineErrorCode.UNSUPPORTED_FILE, "No frame at $timeUs us in $uri")
+        }
+    }
+
+    /** The frame from Media3's extractor, or null once it failed for this source (the caller falls back). */
+    private suspend fun extract(uri: String, source: Source, timeUs: Long, minShortEdgePx: Int, exact: Boolean): Bitmap? {
+        if (source.extractorFailed) return null
+        return try {
+            val slot = if (exact) 1 else 0
+            val extractor = source.extractors[slot] ?: FrameExtractor.Builder(context, MediaItem.fromUri(uri))
+                .setEffects(listOf(Presentation.createForShortSide(minShortEdgePx)))
+                .setSeekParameters(if (exact) SeekParameters.EXACT else SeekParameters.CLOSEST_SYNC)
+                .build()
+                .also { source.extractors[slot] = it }
+            extractor.getFrame(timeUs / 1000).await().bitmap
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            source.extractorFailed = true
+            source.closeExtractors()
+            null
         }
     }
 
@@ -99,7 +147,10 @@ internal class FrameGrabber(
 
     /** Releases after any running extraction on that source finishes. */
     private fun releaseLater(source: Source) {
-        releaseScope.launch { source.lock.withLock { source.retriever.release() } }
+        releaseScope.launch { source.lock.withLock {
+                source.closeExtractors()
+                source.retriever.release()
+            } }
     }
 
     private companion object {
@@ -108,4 +159,16 @@ internal class FrameGrabber(
         /** Long side, in short edges, a picture is decoded at: covers panoramas. */
         const val PICTURE_BOX = 3
     }
+}
+
+private suspend fun <T> ListenableFuture<T>.await(): T = suspendCancellableCoroutine { continuation ->
+    Futures.addCallback(
+        this,
+        object : FutureCallback<T> {
+            override fun onSuccess(result: T) = continuation.resumeWith(Result.success(result))
+            override fun onFailure(t: Throwable) = continuation.resumeWith(Result.failure(t))
+        },
+        MoreExecutors.directExecutor(),
+    )
+    continuation.invokeOnCancellation { cancel(true) }
 }

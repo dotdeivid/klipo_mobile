@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/editor/domain/canvas_format.dart';
 import 'package:klipo_mobile/editor/domain/project.dart';
-import 'package:klipo_mobile/engine/engine_failure.dart';
 import 'package:klipo_mobile/engine/engine_providers.dart';
 import 'package:klipo_mobile/editor/domain/overlay.dart';
 import 'package:klipo_mobile/export/application/export_controller.dart';
@@ -45,7 +44,6 @@ void main() {
                     .start(Project([left, right], CanvasFormat.portrait9x16));
 
                 final request = engine.exportRequests.single;
-                expect((request.aspectWidth, request.aspectHeight), (9, 16));
                 final sent = request.clips.single;
                 expect(
                   (sent.sourceUri, sent.startUs, sent.endUs),
@@ -121,6 +119,23 @@ void main() {
                     30,
                     1000000,
                   ),
+                );
+              },
+          'sends the output size of each target, computed in Dart':
+              (engine, container) async {
+                await container
+                    .read(exportProvider.notifier)
+                    .start(
+                      Project([fakeClip()]),
+                      resolutions: ExportResolution.values,
+                    );
+                // A plain 1080p video: the original is written as is.
+                expect(
+                  [
+                    for (final t in engine.exportRequests.single.targets)
+                      (t.outputWidth, t.outputHeight, t.pixelRatio),
+                  ],
+                  [(0, 0, 1.0), (0, 0, 1.0), (1280, 720, 4 / 9)],
                 );
               },
           'reports a failure to start': (engine, container) async {

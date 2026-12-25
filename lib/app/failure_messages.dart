@@ -1,5 +1,7 @@
 import '../engine/engine_failure.dart';
 
+export '../engine/engine_failure.dart' show EngineFailure, EngineFailureKind;
+
 /// User-facing message (Spanish) for an engine failure.
 String failureMessage(EngineFailure failure) => switch (failure.kind) {
   EngineFailureKind.unsupportedFile => 'Este archivo no es compatible.',

@@ -21,22 +21,27 @@ internal fun stereoMix(): ChannelMixingAudioProcessor = ChannelMixingAudioProces
     putChannelMixingMatrix(ChannelMixingMatrix.createForConstantGain(1, 2))
     putChannelMixingMatrix(ChannelMixingMatrix.createForConstantGain(2, 2))
     for (channelCount in 3..MAX_CHANNELS) {
-        val layout = layoutOf(channelCount)
-        val coefficients = FloatArray(channelCount * 2)
-        layout.forEachIndexed { input, side ->
-            val (left, right) = when (side) {
-                Side.LEFT -> 1f to 0f
-                Side.RIGHT -> 0f to 1f
-                Side.BOTH -> HALF_POWER to HALF_POWER
-                Side.LEFT_SURROUND -> HALF_POWER to 0f
-                Side.RIGHT_SURROUND -> 0f to HALF_POWER
-                Side.NONE -> 0f to 0f
-            }
-            coefficients[input * 2] = left
-            coefficients[input * 2 + 1] = right
-        }
+        val coefficients = stereoCoefficients(channelCount)
         putChannelMixingMatrix(ChannelMixingMatrix(channelCount, 2, coefficients))
     }
+}
+
+/** Row-major (input channel, left/right) mix coefficients for [channelCount] channels. */
+internal fun stereoCoefficients(channelCount: Int): FloatArray {
+    val coefficients = FloatArray(channelCount * 2)
+    layoutOf(channelCount).forEachIndexed { input, side ->
+        val (left, right) = when (side) {
+            Side.LEFT -> 1f to 0f
+            Side.RIGHT -> 0f to 1f
+            Side.BOTH -> HALF_POWER to HALF_POWER
+            Side.LEFT_SURROUND -> HALF_POWER to 0f
+            Side.RIGHT_SURROUND -> 0f to HALF_POWER
+            Side.NONE -> 0f to 0f
+        }
+        coefficients[input * 2] = left
+        coefficients[input * 2 + 1] = right
+    }
+    return coefficients
 }
 
 private enum class Side { LEFT, RIGHT, BOTH, LEFT_SURROUND, RIGHT_SURROUND, NONE }

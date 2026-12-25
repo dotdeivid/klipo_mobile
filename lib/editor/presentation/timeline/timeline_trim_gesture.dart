@@ -4,34 +4,43 @@ import '../../application/editor_controller.dart';
 import '../../domain/overlay_lanes.dart';
 import '../../domain/project.dart';
 import '../../domain/project_edits.dart';
+import '../../domain/speed_curve.dart';
 import 'timeline_constants.dart';
 
 /// State and math of a trim drag on a selected clip's handle.
 class TrimGesture {
   double _startFocalX = 0;
   int _baseEdgeUs = 0;
-  double _speed = 1;
+  int _baseOffsetUs = 0;
+  SpeedCurve? _curve;
 
   /// Whether the running trim started from a long press on a handle.
   bool fromLongPress = false;
 
-  /// Starts a drag of an edge sitting at [baseEdgeUs] (source time) of a clip
-  /// playing at [speed] (its average when it has speed ramps).
+  /// Starts a drag of an edge sitting at [baseEdgeUs] (source time), which
+  /// is [baseOffsetUs] into a clip following [curve]. Without a [curve]
+  /// (overlays) the edge moves in timeline time.
   void begin({
     required double focalX,
     required int baseEdgeUs,
-    required double speed,
+    SpeedCurve? curve,
+    int baseOffsetUs = 0,
   }) {
     _startFocalX = focalX;
     _baseEdgeUs = baseEdgeUs;
-    _speed = speed;
+    _baseOffsetUs = baseOffsetUs;
+    _curve = curve;
   }
 
   /// Source time the dragged edge takes with the finger at [focalX].
   int edgeUsAt(double focalX, double pxPerUs) {
-    // The edge is in source time, which passes faster on a faster clip.
-    final dxUs = ((focalX - _startFocalX) / pxPerUs * _speed).round();
-    return _baseEdgeUs + dxUs;
+    final dxUs = (focalX - _startFocalX) / pxPerUs;
+    final curve = _curve;
+    if (curve == null) return _baseEdgeUs + dxUs.round();
+    // The edge is in source time, which passes faster where the clip is.
+    final timelineUs = curve.timelineOffsetOf(_baseOffsetUs.toDouble()) + dxUs;
+    return _baseEdgeUs +
+        (curve.sourceOffsetOf(timelineUs) - _baseOffsetUs).round();
   }
 
   /// The handle of the selected clip [selectedClipId] under a point at

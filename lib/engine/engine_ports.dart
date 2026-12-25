@@ -108,16 +108,12 @@ abstract interface class ExportEngine {
   /// Starts exporting [clips], with [audios] mixed in, to the gallery, one
   /// output per entry of [targets] in a single background session; follow it
   /// in [exportEvents] (one completed/failed event per target, in order). The
-  /// video is fitted in a black frame of [canvasAspectWidth] by
-  /// [canvasAspectHeight]; both 0 keep its shape. [overlays] are drawn over
-  /// the frame, in order. Each target's `targetShortSide` scales the output
-  /// down to that short side in pixels (never up); 0 keeps the native size.
+  /// video is fitted in the black frame each target describes (its canvas
+  /// and reduction included). [overlays] are drawn over the frame, in order.
   /// Frees the preview decoders: reload the preview when it ends.
   Future<void> startExport(
     List<ClipMessage> clips, {
     List<ClipMessage> audios = const [],
-    int canvasAspectWidth = 0,
-    int canvasAspectHeight = 0,
     List<OverlayMessage> overlays = const [],
     required List<ExportTargetMessage> targets,
   });

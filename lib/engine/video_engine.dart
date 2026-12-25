@@ -162,27 +162,15 @@ class VideoEngine
 
   /// Starts exporting [clips], with [audios] mixed in, to the gallery, once
   /// per entry of [targets]; follow it in [exportEvents].
-  /// The video is fitted in a black frame of [canvasAspectWidth] by
-  /// [canvasAspectHeight]; both 0 keep its shape. Frees the preview decoders:
-  /// reload the preview when it ends.
+  /// The video is fitted in the black frame each target describes. Frees the
+  /// preview decoders: reload the preview when it ends.
   @override
   Future<void> startExport(
     List<ClipMessage> clips, {
     List<ClipMessage> audios = const [],
-    int canvasAspectWidth = 0,
-    int canvasAspectHeight = 0,
     List<OverlayMessage> overlays = const [],
     required List<ExportTargetMessage> targets,
-  }) => _guard(
-    () => _api.startExport(
-      clips,
-      audios,
-      canvasAspectWidth,
-      canvasAspectHeight,
-      overlays,
-      targets,
-    ),
-  );
+  }) => _guard(() => _api.startExport(clips, audios, overlays, targets));
 
   /// The export running in the background, or null.
   @override

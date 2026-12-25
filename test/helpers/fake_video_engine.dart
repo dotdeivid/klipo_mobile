@@ -1,7 +1,8 @@
 import 'dart:async';
 
 import 'package:klipo_mobile/engine/engine_failure.dart';
-import 'package:klipo_mobile/engine/engine_ports.dart' show OverlayMessage;
+import 'package:klipo_mobile/engine/engine_ports.dart'
+    show MediaInfoMessage, OverlayMessage;
 import 'package:klipo_mobile/engine/video_engine.dart';
 
 /// [VideoEngine] whose export is driven by the test through [emit].
@@ -11,13 +12,27 @@ class FakeVideoEngine extends VideoEngine {
         ({
           List<ClipMessage> clips,
           List<ClipMessage> audios,
-          int aspectWidth,
-          int aspectHeight,
           List<OverlayMessage> overlays,
           List<ExportTargetMessage> targets,
         })
       >[];
   final _events = StreamController<ExportEvent>.broadcast(sync: true);
+
+  /// What [probe] returns per URI; anything else is a 1920x1080 video.
+  final probes = <String, MediaInfoMessage>{};
+
+  @override
+  Future<MediaInfoMessage> probe(String uri) async =>
+      probes[uri] ??
+      MediaInfoMessage(
+        uri: uri,
+        durationUs: 10000000,
+        width: 1920,
+        height: 1080,
+        rotationDegrees: 0,
+        hasAudio: true,
+        isImage: false,
+      );
 
   /// When set, [startExport] fails with it.
   EngineFailure? startFailure;
@@ -29,16 +44,12 @@ class FakeVideoEngine extends VideoEngine {
   Future<void> startExport(
     List<ClipMessage> clips, {
     List<ClipMessage> audios = const [],
-    int canvasAspectWidth = 0,
-    int canvasAspectHeight = 0,
     List<OverlayMessage> overlays = const [],
     required List<ExportTargetMessage> targets,
   }) async {
     exportRequests.add((
       clips: clips,
       audios: audios,
-      aspectWidth: canvasAspectWidth,
-      aspectHeight: canvasAspectHeight,
       overlays: overlays,
       targets: targets,
     ));

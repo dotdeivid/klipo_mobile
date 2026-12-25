@@ -2,9 +2,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/editor/domain/canvas_format.dart';
+import 'package:klipo_mobile/editor/domain/clip.dart';
 import 'package:klipo_mobile/editor/domain/clip_transform.dart';
 import 'package:klipo_mobile/editor/domain/project.dart';
 import 'package:klipo_mobile/editor/domain/project_edits.dart';
+import 'package:klipo_mobile/projects/data/project_codec.dart';
 import 'package:klipo_mobile/projects/data/project_repository.dart';
 import 'package:klipo_mobile/projects/domain/saved_project.dart';
 
@@ -169,6 +171,39 @@ void main() {
       (false, 1.0, 0),
       reason: 'version 1 files open with the original sound and no audios',
     );
+
+    // Version 8 saves the speed a ramp in starts from; version 7 had none.
+    final resumed = Clip(
+      id: 'r',
+      sourceUri: 'u',
+      sourceDurationUs: 10000000,
+      startUs: 0,
+      endUs: 10000000,
+      speedRampInUs: 1000000,
+      speedRampInSpeed: 2,
+      speedRampInStartSpeed: 1.5,
+    );
+    final encoded = ProjectCodec.encode(
+      SavedProject(
+        id: 'r',
+        updatedAt: DateTime(2026),
+        project: Project([resumed]),
+      ),
+    );
+    expect(encoded['version'], 8);
+    expect(
+      ProjectCodec.decode(encoded).project.clips.single.speedRampInStartSpeed,
+      1.5,
+    );
+    final v7Clip = Map.of(
+      (encoded['clips'] as List).single as Map<String, Object?>,
+    )..remove('speedRampInStartSpeed');
+    final v7 = ProjectCodec.decode({
+      ...encoded,
+      'version': 7,
+      'clips': [v7Clip],
+    });
+    expect(v7.project.clips.single.speedRampInStartSpeed, 1);
 
     await repository.delete('new');
     expect((await repository.list()).map((p) => p.id), ['old', 'v1', 'v4']);

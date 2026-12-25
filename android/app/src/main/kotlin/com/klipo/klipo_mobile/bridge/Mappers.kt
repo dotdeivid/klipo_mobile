@@ -6,8 +6,11 @@ import com.klipo.klipo_mobile.engine.EngineClip
 import com.klipo.klipo_mobile.engine.EngineOverlay
 import com.klipo.klipo_mobile.engine.ExportWarning
 import com.klipo.klipo_mobile.engine.MediaInfo
+import com.klipo.klipo_mobile.engine.OutputFrame
 import com.klipo.klipo_mobile.engine.PlaybackState
+import com.klipo.klipo_mobile.engine.SpeedStep
 import com.klipo.klipo_mobile.engine.VideoGeometry
+import com.klipo.klipo_mobile.export.ExportTarget
 
 /** Conversions between the Pigeon messages and the engine models. */
 
@@ -58,11 +61,10 @@ internal fun ClipMessage.toEngineClip() = EngineClip(
     fadeInUs = fadeInUs,
     fadeOutUs = fadeOutUs,
     speed = speed.toFloat(),
-    speedRampInUs = speedRampInUs,
-    speedRampInSpeed = speedRampInSpeed.toFloat(),
-    speedRampOutUs = speedRampOutUs,
-    speedRampOutSpeed = speedRampOutSpeed.toFloat(),
+    speedSteps = speedSteps.map { SpeedStep(it.startUs, it.speed.toFloat()) },
     timelineStartUs = timelineStartUs,
+    durationUs = durationUs,
+    maxSpeed = maxSpeed.toFloat(),
 )
 
 internal fun OverlayMessage.toEngineOverlay() = EngineOverlay(
@@ -74,4 +76,14 @@ internal fun OverlayMessage.toEngineOverlay() = EngineOverlay(
     widthFraction = widthFraction.toFloat(),
     rotationDegrees = rotationDegrees.toFloat(),
     source = source,
+)
+
+internal fun ExportTargetMessage.toExportTarget() = ExportTarget(
+    targetShortSide = targetShortSide.toInt().takeIf { it > 0 },
+    fileName = fileName.takeIf { it.isNotBlank() },
+    frame = if (outputWidth > 0 && outputHeight > 0) {
+        OutputFrame(outputWidth.toInt(), outputHeight.toInt(), pixelRatio)
+    } else {
+        null
+    },
 )

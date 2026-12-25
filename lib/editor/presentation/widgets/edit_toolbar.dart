@@ -180,8 +180,7 @@ class EditToolbar extends ConsumerWidget {
     final editorState = ref.read(editorProvider);
     final audio = editorState.audioSelected;
     final overlay = editorState.selectedOverlay;
-    final clipSelected =
-        editorState.selectedClipId != null && !audio && overlay == null;
+    final clipSelected = editorState.selection is VideoSelection;
     final done = ref.read(editorProvider.notifier).splitAt(positionUs);
     if (!done) {
       showEditorMessage(

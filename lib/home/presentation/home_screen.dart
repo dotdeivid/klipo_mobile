@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/failure_messages.dart';
 import '../../editor/application/editor_controller.dart';
 import '../../editor/presentation/editor_screen.dart';
-import '../../engine/engine_failure.dart';
 import '../../editor/domain/canvas_format.dart';
 import '../application/new_video_controller.dart';
 import '../../projects/domain/saved_project.dart';
