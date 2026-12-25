@@ -49,7 +49,10 @@ extension ProjectEdits on Project {
     final location = locate(positionUs);
     if (location == null) return null;
     final clip = clips[location.clipIndex];
-    return SourcePoint(clip.id, clip.startUs + location.offsetUs);
+    return SourcePoint(
+      clip.id,
+      clip.startUs + clip.sourceOffset(location.offsetUs),
+    );
   }
 
   /// Timeline position of [point]. If its frame was trimmed away, the closest
@@ -61,14 +64,15 @@ extension ProjectEdits on Project {
     // Just before the end, so it stays on the clip's last frame.
     final lastUs = math.max(clip.startUs, clip.endUs - 1000);
     return clipStartUs(index) +
-        point.sourceUs.clamp(clip.startUs, lastUs) -
-        clip.startUs;
+        clip.timelineOffset(
+          point.sourceUs.clamp(clip.startUs, lastUs) - clip.startUs,
+        );
   }
 
   /// Moves the start of a clip or audio to [startUs] of its source. Inward trims, outward
   /// recovers trimmed media down to the clip's [Clip.limitStartUs].
   Project trimStart(String clipId, int startUs) => _replace(clipId, (clip) {
-    final maxStartUs = clip.endUs - minClipDurationUs;
+    final maxStartUs = clip.endUs - clip.sourceOffset(minClipDurationUs);
     if (maxStartUs < clip.limitStartUs) return clip;
     return clip.copyWith(startUs: startUs.clamp(clip.limitStartUs, maxStartUs));
   });
@@ -76,7 +80,7 @@ extension ProjectEdits on Project {
   /// Moves the end of a clip or audio to [endUs] of its source, up to
   /// [Clip.limitEndUs].
   Project trimEnd(String clipId, int endUs) => _replace(clipId, (clip) {
-    final minEndUs = clip.startUs + minClipDurationUs;
+    final minEndUs = clip.startUs + clip.sourceOffset(minClipDurationUs);
     if (minEndUs > clip.limitEndUs) return clip;
     return clip.copyWith(endUs: endUs.clamp(minEndUs, clip.limitEndUs));
   });
@@ -133,6 +137,58 @@ extension ProjectEdits on Project {
         return clip.copyWith(fadeInUs: fadeIn, fadeOutUs: fadeOut);
       });
 
+  /// Sets the speed of video clip [clipId], clamped to
+  /// [minClipSpeed]..[maxClipSpeed]. Pictures and audios keep theirs.
+  Project setSpeed(String clipId, double speed) {
+    if (indexOfClip(clipId) < 0) return this;
+    return _replace(clipId, (clip) => _withSpeed(clip, speed));
+  }
+
+  /// Sets the speed of every video clip; pictures keep theirs.
+  Project setSpeedOfAll(double speed) {
+    final edited = [for (final clip in clips) _withSpeed(clip, speed)];
+    for (var i = 0; i < clips.length; i++) {
+      if (edited[i] != clips[i]) return copyWith(clips: edited);
+    }
+    return this;
+  }
+
+  /// The speed every video clip shares, or null when they differ or there
+  /// are only pictures.
+  double? get commonSpeed {
+    double? speed;
+    for (final clip in clips) {
+      if (clip.isImage) continue;
+      if (speed != null && clip.speed != speed) return null;
+      speed = clip.speed;
+    }
+    return speed;
+  }
+
+  /// Places a copy of clip or audio [clipId] right after it.
+  Project duplicate(String clipId, {String Function() newId = newClipId}) {
+    final audioIndex = indexOfAudio(clipId);
+    if (audioIndex >= 0) {
+      return copyWith(audios: _duplicateIn(audios, audioIndex, newId));
+    }
+    final index = indexOfClip(clipId);
+    if (index < 0) return this;
+    return copyWith(clips: _duplicateIn(clips, index, newId));
+  }
+
+  /// Moves video clip [clipId] to position [toIndex] of the strip (an index
+  /// of the strip without the clip). Out-of-range indexes are clamped.
+  Project moveClip(String clipId, int toIndex) {
+    final index = indexOfClip(clipId);
+    if (index < 0) return this;
+    final rest = [...clips.take(index), ...clips.skip(index + 1)];
+    final target = toIndex.clamp(0, rest.length);
+    if (target == index) return this;
+    return copyWith(
+      clips: [...rest.take(target), clips[index], ...rest.skip(target)],
+    );
+  }
+
   /// Adds [newClips] after the last clip.
   Project append(List<Clip> newClips) =>
       copyWith(clips: [...clips, ...newClips]);
@@ -153,6 +209,17 @@ extension ProjectEdits on Project {
     final edited = _replaceIn(clips, index, edit);
     return edited == null ? this : copyWith(clips: edited);
   }
+}
+
+/// [clip] at [speed], clamped; a picture keeps its own.
+Clip _withSpeed(Clip clip, double speed) => clip.isImage
+    ? clip
+    : clip.copyWith(speed: speed.clamp(minClipSpeed, maxClipSpeed));
+
+/// [track] with a copy of the item at [index] right after it.
+List<Clip> _duplicateIn(List<Clip> track, int index, String Function() newId) {
+  final copy = track[index].copyWith(id: newId());
+  return [...track.take(index + 1), copy, ...track.skip(index + 1)];
 }
 
 /// [track] with the item at [index] edited, or null when nothing changes.
@@ -181,7 +248,7 @@ List<Clip>? _splitTrack(
       clip.durationUs - offsetUs < minClipDurationUs) {
     return null;
   }
-  final cutUs = clip.startUs + offsetUs;
+  final cutUs = clip.startUs + clip.sourceOffset(offsetUs);
   // A picture's pieces can still be stretched freely. The fade in stays at
   // the start and the fade out at the end.
   return [

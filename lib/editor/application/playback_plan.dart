@@ -6,7 +6,8 @@ import '../domain/clip_transform.dart';
 import '../domain/project.dart';
 
 /// One item of the native playlist: a range of a source (or a picture),
-/// where it starts on the timeline, the gain of its sound and its fades.
+/// where it starts on the timeline, its speed, the gain of its sound and
+/// its fades (in timeline time).
 class PlaybackItem {
   const PlaybackItem({
     required this.sourceUri,
@@ -19,6 +20,7 @@ class PlaybackItem {
     this.isImage = false,
     this.fadeInUs = 0,
     this.fadeOutUs = 0,
+    this.speed = 1,
   });
 
   final String sourceUri;
@@ -31,13 +33,22 @@ class PlaybackItem {
   final bool isImage;
   final int fadeInUs;
   final int fadeOutUs;
+  final double speed;
 
-  int get durationUs => endUs - startUs;
+  /// Length on the timeline, after the [speed].
+  int get durationUs => _timeline(endUs - startUs);
+
+  /// Source time covered by [timelineUs] of this item.
+  int sourceOffset(int timelineUs) =>
+      speed == 1 ? timelineUs : (timelineUs * speed).round();
+
+  int _timeline(int sourceUs) =>
+      speed == 1 ? sourceUs : (sourceUs / speed).round();
 
   /// The same item ending at [endUs] of its source, with [fadeOutUs] at its
   /// new end; the fade in is shortened if it no longer fits.
   PlaybackItem cutAt(int endUs, {required int fadeOutUs}) {
-    final length = endUs - startUs;
+    final length = _timeline(endUs - startUs);
     final fadeOut = math.min(fadeOutUs, length);
     return PlaybackItem(
       sourceUri: sourceUri,
@@ -50,6 +61,7 @@ class PlaybackItem {
       isImage: isImage,
       fadeInUs: math.min(fadeInUs, length - fadeOut),
       fadeOutUs: fadeOut,
+      speed: speed,
     );
   }
 
@@ -67,6 +79,7 @@ class PlaybackItem {
     isImage: isImage,
     fadeInUs: fadeInUs,
     fadeOutUs: fadeOutUs,
+    speed: speed,
   );
 
   @override
@@ -80,7 +93,8 @@ class PlaybackItem {
       other.volume == volume &&
       other.isImage == isImage &&
       other.fadeInUs == fadeInUs &&
-      other.fadeOutUs == fadeOutUs;
+      other.fadeOutUs == fadeOutUs &&
+      other.speed == speed;
 
   @override
   int get hashCode => Object.hash(
@@ -93,6 +107,7 @@ class PlaybackItem {
     isImage,
     fadeInUs,
     fadeOutUs,
+    speed,
   );
 }
 
@@ -147,7 +162,8 @@ class PlaybackPlan {
               ? item
               // Cut at the video's end, which keeps nothing of a fade out.
               : item.cutAt(
-                  item.startUs + videoEndUs - item.timelineStartUs,
+                  item.startUs +
+                      item.sourceOffset(videoEndUs - item.timelineStartUs),
                   fadeOutUs: 0,
                 ),
     ];
@@ -177,7 +193,8 @@ class PlaybackPlan {
       a.transform == b.transform &&
       a.isImage == b.isImage &&
       a.fadeInUs == b.fadeInUs &&
-      a.fadeOutUs == b.fadeOutUs;
+      a.fadeOutUs == b.fadeOutUs &&
+      a.speed == b.speed;
 
   static bool _sameLists(
     List<PlaybackItem> a,
@@ -210,6 +227,7 @@ class PlaybackPlan {
           clip.fadeInUs == 0 &&
           last.sourceUri == clip.sourceUri &&
           last.endUs == clip.startUs &&
+          last.speed == clip.speed &&
           last.volume == volume &&
           (!withTransforms || last.transform == clip.transform)) {
         items.last = last.cutAt(clip.endUs, fadeOutUs: clip.fadeOutUs);
@@ -226,6 +244,7 @@ class PlaybackPlan {
             isImage: clip.isImage,
             fadeInUs: clip.fadeInUs,
             fadeOutUs: clip.fadeOutUs,
+            speed: clip.speed,
           ),
         );
       }

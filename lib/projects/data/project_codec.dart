@@ -8,8 +8,8 @@ import '../domain/saved_project.dart';
 /// keep reading the older ones.
 abstract final class ProjectCodec {
   /// 2 added clip volume and the project's video mute; 3 added audios,
-  /// pictures and fades.
-  static const version = 3;
+  /// pictures and fades; 4 added clip speed.
+  static const version = 4;
 
   static Map<String, Object?> encode(SavedProject saved) => {
     'version': version,
@@ -70,6 +70,7 @@ abstract final class ProjectCodec {
     if (clip.isImage) 'image': true,
     if (clip.fadeInUs > 0) 'fadeInUs': clip.fadeInUs,
     if (clip.fadeOutUs > 0) 'fadeOutUs': clip.fadeOutUs,
+    if (clip.speed != 1) 'speed': clip.speed,
     'transform': {
       'scale': clip.transform.scale,
       'rotationDegrees': clip.transform.rotationDegrees,
@@ -94,6 +95,7 @@ abstract final class ProjectCodec {
       isImage: json['image'] as bool? ?? false,
       fadeInUs: json['fadeInUs'] as int? ?? 0,
       fadeOutUs: json['fadeOutUs'] as int? ?? 0,
+      speed: (json['speed'] as num?)?.toDouble() ?? 1,
       transform: transform == null
           ? ClipTransform.identity
           : ClipTransform(

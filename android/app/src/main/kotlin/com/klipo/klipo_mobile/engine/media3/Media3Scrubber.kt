@@ -33,6 +33,7 @@ internal class Media3Scrubber(
     private var player: ExoPlayer? = null
     private var items: List<MediaItem> = emptyList()
     private var clipStartsUs = longArrayOf(0)
+    private var speeds = FloatArray(0)
     private var lastTargetUs = -1L
     private var active = false
 
@@ -65,13 +66,14 @@ internal class Media3Scrubber(
                 )
                 .build()
         }
+        speeds = FloatArray(clips.size) { clips[it].speed }
         clipStartsUs = LongArray(clips.size + 1).also { starts ->
-            for (i in clips.indices) starts[i + 1] = starts[i] + (clips[i].endUs - clips[i].startUs)
+            for (i in clips.indices) starts[i + 1] = starts[i] + clips[i].sourceSpanUs
         }
         player?.setMediaItems(items, /* resetPosition= */ true)
     }
 
-    /** Takes [surface] and shows the frame at [positionInClipUs] of [clipIndex]. */
+    /** Takes [surface] and shows the frame at [positionInClipUs] (timeline time) of [clipIndex]. */
     fun begin(surface: Surface, clipIndex: Int, positionInClipUs: Long) {
         val player = player ?: build().also { player = it }
         active = true
@@ -83,12 +85,14 @@ internal class Media3Scrubber(
     fun seekTo(clipIndex: Int, positionInClipUs: Long) {
         val player = player ?: return
         val index = clipIndex.coerceIn(0, items.size - 1)
-        val targetUs = clipStartsUs[index] + positionInClipUs
+        // This player ignores speeds: it plays the source's own time.
+        val sourceOffsetUs = (positionInClipUs * speeds[index].toDouble()).toLong()
+        val targetUs = clipStartsUs[index] + sourceOffsetUs
         val movedUs = if (lastTargetUs < 0) 0L else kotlin.math.abs(targetUs - lastTargetUs)
         lastTargetUs = targetUs
         // A key frame is close enough while the picture moves fast.
         player.setSeekParameters(if (movedUs >= FAST_MOVE_US) SeekParameters.CLOSEST_SYNC else SeekParameters.EXACT)
-        player.seekTo(index, positionInClipUs / 1000)
+        player.seekTo(index, sourceOffsetUs / 1000)
     }
 
     /** Gives the surface back; the player stays ready for the next drag. */

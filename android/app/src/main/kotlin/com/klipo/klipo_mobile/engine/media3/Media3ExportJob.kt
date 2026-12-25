@@ -122,7 +122,7 @@ internal class Media3ExportJob(
         // Composing on a canvas always draws new frames.
         // Mixing audios in produces a new soundtrack.
         if (canvasPresentation != null || audios.isNotEmpty()) return listOf(Mode.REENCODE)
-        val clip = clips.singleOrNull()?.takeUnless { it.isImage || it.hasFades } ?: return listOf(Mode.REENCODE)
+        val clip = clips.singleOrNull()?.takeUnless { it.isImage || it.hasFades || it.speed != 1f } ?: return listOf(Mode.REENCODE)
         val source = sources.getValue(clip.sourceUri)
         return when {
             clip.startUs == 0L && clip.endUs >= source.durationUs -> listOf(Mode.COPY, Mode.REENCODE)

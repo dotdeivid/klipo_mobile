@@ -173,4 +173,24 @@ void main() {
     final message = plan.items.first.toMessage();
     expect((message.isImage, message.fadeOutUs), (false, 1000000));
   });
+
+  test('sped-up parts play at their speed', () {
+    // A 10 s video split at 4 s, its second part played at 2x.
+    final project = Project([fakeClip(id: 'v', sourceUri: 'content://v')])
+        .splitAt(4000000, newId: () => 'w')
+        .setSpeed('w', 2);
+    final plan = PlaybackPlan.of(project);
+    expect(
+      plan.items.map(
+        (i) => (i.startUs, i.endUs, i.timelineStartUs, i.durationUs, i.speed),
+      ),
+      [
+        (0, 4000000, 0, 4000000, 1.0),
+        (4000000, 10000000, 4000000, 3000000, 2.0),
+      ],
+      reason: 'parts at different speeds are not joined',
+    );
+    expect(plan.items.last.toMessage().speed, 2);
+    expect(plan.locate(5500000), const ClipLocation(1, 1500000));
+  });
 }

@@ -6,6 +6,7 @@ import '../../application/playback_controller.dart';
 import '../../domain/project_edits.dart';
 import '../editor_actions.dart';
 import 'fade_sheet.dart';
+import 'speed_sheet.dart';
 import 'volume_sheet.dart';
 
 /// Tools for the current selection: project tools with nothing selected,
@@ -58,12 +59,22 @@ class EditToolbar extends ConsumerWidget {
               label: 'Audio',
               onPressed: idle ? () => addAudio(context, ref) : null,
             ),
+            _ToolButton(
+              icon: Icons.speed,
+              label: 'Velocidad',
+              onPressed: idle ? () => showSpeedSheet(context, ref, null) : null,
+            ),
             split,
             undo,
             redo,
           ]
         : [
             split,
+            _ToolButton(
+              icon: Icons.library_add_outlined,
+              label: 'Duplicar',
+              onPressed: idle ? editor.duplicateSelected : null,
+            ),
             _ToolButton(
               icon: Icons.delete_outline,
               label: 'Eliminar',
@@ -81,6 +92,17 @@ class EditToolbar extends ConsumerWidget {
                 label: 'Volumen',
                 onPressed: idle
                     ? () => showVolumeSheet(context, ref, selected)
+                    : null,
+              ),
+            // Only videos have a speed: pictures last what they are given.
+            if (selectedClip != null &&
+                !selectedClip.isImage &&
+                !ref.read(editorProvider).audioSelected)
+              _ToolButton(
+                icon: Icons.speed,
+                label: 'Velocidad',
+                onPressed: idle
+                    ? () => showSpeedSheet(context, ref, selected)
                     : null,
               ),
             _ToolButton(

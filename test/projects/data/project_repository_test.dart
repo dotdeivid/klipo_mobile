@@ -36,6 +36,7 @@ void main() {
               fakeClip(id: 'p', sourceUri: 'content://p', isImage: true),
             ])
             .setFades('a', fadeInUs: 1000000)
+            .setSpeed('b', 1.5)
             .appendAudios([
               fakeClip(id: 'm', sourceUri: 'content://m', name: 'Song'),
             ])
@@ -84,7 +85,7 @@ void main() {
     expect(
       restored.clips,
       edited.clips,
-      reason: 'ranges, transforms, sound, pictures, fades',
+      reason: 'ranges, transforms, sound, pictures, fades, speed',
     );
     expect(restored.audios, edited.audios);
     expect(restored.videoMuted, isTrue);

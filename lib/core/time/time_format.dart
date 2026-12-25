@@ -19,3 +19,11 @@ String formatClipDuration(int us) {
   final rest = (seconds % 60).toString().padLeft(2, '0');
   return '${seconds ~/ 60}:$rest.$decimal';
 }
+
+/// "1,5×", "0,25×", "2×".
+String formatSpeed(double speed) {
+  final text = speed == speed.roundToDouble()
+      ? speed.toStringAsFixed(0)
+      : speed.toString();
+  return '${text.replaceAll('.', ',')}×';
+}

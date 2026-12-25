@@ -14,8 +14,11 @@ import 'effect.dart';
 /// its rotation).
 /// [volume] scales the clip's own sound: 0 silences it, 1 keeps it, up to
 /// [maxClipVolume].
-/// [fadeInUs] and [fadeOutUs] fade the clip from and to black and silence;
-/// together they never exceed the clip's length.
+/// [speed] plays the range faster (above 1) or slower, so the clip lasts
+/// [durationUs] on the timeline; [startUs], [endUs] and the limits stay in
+/// source time.
+/// [fadeInUs] and [fadeOutUs] fade the clip from and to black and silence, in
+/// timeline time; together they never exceed [durationUs].
 /// Immutable: editing operations always return new instances.
 class Clip {
   Clip({
@@ -33,6 +36,7 @@ class Clip {
     this.isImage = false,
     this.fadeInUs = 0,
     this.fadeOutUs = 0,
+    this.speed = 1,
     List<Effect> effects = const [],
   }) : limitEndUs = limitEndUs ?? sourceDurationUs,
        effects = List.unmodifiable(effects) {
@@ -43,9 +47,11 @@ class Clip {
         this.limitEndUs > sourceDurationUs ||
         volume < 0 ||
         volume > maxClipVolume ||
+        speed < minClipSpeed ||
+        speed > maxClipSpeed ||
         fadeInUs < 0 ||
         fadeOutUs < 0 ||
-        fadeInUs + fadeOutUs > endUs - startUs) {
+        fadeInUs + fadeOutUs > durationUs) {
       throw ArgumentError(
         'Invalid range [$startUs, $endUs] within [$limitStartUs, '
         '${this.limitEndUs}] of a $sourceDurationUs us source',
@@ -88,8 +94,21 @@ class Clip {
   final bool isImage;
   final int fadeInUs;
   final int fadeOutUs;
+  final double speed;
 
-  int get durationUs => endUs - startUs;
+  /// Length of the range of the source.
+  int get sourceSpanUs => endUs - startUs;
+
+  /// Length on the timeline, after the [speed].
+  int get durationUs => timelineOffset(sourceSpanUs);
+
+  /// Source time covered by [timelineUs] of this clip.
+  int sourceOffset(int timelineUs) =>
+      speed == 1 ? timelineUs : (timelineUs * speed).round();
+
+  /// Timeline time taken by [sourceUs] of this clip.
+  int timelineOffset(int sourceUs) =>
+      speed == 1 ? sourceUs : (sourceUs / speed).round();
 
   Clip copyWith({
     String? id,
@@ -102,13 +121,16 @@ class Clip {
     double? volume,
     int? fadeInUs,
     int? fadeOutUs,
+    double? speed,
   }) {
     final start = startUs ?? this.startUs;
     final end = endUs ?? this.endUs;
+    final newSpeed = speed ?? this.speed;
     var fadeIn = fadeInUs ?? this.fadeInUs;
     var fadeOut = fadeOutUs ?? this.fadeOutUs;
     // A shorter clip shortens its fades in the same proportion.
-    final length = end - start;
+    final span = end - start;
+    final length = newSpeed == 1 ? span : (span / newSpeed).round();
     if (fadeIn + fadeOut > length) {
       final scale = length / (fadeIn + fadeOut);
       fadeIn = (fadeIn * scale).floor();
@@ -130,6 +152,7 @@ class Clip {
       isImage: isImage,
       fadeInUs: fadeIn,
       fadeOutUs: fadeOut,
+      speed: newSpeed,
     );
   }
 
@@ -150,6 +173,7 @@ class Clip {
       other.isImage == isImage &&
       other.fadeInUs == fadeInUs &&
       other.fadeOutUs == fadeOutUs &&
+      other.speed == speed &&
       _sameItems(other.effects, effects);
 
   @override
@@ -168,6 +192,7 @@ class Clip {
     isImage,
     fadeInUs,
     fadeOutUs,
+    speed,
     Object.hashAll(effects),
   );
 
@@ -177,6 +202,10 @@ class Clip {
 
 /// Loudest a clip can be made: twice its original volume.
 const maxClipVolume = 2.0;
+
+/// Slowest and fastest a clip can play.
+const minClipSpeed = 0.25;
+const maxClipSpeed = 4.0;
 
 /// Longest a picture can be stretched.
 const maxImageDurationUs = 3600 * 1000000;

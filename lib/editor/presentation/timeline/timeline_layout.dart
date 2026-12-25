@@ -145,7 +145,8 @@ class TimelineLayout {
       case TrimEdge.start:
         // The right edge stays; the left edge follows the handle.
         final fromUs = math.min(base.startUs, edited.startUs);
-        final leftPx = baseLeftPx + (fromUs - base.startUs) * pxPerUs;
+        final leftPx =
+            baseLeftPx + (fromUs - base.startUs) * pxPerUs / base.speed;
         return _span(
           edited,
           fromUs,
@@ -184,13 +185,15 @@ class TimelineLayout {
     int? activeFromUs,
     int? activeToUs,
   }) {
+    // Source time is drawn shorter on a faster clip.
+    final sourcePxPerUs = pxPerUs / clip.speed;
     return ClipSpan(
       clip: clip,
       fromUs: fromUs,
       leftPx: leftPx,
-      widthPx: (toUs - fromUs) * pxPerUs,
-      activeLeftPx: ((activeFromUs ?? fromUs) - fromUs) * pxPerUs,
-      activeRightPx: ((activeToUs ?? toUs) - fromUs) * pxPerUs,
+      widthPx: (toUs - fromUs) * sourcePxPerUs,
+      activeLeftPx: ((activeFromUs ?? fromUs) - fromUs) * sourcePxPerUs,
+      activeRightPx: ((activeToUs ?? toUs) - fromUs) * sourcePxPerUs,
       tiles: withTiles
           ? _tiles(
               fromUs,
@@ -198,31 +201,36 @@ class TimelineLayout {
               windowFromPx - leftPx,
               windowToPx - leftPx,
               still: clip.isImage,
+              sourcePxPerUs: sourcePxPerUs,
+              // Tiles of about the same width at any speed.
+              step: clip.speed == 1 ? stepUs : _stepFor(stepUs * clip.speed),
             )
           : const [],
     );
   }
 
-  /// Tiles of source [fromUs, toUs) inside [windowFromPx, windowToPx),
-  /// positioned relative to the span's left edge. A [still] picture shows
-  /// the same frame in every tile.
+  /// Tiles of source [fromUs, toUs), one per [step] of source, inside
+  /// [windowFromPx, windowToPx), positioned relative to the span's left
+  /// edge. A [still] picture shows the same frame in every tile.
   List<TileSpan> _tiles(
     int fromUs,
     int toUs,
     double windowFromPx,
     double windowToPx, {
     required bool still,
+    required double sourcePxPerUs,
+    required int step,
   }) {
     final tiles = <TileSpan>[];
-    final tileWidthPx = stepUs * pxPerUs;
-    for (var k = fromUs ~/ stepUs; k <= (toUs - 1) ~/ stepUs; k++) {
-      final leftPx = (k * stepUs - fromUs) * pxPerUs;
+    final tileWidthPx = step * sourcePxPerUs;
+    for (var k = fromUs ~/ step; k <= (toUs - 1) ~/ step; k++) {
+      final leftPx = (k * step - fromUs) * sourcePxPerUs;
       if (leftPx + tileWidthPx < windowFromPx) continue;
       if (leftPx >= windowToPx) break;
       tiles.add(
         TileSpan(
           slot: k,
-          timeUs: still ? 0 : k * stepUs,
+          timeUs: still ? 0 : k * step,
           leftPx: leftPx,
           widthPx: tileWidthPx,
         ),
