@@ -7,6 +7,7 @@ import '../../../core/time/time_format.dart';
 import '../../application/editor_controller.dart';
 import '../../application/playback_controller.dart';
 import '../../application/reorder_controller.dart';
+import 'fullscreen_preview.dart';
 
 /// Play/pause button, current/total time and undo/redo.
 class TransportBar extends StatelessWidget {
@@ -18,6 +19,7 @@ class TransportBar extends StatelessWidget {
       padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Row(
         children: [
+          _FullscreenButton(),
           _PlayPauseButton(),
           SizedBox(width: 8),
           _TimeLabel(),
@@ -25,6 +27,19 @@ class TransportBar extends StatelessWidget {
           _UndoRedo(),
         ],
       ),
+    );
+  }
+}
+
+class _FullscreenButton extends StatelessWidget {
+  const _FullscreenButton();
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: 'Pantalla completa',
+      onPressed: () => openFullscreenPreview(context),
+      icon: const Icon(Icons.fullscreen_rounded),
     );
   }
 }

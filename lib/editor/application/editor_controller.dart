@@ -4,6 +4,7 @@ import 'dart:developer' as developer;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../projects/application/projects_controller.dart';
+import '../domain/canvas_format.dart';
 import '../domain/clip.dart';
 import '../domain/clip_transform.dart';
 import '../domain/history.dart';
@@ -399,6 +400,10 @@ class EditorController extends Notifier<EditorState> {
   void toggleVideoMuted() => _commitKeepingSelection(
     state.project.copyWith(videoMuted: !state.project.videoMuted),
   );
+
+  /// Changes the shape of the canvas; one history step, none when unchanged.
+  void setCanvas(CanvasFormat canvas) =>
+      _commitKeepingSelection(state.project.copyWith(canvas: canvas));
 
   void _commitKeepingSelection(Project edited) {
     if (state.trim != null || edited == state.project) return;

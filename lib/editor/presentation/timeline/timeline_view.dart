@@ -147,12 +147,9 @@ class _TimelineViewState extends ConsumerState<TimelineView>
                 children: [
                   Positioned.fill(
                     child: AnimatedBuilder(
-                      animation: _scroll.scrollPx,
+                      animation: _scroll.movement,
                       builder: (context, child) => Transform.translate(
-                        offset: Offset(
-                          _scroll.halfViewport - _scroll.scrollPx.value,
-                          0,
-                        ),
+                        offset: Offset(_scroll.stripLeftPx, 0),
                         child: child,
                       ),
                       child: RepaintBoundary(
@@ -169,13 +166,30 @@ class _TimelineViewState extends ConsumerState<TimelineView>
                   if (!_holding)
                     Positioned.fill(
                       child: AnimatedBuilder(
-                        animation: _scroll.scrollPx,
+                        animation: _scroll.movement,
                         builder: (context, _) => _buildStripButtons(),
                       ),
                     ),
                   if (_reorder.active)
                     Positioned.fill(child: _buildReorder(shortEdgePx)),
-                  Center(child: Playhead(height: _layout.height)),
+                  Positioned.fill(
+                    child: AnimatedBuilder(
+                      animation: _scroll.playheadShift,
+                      builder: (context, child) => Align(
+                        alignment: Alignment.centerLeft,
+                        child: Transform.translate(
+                          offset: Offset(
+                            _scroll.halfViewport +
+                                _scroll.playheadShift.value -
+                                1,
+                            0,
+                          ),
+                          child: child,
+                        ),
+                      ),
+                      child: Playhead(height: _layout.height),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -432,7 +446,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
   /// The mute button before the first clip, the add buttons after the last
   /// clip and audio, placed where the strip currently is.
   Widget _buildStripButtons() {
-    final stripLeftPx = _scroll.halfViewport - _scroll.scrollPx.value;
+    final stripLeftPx = _scroll.stripLeftPx;
     return Stack(
       children: [
         Positioned(
@@ -835,7 +849,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
       return const SizedBox.shrink();
     }
     _reorder.from = from;
-    final stripLeftPx = _scroll.halfViewport - _scroll.scrollPx.value;
+    final stripLeftPx = _scroll.stripLeftPx;
     const stepPx = ReorderGesture.squareStepPx;
     final squares = <Widget>[];
     var rest = 0;

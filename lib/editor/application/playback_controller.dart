@@ -122,7 +122,10 @@ class PlaybackController extends Notifier<PlaybackViewState> {
       final positionUs = targetUs.clamp(0, next.project.timelineEndUs);
       final plan = PlaybackPlan.of(next.project);
       final muted = next.project.videoMuted;
-      if (plan.sameRangesAs(_requestedPlan)) {
+      // The engine composes on the canvas: a new shape needs a reload.
+      final sameCanvas =
+          previous?.project.canvasAspectRatio == next.project.canvasAspectRatio;
+      if (sameCanvas && plan.sameRangesAs(_requestedPlan)) {
         // Same playlist (e.g. a clip was only moved on the canvas, or only
         // the sound changed): keep the player as is, at most move the
         // playhead and change the volumes.
