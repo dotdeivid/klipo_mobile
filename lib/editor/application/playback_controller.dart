@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../engine/engine_failure.dart';
+import '../../export/domain/export_failure.dart';
 import '../../engine/engine_providers.dart';
 import '../domain/project.dart';
 import '../domain/project_edits.dart';

@@ -1,4 +1,4 @@
-import '../../engine/engine_failure.dart';
+import '../../export/domain/export_failure.dart';
 
 /// Runs native player calls one after another, so a seek can never land on a
 /// playlist that was replaced after it was requested.

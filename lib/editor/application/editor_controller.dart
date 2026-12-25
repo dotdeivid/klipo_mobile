@@ -1,6 +1,3 @@
-import 'dart:async';
-import 'dart:developer' as developer;
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../projects/application/projects_controller.dart';
@@ -10,22 +7,10 @@ import '../domain/clip_transform.dart';
 import '../domain/history.dart';
 import '../domain/project.dart';
 import '../domain/project_edits.dart';
+import 'autosave_controller.dart';
+import 'trim_controller.dart';
 
-enum TrimEdge { start, end }
-
-/// A handle drag in progress. Edits are computed from [base] so the whole
-/// drag becomes a single history step.
-class TrimSession {
-  const TrimSession({
-    required this.clipId,
-    required this.edge,
-    required this.base,
-  });
-
-  final String clipId;
-  final TrimEdge edge;
-  final Project base;
-}
+export 'trim_controller.dart' show TrimEdge, TrimSession;
 
 /// What the editor has selected: a video clip, an audio or an overlay.
 sealed class EditorSelection {
@@ -108,51 +93,36 @@ class EditorController extends Notifier<EditorState> {
   @override
   EditorState build() {
     // Each committed edit is saved shortly after, so a crash loses little.
-    listenSelf((previous, next) {
-      if (previous != null &&
-          identical(previous.history.present, next.history.present)) {
-        return;
-      }
-      _autosave?.cancel();
-      _autosave = Timer(autosaveDelay, () {
-        saveIfChanged().catchError((Object error) {
-          developer.log('Autosave failed: $error', name: 'klipo');
-        });
-      });
-    });
-    ref.onDispose(() => _autosave?.cancel());
+    final autosave = _autosave = AutosaveController(
+      present: () => state.history.present,
+      save: (id, project) =>
+          ref.read(projectsProvider.notifier).save(id, project),
+    );
+    listenSelf(
+      (previous, next) => autosave.onPresentChanged(
+        previous?.history.present,
+        next.history.present,
+      ),
+    );
+    ref.onDispose(autosave.dispose);
     return EditorState(history: History(Project()));
   }
 
   /// How long after the last edit the project is saved.
-  static const autosaveDelay = Duration(milliseconds: 1500);
+  static const autosaveDelay = AutosaveController.delay;
 
-  Timer? _autosave;
-
-  String? _projectId;
-
-  /// Last version written to disk; null until the first save.
-  Project? _savedProject;
+  late AutosaveController _autosave;
 
   /// Opens [project]. A saved one passes its [id]; a new one gets an id and
   /// is written on the first [saveIfChanged].
   void open(Project project, {String? id}) {
-    _projectId = id ?? ProjectsController.newId();
-    _savedProject = id == null ? null : project;
+    _autosave.open(project, id: id, newId: ProjectsController.newId);
     state = EditorState(history: History(project));
   }
 
   /// Saves the project unless it is unchanged since it was opened or last
   /// saved. A trim in progress is not saved: only committed edits are.
-  Future<void> saveIfChanged() async {
-    final id = _projectId;
-    final project = state.history.present;
-    if (id == null || project.clips.isEmpty) return;
-    if (identical(project, _savedProject)) return;
-    await ref.read(projectsProvider.notifier).save(id, project);
-    // Another project may have been opened while writing.
-    if (_projectId == id) _savedProject = project;
-  }
+  Future<void> saveIfChanged() => _autosave.saveIfChanged();
 
   /// Selects [clipId], or clears the selection when null or already selected.
   void toggleSelection(String? clipId) {
@@ -166,17 +136,14 @@ class EditorController extends Notifier<EditorState> {
   }
 
   void beginTrim(String clipId, TrimEdge edge) {
-    if (state.trim != null ||
-        (state.project.findClip(clipId) == null &&
-            !state.project.isOverlay(clipId))) {
-      return;
-    }
-    final base = state.project;
+    if (state.trim != null) return;
+    final trim = TrimController.begin(state.project, clipId, edge);
+    if (trim == null) return;
     state = EditorState(
       history: state.history,
-      draft: base,
-      selection: EditorSelection.of(base, clipId),
-      trim: TrimSession(clipId: clipId, edge: edge, base: base),
+      draft: trim.base,
+      selection: EditorSelection.of(trim.base, clipId),
+      trim: trim,
     );
   }
 
@@ -184,13 +151,9 @@ class EditorController extends Notifier<EditorState> {
   void updateTrim(int edgeUs) {
     final trim = state.trim;
     if (trim == null) return;
-    final draft = switch (trim.edge) {
-      TrimEdge.start => trim.base.trimStart(trim.clipId, edgeUs),
-      TrimEdge.end => trim.base.trimEnd(trim.clipId, edgeUs),
-    };
     state = EditorState(
       history: state.history,
-      draft: draft,
+      draft: TrimController.draftAt(trim, edgeUs),
       selection: state.selection,
       trim: trim,
     );

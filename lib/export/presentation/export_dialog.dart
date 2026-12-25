@@ -5,6 +5,8 @@ import '../../app/failure_messages.dart';
 import '../../editor/application/editor_controller.dart';
 import '../application/export_controller.dart';
 import '../domain/export_resolution.dart';
+import '../domain/export_failure.dart';
+import '../domain/export_events.dart';
 
 /// Asks which resolutions to export, runs them and shows their progress
 /// until the user closes the result.

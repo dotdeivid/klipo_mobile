@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../engine/engine_providers.dart';
 import '../domain/clip.dart';
+import 'video_import.dart' show mapConcurrently;
 
 /// Picks sounds and turns them into whole audios for the audio row.
 class AudioImporter {
@@ -15,7 +16,7 @@ class AudioImporter {
   Future<List<Clip>?> pickFiles() async {
     final uris = await _picker.pickAudios();
     if (uris.isEmpty) return null;
-    return [for (final uri in uris) await _audioOf(uri)];
+    return mapConcurrently(uris, _audioOf);
   }
 
   /// The sound of a video chosen with the file picker, named after the

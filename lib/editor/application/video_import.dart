@@ -13,6 +13,37 @@ class ImportedVideos {
   final bool allHaveAudio;
 }
 
+/// How many files are probed at once when several are picked.
+const _probeConcurrency = 3;
+
+/// Applies [action] to every item of [items] with at most [_probeConcurrency]
+/// running at once, and returns the results in the order of [items]. The
+/// first failure is rethrown and no further item is started.
+Future<List<R>> mapConcurrently<T, R>(
+  List<T> items,
+  Future<R> Function(T item) action,
+) async {
+  final results = List<R?>.filled(items.length, null);
+  var next = 0;
+  var failed = false;
+  Future<void> worker() async {
+    while (!failed && next < items.length) {
+      final index = next++;
+      try {
+        results[index] = await action(items[index]);
+      } catch (_) {
+        failed = true;
+        rethrow;
+      }
+    }
+  }
+
+  await Future.wait([
+    for (var i = 0; i < _probeConcurrency && i < items.length; i++) worker(),
+  ]);
+  return [for (final result in results) result as R];
+}
+
 /// Picks videos and pictures with the system picker and turns them into
 /// clips: a whole video, or a picture shown for [defaultImageDurationUs].
 class VideoImporter {
@@ -35,7 +66,7 @@ class VideoImporter {
   }
 
   Future<ImportedVideos> _load(List<String> uris) async {
-    final infos = [for (final uri in uris) await _probe.probe(uri)];
+    final infos = await mapConcurrently(uris, _probe.probe);
     return ImportedVideos([
       for (final info in infos)
         if (info.isImage)

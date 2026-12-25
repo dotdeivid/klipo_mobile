@@ -1,9 +1,10 @@
 import 'dart:async';
 
-import 'package:klipo_mobile/engine/engine_failure.dart';
+import 'package:klipo_mobile/export/domain/export_failure.dart';
 import 'package:klipo_mobile/engine/engine_ports.dart'
     show MediaInfoMessage, OverlayMessage;
 import 'package:klipo_mobile/engine/video_engine.dart';
+import 'package:klipo_mobile/export/domain/export_events.dart';
 
 /// [VideoEngine] whose export is driven by the test through [emit].
 class FakeVideoEngine extends VideoEngine {

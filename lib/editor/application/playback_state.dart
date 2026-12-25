@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../engine/engine_failure.dart';
+import '../../export/domain/export_failure.dart';
 
 /// Display geometry of the preview texture.
 class PreviewGeometry {

@@ -1,6 +1,4 @@
-import '../engine/engine_failure.dart';
-
-export '../engine/engine_failure.dart' show EngineFailure, EngineFailureKind;
+import '../export/domain/export_failure.dart';
 
 /// User-facing message (Spanish) for an engine failure.
 String failureMessage(EngineFailure failure) => switch (failure.kind) {

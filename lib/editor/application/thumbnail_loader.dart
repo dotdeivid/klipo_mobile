@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../engine/engine_failure.dart';
+import '../../export/domain/export_failure.dart';
 import '../../engine/engine_providers.dart';
 
 /// A pending thumbnail. [bytes] completes with null if cancelled or failed.

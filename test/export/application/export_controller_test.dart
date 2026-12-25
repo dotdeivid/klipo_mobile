@@ -16,6 +16,9 @@ import '../../helpers/clip_faker.dart';
 import '../../helpers/overlay_faker.dart';
 import '../../helpers/fake_video_engine.dart';
 
+import 'package:klipo_mobile/export/domain/export_failure.dart';
+import 'package:klipo_mobile/export/domain/export_events.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 

@@ -2,12 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 
-import 'engine_failure.dart';
+import '../export/domain/export_failure.dart';
 import 'engine_ports.dart';
-import 'export_events.dart';
+import '../export/domain/export_events.dart';
 import 'generated/engine_api.g.dart';
 
-export 'export_events.dart';
 export 'generated/engine_api.g.dart'
     show
         AudioSourceMessage,

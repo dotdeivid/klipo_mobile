@@ -1,4 +1,4 @@
-import 'engine_failure.dart';
+import 'export_failure.dart';
 
 /// Something the export had to change to succeed on this device.
 sealed class ExportWarning {
