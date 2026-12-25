@@ -26,7 +26,6 @@ import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.TransformationRequest
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
-import com.klipo.klipo_mobile.engine.CanvasAspect
 import com.klipo.klipo_mobile.engine.ClipTransform
 import com.klipo.klipo_mobile.engine.EngineClip
 import com.klipo.klipo_mobile.engine.EngineErrorCode
@@ -34,6 +33,7 @@ import com.klipo.klipo_mobile.engine.EngineException
 import com.klipo.klipo_mobile.engine.ExportJob
 import com.klipo.klipo_mobile.engine.ExportListener
 import com.klipo.klipo_mobile.engine.ExportWarning
+import com.klipo.klipo_mobile.engine.OutputFrame
 import com.klipo.klipo_mobile.engine.isOutOfSpace
 
 /**
@@ -51,9 +51,8 @@ internal class Media3ExportJob(
     private val context: Context,
     private val clips: List<EngineClip>,
     private val audios: List<EngineClip>,
-    private val canvas: CanvasAspect?,
-    /** Wanted short side of the output in pixels; null keeps the native size. Never upscales. */
-    private val targetShortSide: Int?,
+    /** The frame to write, computed by Dart; null writes the video as is. */
+    private val frame: OutputFrame?,
     private val overlays: List<BitmapOverlay>,
     private val sources: Map<String, SourceFormat>,
     private val outputPath: String,
@@ -131,7 +130,7 @@ internal class Media3ExportJob(
         // Mixing audios in produces a new soundtrack.
         // Overlays are drawn on every frame.
         if (canvasPresentation != null || audios.isNotEmpty() || overlays.isNotEmpty()) return listOf(Mode.REENCODE)
-        val clip = clips.singleOrNull()?.takeUnless { it.isImage || it.hasFades || it.speed != 1f || it.curve.hasRamps } ?: return listOf(Mode.REENCODE)
+        val clip = clips.singleOrNull()?.takeUnless { it.isImage || it.hasFades || it.speed != 1f || it.hasSpeedSteps } ?: return listOf(Mode.REENCODE)
         val source = sources.getValue(clip.sourceUri)
         return when {
             // A copy keeps the original sound, so the volume must be unchanged.
@@ -294,42 +293,11 @@ internal class Media3ExportJob(
         used.filterNot { it.isImage }.ifEmpty { used }
     }
 
-    /**
-     * Size of the composed frame, or null when the video is written as is. A
-     * [targetShortSide] below the native short side forces a frame of that
-     * size; otherwise this is the native size.
-     */
-    private val outputSize: Pair<Int, Int>? by lazy {
-        val native = nativeOutputSize
-        val target = targetShortSide ?: return@lazy native
-        val (width, height) = native ?: mainSources.first().let { it.displayWidth to it.displayHeight }
-        val shortSide = minOf(width, height)
-        if (target >= shortSide) return@lazy native
-        val factor = target.toDouble() / shortSide
-        evenPixels(width * factor) to evenPixels(height * factor)
-    }
+    /** Size of the composed frame, or null when the video is written as is. */
+    private val outputSize: Pair<Int, Int>? get() = frame?.let { it.width to it.height }
 
     /** Output pixels over native pixels: scales the bitrate of a reduced export. */
-    private val pixelRatio: Double by lazy {
-        val native = nativeOutputSize ?: mainSources.first().let { it.displayWidth to it.displayHeight }
-        val scaled = outputSize ?: return@lazy 1.0
-        (scaled.first.toDouble() * scaled.second / (native.first.toDouble() * native.second)).coerceAtMost(1.0)
-    }
-
-    private val nativeOutputSize: Pair<Int, Int>? by lazy {
-        // Pictures are drawn at their reduced size, never their full resolution.
-        val needsFrame = canvas != null ||
-            clips.any { !it.transform.isIdentity || it.isImage } ||
-            sources.values.map { it.displayWidth to it.displayHeight }.distinct().size > 1
-        when {
-            !needsFrame -> null
-            canvas != null -> canvasSize(canvas)
-            else -> {
-                val largest = mainSources.maxBy { it.displayWidth.toLong() * it.displayHeight }
-                largest.displayWidth to largest.displayHeight
-            }
-        }
-    }
+    private val pixelRatio: Double get() = frame?.pixelRatio ?: 1.0
 
     /**
      * Moves the fitted frame like the preview does: scale and rotate around
@@ -350,20 +318,6 @@ internal class Media3ExportJob(
             postTranslate(2 * transform.offsetX, -2 * transform.offsetY)
         }
         return MatrixTransformation { matrix }
-    }
-
-    /**
-     * Output size of the canvas: its short side matches the largest short
-     * side among the videos, so none loses resolution (a 1080p video on 9:16
-     * gives 1080x1920).
-     */
-    private fun canvasSize(aspect: CanvasAspect): Pair<Int, Int> {
-        val shortSide = mainSources.maxOf { minOf(it.displayWidth, it.displayHeight) }
-        return if (aspect.width >= aspect.height) {
-            evenPixels(shortSide * aspect.width.toDouble() / aspect.height) to evenPixels(shortSide.toDouble())
-        } else {
-            evenPixels(shortSide.toDouble()) to evenPixels(shortSide * aspect.height.toDouble() / aspect.width)
-        }
     }
 
     /** Lets go of the overlay bitmaps; each is recycled once the GL side has too. */

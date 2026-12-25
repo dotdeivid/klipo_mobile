@@ -29,20 +29,17 @@ interface VideoEngine {
 
     /**
      * Exports [clips], with [audios] mixed in from the start, to an MP4 file
-     * at [outputPath], with as little
-     * re-encoding as the edit allows. With a [canvas], the video is fitted
-     * and centered in a frame of that shape, letterboxed in black; without
-     * one, the output keeps the video's shape. Must be called from the main
-     * thread. Throws [EngineException] if the sources cannot be read.
-     * [overlays] are drawn over the composed frame, in order. A
-     * [targetShortSide] smaller than the output's short side scales the whole
-     * output down to it (never up); null keeps the native size.
+     * at [outputPath], with as little re-encoding as the edit allows. [frame]
+     * is the size of the frame to write (canvas, placements and reduction
+     * already worked out by the caller); null writes the video as is, which
+     * allows copying its streams. Must be called from the main thread. Throws
+     * [EngineException] if the sources cannot be read.
+     * [overlays] are drawn over the composed frame, in order.
      */
     suspend fun startExport(
         clips: List<EngineClip>,
         audios: List<EngineClip>,
-        canvas: CanvasAspect?,
-        targetShortSide: Int?,
+        frame: OutputFrame?,
         overlays: List<EngineOverlay>,
         outputPath: String,
         listener: ExportListener,

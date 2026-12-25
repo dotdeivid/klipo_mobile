@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:klipo_mobile/editor/presentation/timeline/timeline_audio_move_gesture.dart';
+import 'package:klipo_mobile/editor/domain/speed_curve.dart';
+import 'package:klipo_mobile/editor/presentation/timeline/timeline_row_move_gesture.dart';
 import 'package:klipo_mobile/editor/presentation/timeline/timeline_constants.dart';
 import 'package:klipo_mobile/editor/presentation/timeline/timeline_reorder_gesture.dart';
 import 'package:klipo_mobile/editor/presentation/timeline/timeline_trim_gesture.dart';
@@ -38,7 +39,7 @@ void main() {
     }
   });
 
-  test('AudioMoveGesture follows the finger, clamps at 0 and snaps', () {
+  test('RowMoveGesture follows the finger, clamps at 0 and snaps', () {
     // (fingerUs, grabUs, snap points, expected start) for a 2 s piece with a
     // 0.1 s snap radius.
     final cases = [
@@ -50,7 +51,7 @@ void main() {
     ];
     for (final (finger, grab, points, expected) in cases) {
       expect(
-        AudioMoveGesture.startAt(
+        RowMoveGesture.startAt(
           fingerUs: finger,
           grabUs: grab,
           durationUs: 2000000,
@@ -72,7 +73,11 @@ void main() {
     ];
     for (final (speed, dx, expected) in cases) {
       final g = TrimGesture()
-        ..begin(focalX: 10, baseEdgeUs: 1000000, speed: speed);
+        ..begin(
+          focalX: 10,
+          baseEdgeUs: 1000000,
+          curve: SpeedCurve(sourceSpanUs: 5000000, speed: speed),
+        );
       expect(g.edgeUsAt(10 + dx, 1e-3), expected, reason: 'speed $speed');
     }
   });

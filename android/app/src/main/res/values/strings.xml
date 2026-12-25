@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="export_saved_one">Video guardado en la galería</string>
+    <string name="export_saved_many">Videos guardados en la galería</string>
+    <string name="export_failed">No se pudo exportar el video</string>
+    <string name="export_saving">Guardando en la galería</string>
+    <string name="export_progress_single">Exportando video</string>
+    <string name="export_progress_batch">Exportando %1$d de %2$d · %3$s</string>
+    <string name="export_label_original">Original</string>
+    <string name="export_channel">Exportación</string>
+    <string name="export_cannot_save">No se pudo guardar</string>
+</resources>

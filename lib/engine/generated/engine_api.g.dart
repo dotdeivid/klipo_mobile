@@ -253,6 +253,54 @@ class AudioSourceMessage {
   }
 }
 
+/// A piece of a stepped speed curve: from [startUs] of source time (from the
+/// start of the clip) the clip plays at [speed], until the next step.
+class SpeedStepMessage {
+  SpeedStepMessage({required this.startUs, required this.speed});
+
+  int startUs;
+
+  double speed;
+
+  List<Object?> _toList() {
+    return <Object?>[startUs, speed];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static SpeedStepMessage decode(Object result) {
+    result as List<Object?>;
+    return SpeedStepMessage(
+      startUs: result[0]! as int,
+      speed: result[1]! as double,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! SpeedStepMessage || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(startUs, other.startUs) &&
+        _deepEquals(speed, other.speed);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'SpeedStepMessage(startUs: $startUs, speed: $speed)';
+  }
+}
+
 /// A trimmed range of a source video, or of the sound of a source.
 class ClipMessage {
   ClipMessage({
@@ -269,10 +317,9 @@ class ClipMessage {
     required this.fadeInUs,
     required this.fadeOutUs,
     required this.speed,
-    this.speedRampInUs = 0,
-    this.speedRampInSpeed = 1,
-    this.speedRampOutUs = 0,
-    this.speedRampOutSpeed = 1,
+    required this.durationUs,
+    required this.maxSpeed,
+    required this.speedSteps,
     required this.timelineStartUs,
   });
 
@@ -311,19 +358,17 @@ class ClipMessage {
   /// Fades are in timeline time, after the speed.
   double speed;
 
-  /// Progressive speed: over [speedRampInUs] of timeline at the start the
-  /// speed goes linearly from 1x to [speedRampInSpeed], which then is the
-  /// speed of the body of the item instead of [speed]; over the last
-  /// [speedRampOutUs] it goes from the body speed to [speedRampOutSpeed]. 0
-  /// means no ramp. Preview and export play them as steps of at most 100 ms
-  /// of timeline at the midpoint speed.
-  int speedRampInUs;
+  /// Length of the item on the timeline, after its speed and its speed ramps.
+  /// Computed by Dart, which owns the speed curve; the engine only plays it.
+  int durationUs;
 
-  double speedRampInSpeed;
+  /// Fastest speed anywhere along the item.
+  double maxSpeed;
 
-  int speedRampOutUs;
-
-  double speedRampOutSpeed;
+  /// Progressive speed, already worked out by Dart: empty when the item plays
+  /// at the constant [speed]; otherwise the steps of constant speed it plays
+  /// (at most 100 ms of timeline each), in order, replacing [speed].
+  List<SpeedStepMessage> speedSteps;
 
   /// Where the item starts on the timeline. Audios use it to leave silent
   /// gaps; for video clips, which play back to back, it is informational.
@@ -344,10 +389,9 @@ class ClipMessage {
       fadeInUs,
       fadeOutUs,
       speed,
-      speedRampInUs,
-      speedRampInSpeed,
-      speedRampOutUs,
-      speedRampOutSpeed,
+      durationUs,
+      maxSpeed,
+      speedSteps,
       timelineStartUs,
     ];
   }
@@ -372,11 +416,10 @@ class ClipMessage {
       fadeInUs: result[10]! as int,
       fadeOutUs: result[11]! as int,
       speed: result[12]! as double,
-      speedRampInUs: result[13]! as int,
-      speedRampInSpeed: result[14]! as double,
-      speedRampOutUs: result[15]! as int,
-      speedRampOutSpeed: result[16]! as double,
-      timelineStartUs: result[17]! as int,
+      durationUs: result[13]! as int,
+      maxSpeed: result[14]! as double,
+      speedSteps: (result[15]! as List<Object?>).cast<SpeedStepMessage>(),
+      timelineStartUs: result[16]! as int,
     );
   }
 
@@ -402,10 +445,9 @@ class ClipMessage {
         _deepEquals(fadeInUs, other.fadeInUs) &&
         _deepEquals(fadeOutUs, other.fadeOutUs) &&
         _deepEquals(speed, other.speed) &&
-        _deepEquals(speedRampInUs, other.speedRampInUs) &&
-        _deepEquals(speedRampInSpeed, other.speedRampInSpeed) &&
-        _deepEquals(speedRampOutUs, other.speedRampOutUs) &&
-        _deepEquals(speedRampOutSpeed, other.speedRampOutSpeed) &&
+        _deepEquals(durationUs, other.durationUs) &&
+        _deepEquals(maxSpeed, other.maxSpeed) &&
+        _deepEquals(speedSteps, other.speedSteps) &&
         _deepEquals(timelineStartUs, other.timelineStartUs);
   }
 
@@ -415,7 +457,7 @@ class ClipMessage {
 
   @override
   String toString() {
-    return 'ClipMessage(sourceUri: $sourceUri, sourceDurationUs: $sourceDurationUs, startUs: $startUs, endUs: $endUs, volume: $volume, scale: $scale, rotationDegrees: $rotationDegrees, offsetX: $offsetX, offsetY: $offsetY, isImage: $isImage, fadeInUs: $fadeInUs, fadeOutUs: $fadeOutUs, speed: $speed, speedRampInUs: $speedRampInUs, speedRampInSpeed: $speedRampInSpeed, speedRampOutUs: $speedRampOutUs, speedRampOutSpeed: $speedRampOutSpeed, timelineStartUs: $timelineStartUs)';
+    return 'ClipMessage(sourceUri: $sourceUri, sourceDurationUs: $sourceDurationUs, startUs: $startUs, endUs: $endUs, volume: $volume, scale: $scale, rotationDegrees: $rotationDegrees, offsetX: $offsetX, offsetY: $offsetY, isImage: $isImage, fadeInUs: $fadeInUs, fadeOutUs: $fadeOutUs, speed: $speed, durationUs: $durationUs, maxSpeed: $maxSpeed, speedSteps: $speedSteps, timelineStartUs: $timelineStartUs)';
   }
 }
 
@@ -743,16 +785,39 @@ class ExportResultMessage {
 
 /// One output of an export batch.
 class ExportTargetMessage {
-  ExportTargetMessage({required this.targetShortSide, required this.fileName});
+  ExportTargetMessage({
+    required this.targetShortSide,
+    this.outputWidth = 0,
+    this.outputHeight = 0,
+    this.pixelRatio = 1,
+    required this.fileName,
+  });
 
   /// Wanted short side in pixels (never scales up); 0 keeps the native size.
+  /// Informational: the size to write is [outputWidth] x [outputHeight].
   int targetShortSide;
+
+  /// Size of the frame to write, computed by Dart (canvas, placements and
+  /// reduction included); 0 x 0 writes the video as is, with no frame drawn.
+  int outputWidth;
+
+  int outputHeight;
+
+  /// Output pixels over native pixels (at most 1): scales the bitrate and
+  /// the space the export needs.
+  double pixelRatio;
 
   /// Name in the gallery; empty picks a timestamped name.
   String fileName;
 
   List<Object?> _toList() {
-    return <Object?>[targetShortSide, fileName];
+    return <Object?>[
+      targetShortSide,
+      outputWidth,
+      outputHeight,
+      pixelRatio,
+      fileName,
+    ];
   }
 
   Object encode() {
@@ -763,7 +828,10 @@ class ExportTargetMessage {
     result as List<Object?>;
     return ExportTargetMessage(
       targetShortSide: result[0]! as int,
-      fileName: result[1]! as String,
+      outputWidth: result[1]! as int,
+      outputHeight: result[2]! as int,
+      pixelRatio: result[3]! as double,
+      fileName: result[4]! as String,
     );
   }
 
@@ -777,6 +845,9 @@ class ExportTargetMessage {
       return true;
     }
     return _deepEquals(targetShortSide, other.targetShortSide) &&
+        _deepEquals(outputWidth, other.outputWidth) &&
+        _deepEquals(outputHeight, other.outputHeight) &&
+        _deepEquals(pixelRatio, other.pixelRatio) &&
         _deepEquals(fileName, other.fileName);
   }
 
@@ -786,7 +857,7 @@ class ExportTargetMessage {
 
   @override
   String toString() {
-    return 'ExportTargetMessage(targetShortSide: $targetShortSide, fileName: $fileName)';
+    return 'ExportTargetMessage(targetShortSide: $targetShortSide, outputWidth: $outputWidth, outputHeight: $outputHeight, pixelRatio: $pixelRatio, fileName: $fileName)';
   }
 }
 
@@ -860,29 +931,32 @@ class _PigeonCodec extends StandardMessageCodec {
     } else if (value is AudioSourceMessage) {
       buffer.putUint8(130);
       writeValue(buffer, value.encode());
-    } else if (value is ClipMessage) {
+    } else if (value is SpeedStepMessage) {
       buffer.putUint8(131);
       writeValue(buffer, value.encode());
-    } else if (value is OverlayMessage) {
+    } else if (value is ClipMessage) {
       buffer.putUint8(132);
       writeValue(buffer, value.encode());
-    } else if (value is VideoSizeMessage) {
+    } else if (value is OverlayMessage) {
       buffer.putUint8(133);
       writeValue(buffer, value.encode());
-    } else if (value is PlaybackStateMessage) {
+    } else if (value is VideoSizeMessage) {
       buffer.putUint8(134);
       writeValue(buffer, value.encode());
-    } else if (value is ExportWarningMessage) {
+    } else if (value is PlaybackStateMessage) {
       buffer.putUint8(135);
       writeValue(buffer, value.encode());
-    } else if (value is ExportResultMessage) {
+    } else if (value is ExportWarningMessage) {
       buffer.putUint8(136);
       writeValue(buffer, value.encode());
-    } else if (value is ExportTargetMessage) {
+    } else if (value is ExportResultMessage) {
       buffer.putUint8(137);
       writeValue(buffer, value.encode());
-    } else if (value is ExportStatusMessage) {
+    } else if (value is ExportTargetMessage) {
       buffer.putUint8(138);
+      writeValue(buffer, value.encode());
+    } else if (value is ExportStatusMessage) {
+      buffer.putUint8(139);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -897,20 +971,22 @@ class _PigeonCodec extends StandardMessageCodec {
       case 130:
         return AudioSourceMessage.decode(readValue(buffer)!);
       case 131:
-        return ClipMessage.decode(readValue(buffer)!);
+        return SpeedStepMessage.decode(readValue(buffer)!);
       case 132:
-        return OverlayMessage.decode(readValue(buffer)!);
+        return ClipMessage.decode(readValue(buffer)!);
       case 133:
-        return VideoSizeMessage.decode(readValue(buffer)!);
+        return OverlayMessage.decode(readValue(buffer)!);
       case 134:
-        return PlaybackStateMessage.decode(readValue(buffer)!);
+        return VideoSizeMessage.decode(readValue(buffer)!);
       case 135:
-        return ExportWarningMessage.decode(readValue(buffer)!);
+        return PlaybackStateMessage.decode(readValue(buffer)!);
       case 136:
-        return ExportResultMessage.decode(readValue(buffer)!);
+        return ExportWarningMessage.decode(readValue(buffer)!);
       case 137:
-        return ExportTargetMessage.decode(readValue(buffer)!);
+        return ExportResultMessage.decode(readValue(buffer)!);
       case 138:
+        return ExportTargetMessage.decode(readValue(buffer)!);
+      case 139:
         return ExportStatusMessage.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
@@ -1321,16 +1397,14 @@ class EngineApi {
   /// `onExportFailed`; a cancellation ends the current target and skips the
   /// rest.
   ///
-  /// The video is fitted, centered and letterboxed in black, into a frame of
-  /// [canvasAspectWidth]:[canvasAspectHeight]; both 0 keep the video's shape.
+  /// Each video is fitted, centered and letterboxed in black, into the frame
+  /// its target describes (the canvas shape included).
   /// [overlays] are drawn on top of the composed frame, in list order. Each
-  /// target's `targetShortSide` scales the output down so its short side has
-  /// that many pixels (never up); 0 keeps the native size.
+  /// target carries the size to write (`outputWidth` x `outputHeight`), which
+  /// Dart computes.
   Future<void> startExport(
     List<ClipMessage> clips,
     List<ClipMessage> audios,
-    int canvasAspectWidth,
-    int canvasAspectHeight,
     List<OverlayMessage> overlays,
     List<ExportTargetMessage> targets,
   ) async {
@@ -1342,14 +1416,7 @@ class EngineApi {
       binaryMessenger: pigeonVar_binaryMessenger,
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[
-        clips,
-        audios,
-        canvasAspectWidth,
-        canvasAspectHeight,
-        overlays,
-        targets,
-      ],
+      <Object?>[clips, audios, overlays, targets],
     );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(

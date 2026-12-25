@@ -2,10 +2,8 @@ package com.klipo.klipo_mobile.engine.media3
 
 import android.content.Context
 import android.os.Handler
-import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
-import android.view.Surface
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -15,7 +13,6 @@ import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
-import androidx.media3.transformer.CompositionPlayer
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Effects
@@ -25,10 +22,7 @@ import com.klipo.klipo_mobile.engine.EngineException
 import com.klipo.klipo_mobile.engine.PlaybackState
 import com.klipo.klipo_mobile.engine.PreviewListener
 import com.klipo.klipo_mobile.engine.PreviewSurface
-import com.klipo.klipo_mobile.engine.VideoGeometry
 import com.klipo.klipo_mobile.engine.VideoPreview
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 /**
  * Plays the clips as a Media3 [Composition], the same model the export uses,
@@ -63,17 +57,28 @@ internal class Media3Preview(
 ) : VideoPreview, PreviewSurface.Callback {
 
     private val main = Handler(Looper.getMainLooper())
-    private var slot: Slot? = null
+    private var slot: PreviewSlot? = null
     private var composition: Composition? = null
     private var outputSize: Size? = null
-    private var lastGeometry: VideoGeometry? = null
+    private val timeline = ClipTimeline()
+    private val geometry = PreviewGeometry(listener) { released }
+
+    private val slotHost = object : PreviewSlot.Host {
+        override val main get() = this@Media3Preview.main
+
+        override fun isLive(slot: PreviewSlot) = this@Media3Preview.slot === slot && !released
+
+        override fun onPlaybackState(state: PlaybackState) = listener.onPlaybackState(state)
+
+        override fun onPlayerError(error: PlaybackException, positionMs: Long) = onError(error, positionMs)
+    }
     private var playWhenReady = false
     private var released = false
 
     private val scrubber = Media3Scrubber(
         context,
         handlesRotation = { surface.handlesRotation },
-        onGeometry = ::emitGeometry,
+        onGeometry = geometry::emit,
     )
 
     /** Whether any clip can be shown by the scrubber while dragging. */
@@ -99,10 +104,6 @@ internal class Media3Preview(
     /** When the last automatic recovery happened, to avoid retry loops. */
     private var lastRecoveryMs = 0L
 
-    /** Timeline start of each clip, plus the total duration at the end. */
-    @Volatile
-    private var clipStartsUs = longArrayOf(0)
-
     /** Gain of each clip's and audio's sound, read live by its processor. */
     @Volatile
     private var gains = Gains(FloatArray(0), FloatArray(0), muted = false)
@@ -124,7 +125,7 @@ internal class Media3Preview(
         canvasAspectRatio: Double,
     ) {
         if (clips.isEmpty()) return
-        val size = canvasSize(canvasAspectRatio)
+        val size = PreviewGeometry.canvasSize(canvasAspectRatio)
         val presentation = Presentation.createForWidthAndHeight(
             size.width,
             size.height,
@@ -136,7 +137,7 @@ internal class Media3Preview(
             gains.muted,
         )
         val starts = timelineStarts(clips)
-        clipStartsUs = starts
+        timeline.starts = starts
         // The scrubber's player cannot draw pictures on a surface: dragging
         // over a picture shows the composition instead.
         val videos = clips.indices.filterNot { clips[it].isImage }
@@ -160,12 +161,12 @@ internal class Media3Preview(
             audioGain = { gains.audio(it) },
         )
         this.composition = composition
-        start(composition, globalMs(clipIndex, positionInClipUs))
+        start(composition, timeline.globalMs(clipIndex, positionInClipUs))
         if (scrubbing) {
             // A trim drag plays the clip's whole range in the scrubber too.
             scrubTo(clipIndex, positionInClipUs)
         } else {
-            emitGeometry(canvasGeometry(size))
+            geometry.emit(PreviewGeometry.canvasGeometry(size))
         }
     }
 
@@ -187,7 +188,7 @@ internal class Media3Preview(
             scrubTo(clipIndex, positionInClipUs)
             return
         }
-        val positionMs = globalMs(clipIndex, positionInClipUs)
+        val positionMs = timeline.globalMs(clipIndex, positionInClipUs)
         slot?.exec {
             player.seekTo(positionMs)
             emitState()
@@ -204,7 +205,7 @@ internal class Media3Preview(
             showedPicture = false
             // The composition already shows the current frame.
             producer = ScrubProducer.COMPOSITION
-            val (clipIndex, offsetUs) = locate(slot.positionMs * 1000)
+            val (clipIndex, offsetUs) = timeline.locate(slot.positionMs * 1000)
             scrubTo(clipIndex, offsetUs)
         } else {
             scrubbing = false
@@ -215,19 +216,19 @@ internal class Media3Preview(
             scrubTarget = null
             val size = outputSize ?: return
             val output = surface.current()
-            val positionMs = target?.let { globalMs(it.first, it.second) }
+            val positionMs = target?.let { timeline.globalMs(it.first, it.second) }
             val current = slot
             current?.exec {
                 if (positionMs != null) player.seekTo(positionMs)
                 attach(output, size)
-                if (fromScrubber) awaitFirstFrame { emitGeometry(canvasGeometry(size)) }
+                if (fromScrubber) awaitFirstFrame { geometry.emit(PreviewGeometry.canvasGeometry(size)) }
                 emitState()
             }
             if (fromScrubber) {
                 // The composition may not draw a new frame when it stays on the
                 // scrubber's last one: restore its shape anyway.
                 main.postDelayed({
-                    if (!scrubbing && slot === current && outputSize == size) emitGeometry(canvasGeometry(size))
+                    if (!scrubbing && slot === current && outputSize == size) geometry.emit(PreviewGeometry.canvasGeometry(size))
                 }, GEOMETRY_FALLBACK_MS)
             }
         }
@@ -250,16 +251,16 @@ internal class Media3Preview(
                 val output = surface.current()
                 slot.exec {
                     attach(output, size)
-                    awaitFirstFrame { emitGeometry(canvasGeometry(size)) }
+                    awaitFirstFrame { geometry.emit(PreviewGeometry.canvasGeometry(size)) }
                 }
             }
-            val positionMs = globalMs(clipIndex, positionInClipUs)
+            val positionMs = timeline.globalMs(clipIndex, positionInClipUs)
             slot.exec { player.seekTo(positionMs) }
         } else if (producer == ScrubProducer.COMPOSITION && showedPicture) {
             // Once a drag showed a picture the composition keeps the rest of
             // it: handed back to the scrubber, the paused composition is left
             // on the video's first frame when the drag ends.
-            val positionMs = globalMs(clipIndex, positionInClipUs)
+            val positionMs = timeline.globalMs(clipIndex, positionInClipUs)
             slot.exec { player.seekTo(positionMs) }
         } else if (producer != ScrubProducer.SCRUBBER) {
             // The surface takes one producer at a time.
@@ -317,7 +318,7 @@ internal class Media3Preview(
         val output = surface.current()
         val playWhenReady = playWhenReady
         val attach = !scrubbing
-        slot = Slot(previous).apply {
+        slot = PreviewSlot(context, previous, timeline, slotHost).apply {
             exec {
                 if (attach) attach(output, size)
                 player.setComposition(composition, positionMs)
@@ -354,206 +355,11 @@ internal class Media3Preview(
         listener.onError(EngineException(code, error.message ?: error.errorCodeName, error))
     }
 
-    /** The composition's texture already has the canvas shape and orientation. */
-    private fun canvasGeometry(size: Size) = VideoGeometry(
-        width = size.width,
-        height = size.height,
-        rotationCorrectionDegrees = 0,
-        pixelAspectRatio = 1f,
-    )
-
-    private fun emitGeometry(geometry: VideoGeometry) {
-        if (released || geometry == lastGeometry) return
-        lastGeometry = geometry
-        listener.onVideoGeometry(geometry)
-    }
-
-    private fun globalMs(clipIndex: Int, positionInClipUs: Long): Long {
-        val starts = clipStartsUs
-        val index = clipIndex.coerceIn(0, starts.size - 2)
-        val clipDurationUs = starts[index + 1] - starts[index]
-        return (starts[index] + positionInClipUs.coerceIn(0, clipDurationUs)) / 1000
-    }
-
-    /** Clip under [globalUs]; a position on a cut belongs to the next clip. */
-    private fun locate(globalUs: Long): Pair<Int, Long> {
-        val starts = clipStartsUs
-        val last = starts.size - 2
-        for (i in 0 until last) {
-            if (globalUs < starts[i + 1]) return i to (globalUs - starts[i]).coerceAtLeast(0)
-        }
-        return last to (globalUs - starts[last]).coerceIn(0, starts[last + 1] - starts[last])
-    }
-
-    /** One player and the thread it lives on. */
-    /**
-     * One [CompositionPlayer] on its own thread. It is built only once
-     * [previous] has released its decoders, so quick edits in a row never
-     * hold several sets of hardware decoders at once; a slot released before
-     * that never builds its player.
-     */
-    private inner class Slot(previous: Slot?) : Player.Listener {
-        private val thread = HandlerThread("KlipoPreview").apply { start() }
-        private val handler = Handler(thread.looper)
-        private var attachedSurface: Surface? = null
-        private var released = false
-        @Volatile
-        private var releaseRequested = false
-        private val releasedLatch = CountDownLatch(1)
-        // Set on the playback thread, read on the frame thread.
-        @Volatile
-        private var onFirstFrame: (() -> Unit)? = null
-        lateinit var player: CompositionPlayer
-            private set
-
-        /** Last known position, readable from the main thread. */
-        @Volatile
-        var positionMs = 0L
-            private set
-
-        private val positionTicker = object : Runnable {
-            override fun run() {
-                emitState()
-                if (player.isPlaying) handler.postDelayed(this, POSITION_TICK_MS)
-            }
-        }
-
-        init {
-            handler.post {
-                previous?.awaitReleased()
-                if (releaseRequested) {
-                    released = true
-                    releasedLatch.countDown()
-                    thread.quitSafely()
-                    return@post
-                }
-                player = CompositionPlayer.Builder(context).setLooper(thread.looper).build()
-                player.addListener(this)
-                player.setVideoFrameMetadataListener { _, _, _, _ ->
-                    val callback = onFirstFrame ?: return@setVideoFrameMetadataListener
-                    onFirstFrame = null
-                    main.post { if (slot === this) callback() }
-                }
-            }
-        }
-
-        /** Runs [block] on this player's thread, in call order. */
-        fun exec(block: Slot.() -> Unit) {
-            handler.post { if (!released) block() }
-        }
-
-        fun attach(output: Surface, size: Size) {
-            if (output !== attachedSurface) {
-                attachedSurface = output
-                player.setVideoSurface(output, size)
-            }
-        }
-
-        /** Runs [callback] on the main thread when the next frame is drawn. */
-        fun awaitFirstFrame(callback: () -> Unit) {
-            onFirstFrame = callback
-        }
-
-        /** Releases the surface before returning, so another player can take it. */
-        fun detachNow() {
-            val done = CountDownLatch(1)
-            val posted = handler.post {
-                // CompositionPlayer only clears the exact surface it holds.
-                if (!released) attachedSurface?.let { player.clearVideoSurface(it) }
-                attachedSurface = null
-                done.countDown()
-            }
-            // A slot that never built its player has no thread left.
-            if (posted) done.await(DETACH_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-        }
-
-        fun release() {
-            releaseRequested = true
-            handler.post {
-                if (released) return@post
-                released = true
-                handler.removeCallbacks(positionTicker)
-                player.removeListener(this)
-                player.release()
-                // The decoders are free now: the next player may start.
-                releasedLatch.countDown()
-                // The released player's internal threads still post a few
-                // last events to this looper; quitting at once makes Android
-                // log each of them as sent to a dead thread.
-                handler.postDelayed({ thread.quitSafely() }, QUIT_DELAY_MS)
-            }
-        }
-
-        /** Waits, up to a limit, until this player has let go of its decoders. */
-        fun awaitReleased() {
-            releasedLatch.await(RELEASE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-        }
-
-        fun emitState() {
-            positionMs = player.currentPosition
-            val (clipIndex, offsetUs) = locate(positionMs * 1000)
-            val state = PlaybackState(
-                isPlaying = player.isPlaying,
-                clipIndex = clipIndex,
-                positionInClipUs = offsetUs,
-                ended = player.playbackState == Player.STATE_ENDED,
-            )
-            onMain { listener.onPlaybackState(state) }
-        }
-
-        /** Delivers [block] on the main thread while this is the live player. */
-        private fun onMain(block: () -> Unit) {
-            main.post { if (slot === this && !this@Media3Preview.released) block() }
-        }
-
-        override fun onIsPlayingChanged(isPlaying: Boolean) {
-            handler.removeCallbacks(positionTicker)
-            if (isPlaying) handler.post(positionTicker) else emitState()
-        }
-
-        override fun onPlaybackStateChanged(playbackState: Int) {
-            emitState()
-        }
-
-        override fun onPositionDiscontinuity(
-            oldPosition: Player.PositionInfo,
-            newPosition: Player.PositionInfo,
-            reason: Int,
-        ) {
-            emitState()
-        }
-
-        override fun onPlayerError(error: PlaybackException) {
-            val positionMs = player.currentPosition
-            onMain { onError(error, positionMs) }
-        }
-    }
 
     private companion object {
-        const val POSITION_TICK_MS = 33L
         const val RECOVERY_WINDOW_MS = 2000L
-        const val DETACH_TIMEOUT_MS = 500L
-
-        /** How long a released player's thread stays up for its last events. */
-        const val QUIT_DELAY_MS = 2000L
-
-        /** Longest wait for the previous player's release before building the next. */
-        const val RELEASE_TIMEOUT_MS = 1000L
 
         /** Wait for the composition's frame after a drag before restoring its shape. */
         const val GEOMETRY_FALLBACK_MS = 300L
-
-
-        /** Long side of the preview frame: sharp enough, light on the GPU. */
-        const val PREVIEW_LONG_SIDE = 1280
-
-        fun canvasSize(aspectRatio: Double): Size {
-            val ratio = if (aspectRatio > 0) aspectRatio else 16.0 / 9
-            return if (ratio >= 1) {
-                Size(PREVIEW_LONG_SIDE, evenPixels(PREVIEW_LONG_SIDE / ratio))
-            } else {
-                Size(evenPixels(PREVIEW_LONG_SIDE * ratio), PREVIEW_LONG_SIDE)
-            }
-        }
     }
 }

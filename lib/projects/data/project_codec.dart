@@ -12,8 +12,9 @@ abstract final class ProjectCodec {
   /// pictures and fades; 4 added clip speed; 5 added the timeline start of
   /// audios (older ones play back to back from 0); 6 added overlays (older
   /// ones have none); 7 added the speed ramps of clips, with their speeds (older ones
-  /// have none).
-  static const version = 7;
+  /// have none); 8 added the speed a ramp in starts from (older ones start
+  /// at 1x).
+  static const version = 8;
 
   static Map<String, Object?> encode(SavedProject saved) => {
     'version': version,
@@ -99,6 +100,8 @@ abstract final class ProjectCodec {
     if (clip.speedRampInUs > 0) ...{
       'speedRampInUs': clip.speedRampInUs,
       'speedRampInSpeed': clip.speedRampInSpeed,
+      if (clip.speedRampInStartSpeed != 1)
+        'speedRampInStartSpeed': clip.speedRampInStartSpeed,
     },
     if (clip.speedRampOutUs > 0) ...{
       'speedRampOutUs': clip.speedRampOutUs,
@@ -132,6 +135,8 @@ abstract final class ProjectCodec {
       speed: (json['speed'] as num?)?.toDouble() ?? 1,
       speedRampInUs: json['speedRampInUs'] as int? ?? 0,
       speedRampInSpeed: (json['speedRampInSpeed'] as num?)?.toDouble() ?? 1,
+      speedRampInStartSpeed:
+          (json['speedRampInStartSpeed'] as num?)?.toDouble() ?? 1,
       speedRampOutUs: json['speedRampOutUs'] as int? ?? 0,
       speedRampOutSpeed: (json['speedRampOutSpeed'] as num?)?.toDouble() ?? 1,
       transform: transform == null

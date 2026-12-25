@@ -97,7 +97,7 @@ internal class AudioLevels(private val context: Context, cacheDir: File) {
             Log.w(TAG, "Cannot decode the sound of $uri", e)
             throw EngineException(EngineErrorCode.UNSUPPORTED_FILE, "Cannot decode the sound of $uri", e)
         } finally {
-            runCatching { codec?.stop() }
+            runCatching { codec?.stop() }.onFailure { Log.w(TAG, "Cannot stop the decoder", it) }
             codec?.release()
             extractor.release()
         }

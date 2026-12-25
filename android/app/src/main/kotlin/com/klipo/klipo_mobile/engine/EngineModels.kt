@@ -1,5 +1,7 @@
 package com.klipo.klipo_mobile.engine
 
+import kotlin.math.roundToLong
+
 /**
  * Technical description of a source video or picture. Times are in
  * microseconds; a picture has no duration (0) and is already upright.
@@ -39,27 +41,30 @@ data class EngineClip(
     /** Playback speed: 2 plays twice as fast, so the clip lasts half as long. */
     val speed: Float = 1f,
     /**
-     * Progressive speed: 1x to [speedRampInSpeed] over [speedRampInUs] of timeline at the start
-     * (that speed then governs the body instead of [speed]), and from the body speed to
-     * [speedRampOutSpeed] over the last [speedRampOutUs]. 0 means no ramp.
+     * Progressive speed, worked out by Dart: empty when the clip plays at the constant [speed];
+     * otherwise the steps of constant speed it plays instead.
      */
-    val speedRampInUs: Long = 0,
-    val speedRampInSpeed: Float = 1f,
-    val speedRampOutUs: Long = 0,
-    val speedRampOutSpeed: Float = 1f,
+    val speedSteps: List<SpeedStep> = emptyList(),
     /** Where the item starts on the timeline; audios use it to leave silent gaps. */
     val timelineStartUs: Long = 0,
+    /** Length of the clip on the timeline, after its speed and its steps (Dart owns the curve). */
+    val durationUs: Long = if (speed == 1f) endUs - startUs else ((endUs - startUs) / speed.toDouble()).roundToLong(),
+    /** Fastest speed anywhere along the clip. */
+    val maxSpeed: Float = speed,
 ) {
     /** Length of the clip's range of its source. */
     val sourceSpanUs get() = endUs - startUs
 
-    /** How the speed varies along the clip. */
-    val curve get() = SpeedCurve(sourceSpanUs, speed, speedRampInUs, speedRampInSpeed, speedRampOutUs, speedRampOutSpeed)
+    /** Whether the speed changes along the clip (a stepped curve). */
+    val hasSpeedSteps get() = speedSteps.isNotEmpty()
 
-    /** Length of the clip on the timeline, after its [speed] and its ramps. */
-    val durationUs get() = curve.durationUs
+    /** Timeline-to-source mapping of the clip, for the scrubbing player. */
+    val curve get() = SpeedCurve(sourceSpanUs, speed, speedSteps)
     val hasFades get() = fadeInUs > 0 || fadeOutUs > 0
 }
+
+/** From [startUs] of source time (from the clip's start) the clip plays at [speed], until the next step. */
+data class SpeedStep(val startUs: Long, val speed: Float)
 
 /**
  * Placement of a clip on the canvas, after fitting and centering it: scale
@@ -126,12 +131,11 @@ enum class EngineErrorCode(val wireName: String) {
     CANCELLED("cancelled"),
 }
 
-/** Proportions of the frame the video is composed on, e.g. 9:16. */
-data class CanvasAspect(val width: Int, val height: Int) {
-    init {
-        require(width > 0 && height > 0) { "Invalid canvas aspect $width:$height" }
-    }
-}
+/**
+ * The frame an export writes, computed by Dart: [width] x [height] pixels, with [pixelRatio] output
+ * pixels over native ones (at most 1) to scale the bitrate and the space needed.
+ */
+data class OutputFrame(val width: Int, val height: Int, val pixelRatio: Double)
 
 /** Something the export had to change to succeed on this device. */
 sealed interface ExportWarning {

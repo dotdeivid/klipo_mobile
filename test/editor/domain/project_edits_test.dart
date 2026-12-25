@@ -622,6 +622,22 @@ void main() {
         clip(inRampIn, 'a').durationUs,
         1000000,
       ),
+      // The second part carries on the ramp from the speed of the cut (1.5x)
+      // to the body (2x), so the total length does not change.
+      'a cut inside the ramp in leaves the rest of it to the second part': (
+        clip(inRampIn, 'b').speedRampInUs,
+        1000000,
+      ),
+      'a cut inside the ramp in starts the second part at the speed there': (
+        (clip(inRampIn, 'b').speedRampInStartSpeed * 10).round(),
+        15,
+      ),
+      'a cut inside the ramp in keeps the total length': (
+        ((clip(inRampIn, 'a').durationUs + clip(inRampIn, 'b').durationUs) /
+                1000)
+            .round(),
+        6000,
+      ),
       // Cut 1 s into the 2 s ramp out (2x to 1x): both parts follow the curve,
       // so the total length does not change.
       'a cut inside the ramp out keeps the total length': (

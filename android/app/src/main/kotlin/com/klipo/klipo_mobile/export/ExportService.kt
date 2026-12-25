@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.klipo.klipo_mobile.EngineHolder
@@ -20,7 +21,6 @@ import com.klipo.klipo_mobile.engine.EngineException
 import com.klipo.klipo_mobile.engine.ExportJob
 import com.klipo.klipo_mobile.engine.ExportListener
 import com.klipo.klipo_mobile.engine.ExportWarning
-import com.klipo.klipo_mobile.engine.MediaInfo
 import com.klipo.klipo_mobile.engine.isOutOfSpace
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +32,8 @@ import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Runs the export in the foreground so it survives leaving the app: checks
@@ -41,21 +43,24 @@ import java.util.Locale
 class ExportService : Service() {
     private val scope = MainScope()
     private val engine by lazy { EngineHolder.get(this) }
-    private var job: ExportJob? = null
-    private var output: ExportOutput? = null
-    private var lastNotifiedPercent = -1
+    // Threads: every callback (onStartCommand, onTimeout, the Media3 listener, which uses the main
+    // looper, and the MainScope coroutines) runs on the main thread. The state is still safe against
+    // other threads: volatile fields and atomic check-and-set on the end of each output.
+    @Volatile private var job: ExportJob? = null
+    @Volatile private var output: ExportOutput? = null
+    @Volatile private var lastNotifiedPercent = -1
 
     // State of the output being exported; the batch runs them one by one.
-    private var done = false
-    private var finished: CompletableDeferred<Unit>? = null
-    private var index = 0
-    private var total = 1
-    private var label = ""
+    private val done = AtomicBoolean(false)
+    @Volatile private var finished: CompletableDeferred<Unit>? = null
+    @Volatile private var index = 0
+    @Volatile private var total = 1
+    @Volatile private var label = ""
 
     // Set when the rest of the batch must be skipped (cancelled or timed out).
-    private var aborted = false
-    private var saved = 0
-    private var failed = 0
+    @Volatile private var aborted = false
+    private val saved = AtomicInteger(0)
+    private val failed = AtomicInteger(0)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -83,7 +88,7 @@ class ExportService : Service() {
     private fun abort(error: EngineException) {
         aborted = true
         job?.cancel()
-        if (!done) {
+        if (!done.get()) {
             fail(error)
         } else if (index < total - 1) {
             // Between two outputs: Dart still waits for the next one.
@@ -96,7 +101,7 @@ class ExportService : Service() {
 
     override fun onDestroy() {
         job?.cancel()
-        if (!done) discardOutput()
+        if (!done.get()) discardOutput()
         ExportStorage.clearTemp(this)
         ExportCoordinator.finish()
         if (ExportCoordinator.service === this) ExportCoordinator.service = null
@@ -117,12 +122,12 @@ class ExportService : Service() {
 
     private fun beginTarget(i: Int, target: ExportTarget) {
         index = i
-        done = false
+        done.set(false)
         job = null
         output = null
         lastNotifiedPercent = -1
         finished = CompletableDeferred()
-        label = target.targetShortSide?.let { "${it}p" } ?: "Original"
+        label = target.targetShortSide?.let { "${it}p" } ?: getString(R.string.export_label_original)
         ExportCoordinator.currentIndex = i
         ExportCoordinator.currentPercent = 0
         notify(notification(0))
@@ -138,7 +143,7 @@ class ExportService : Service() {
                 val sources = clips.filterNot { it.isImage }.map { it.sourceUri }.distinct()
                 val infos = sources.associateWith { engine.probe(it) }
                 val durations = infos.mapValues { it.value.durationUs }
-                val ratio = pixelRatio(infos.values, target.targetShortSide)
+                val ratio = target.frame?.pixelRatio ?: 1.0
                 if (!ExportStorage.hasRoomFor(this@ExportService, clips, request.audios, durations, created.copies, ratio)) {
                     created.discard()
                     throw EngineException(EngineErrorCode.NO_SPACE, "Not enough free space")
@@ -146,41 +151,34 @@ class ExportService : Service() {
                 created
             }
             output = created
-            if (done) {
+            if (done.get()) {
                 discardOutput()
             } else {
-                job = engine.startExport(clips, request.audios, request.canvas, target.targetShortSide, request.overlays, created.path, Listener(created))
+                job = engine.startExport(clips, request.audios, target.frame, request.overlays, created.path, Listener(created))
             }
         } catch (e: EngineException) {
+            Log.w(TAG, "Export of output ${index + 1} failed", e)
             fail(e)
         } catch (e: IOException) {
+            Log.w(TAG, "Cannot create the output", e)
             fail(EngineException(EngineErrorCode.EXPORT_FAILED, e.message ?: "Cannot create the output", e))
         }
         finished?.await()
-    }
-
-    /** Output pixels over native pixels, from the largest video's short side. */
-    private fun pixelRatio(infos: Collection<MediaInfo>, targetShortSide: Int?): Double {
-        if (targetShortSide == null) return 1.0
-        val native = infos.maxOfOrNull { minOf(it.width, it.height) } ?: return 1.0
-        if (native <= 0 || targetShortSide >= native) return 1.0
-        val factor = targetShortSide.toDouble() / native
-        return factor * factor
     }
 
     /** Ends the session: one summary notification for the whole batch. */
     private fun finishBatch() {
         ExportCoordinator.finish()
         when {
-            saved > 0 -> notifyResultIfInBackground(if (saved > 1) "Videos guardados en la galería" else "Video guardado en la galería")
-            failed > 0 -> notifyResultIfInBackground("No se pudo exportar el video")
+            saved.get() > 0 -> notifyResultIfInBackground(getString(if (saved.get() > 1) R.string.export_saved_many else R.string.export_saved_one))
+            failed.get() > 0 -> notifyResultIfInBackground(getString(R.string.export_failed))
         }
         stop()
     }
 
     private inner class Listener(private val target: ExportOutput) : ExportListener {
         override fun onProgress(percent: Int) {
-            if (done || percent == lastNotifiedPercent) return
+            if (done.get() || percent == lastNotifiedPercent) return
             lastNotifiedPercent = percent
             ExportCoordinator.currentPercent = percent
             notify(notification(percent))
@@ -188,16 +186,18 @@ class ExportService : Service() {
         }
 
         override fun onCompleted(warnings: List<ExportWarning>) {
-            if (done) return
+            if (done.get()) return
             notify(notification(null))
             scope.launch {
                 try {
                     val uri = withContext(Dispatchers.IO) { target.publish() }
                     succeed(uri.toString(), warnings)
                 } catch (e: IOException) {
-                    fail(EngineException(EngineErrorCode.NO_SPACE.takeIf { e.isOutOfSpace() } ?: EngineErrorCode.EXPORT_FAILED, e.message ?: "Cannot save", e))
+                    Log.w(TAG, "Cannot publish the output", e)
+                    fail(EngineException(EngineErrorCode.NO_SPACE.takeIf { e.isOutOfSpace() } ?: EngineErrorCode.EXPORT_FAILED, e.message ?: getString(R.string.export_cannot_save), e))
                 } catch (e: SecurityException) {
-                    fail(EngineException(EngineErrorCode.EXPORT_FAILED, e.message ?: "Cannot save", e))
+                    Log.w(TAG, "Cannot publish the output", e)
+                    fail(EngineException(EngineErrorCode.EXPORT_FAILED, e.message ?: getString(R.string.export_cannot_save), e))
                 }
             }
         }
@@ -206,10 +206,9 @@ class ExportService : Service() {
     }
 
     private fun succeed(uri: String, warnings: List<ExportWarning>) {
-        if (done) return
-        done = true
+        if (!done.compareAndSet(false, true)) return
         output = null
-        saved++
+        saved.incrementAndGet()
         // The last one frees the coordinator before Dart hears about it.
         if (index == total - 1) ExportCoordinator.finish()
         ExportCoordinator.events?.onCompleted(uri, warnings)
@@ -217,10 +216,9 @@ class ExportService : Service() {
     }
 
     private fun fail(error: EngineException) {
-        if (done) return
-        done = true
+        if (!done.compareAndSet(false, true)) return
         discardOutput()
-        if (error.code != EngineErrorCode.CANCELLED) failed++
+        if (error.code != EngineErrorCode.CANCELLED) failed.incrementAndGet()
         if (error.code == EngineErrorCode.CANCELLED) aborted = true
         if (aborted || index == total - 1) ExportCoordinator.finish()
         ExportCoordinator.events?.onFailed(error)
@@ -235,7 +233,9 @@ class ExportService : Service() {
         val target = output ?: return
         output = null
         // Off the main thread: deleting a large file can take a moment.
-        Thread { runCatching { target.discard() } }.start()
+        scope.launch(Dispatchers.IO) {
+            runCatching { target.discard() }.onFailure { Log.w(TAG, "Cannot discard the export output", it) }
+        }
     }
 
     private fun stop() {
@@ -283,9 +283,9 @@ class ExportService : Service() {
             .setSmallIcon(R.drawable.ic_stat_export)
             .setContentTitle(
                 when {
-                    percent == null -> "Guardando en la galería"
-                    total > 1 -> "Exportando ${index + 1} de $total · $label"
-                    else -> "Exportando video"
+                    percent == null -> getString(R.string.export_saving)
+                    total > 1 -> getString(R.string.export_progress_batch, index + 1, total, label)
+                    else -> getString(R.string.export_progress_single)
                 },
             )
             .setContentText(percent?.let { "$it %" })
@@ -305,7 +305,7 @@ class ExportService : Service() {
     }
 
     private fun createChannel() {
-        val channel = NotificationChannel(CHANNEL_ID, "Exportación", NotificationManager.IMPORTANCE_LOW)
+        val channel = NotificationChannel(CHANNEL_ID, getString(R.string.export_channel), NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
@@ -313,6 +313,7 @@ class ExportService : Service() {
         "Klipo_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".mp4"
 
     private companion object {
+        const val TAG = "ExportService"
         const val CHANNEL_ID = "export"
         const val NOTIFICATION_ID = 1
         const val RESULT_NOTIFICATION_ID = 2

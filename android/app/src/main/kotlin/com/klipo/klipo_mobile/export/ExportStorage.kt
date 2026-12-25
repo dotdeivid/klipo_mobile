@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import android.os.StatFs
+import android.util.Log
 import com.klipo.klipo_mobile.engine.EngineClip
 
 /** Disk space checks of the export. */
@@ -44,8 +45,7 @@ internal object ExportStorage {
             val sourceDurationUs = sourceDurationsUs[clip.sourceUri] ?: 0L
             if (sourceDurationUs <= 0) sourceBytes else sourceBytes / sourceDurationUs * clip.durationUs
         }
-        val soundBytes = if (audios.isEmpty()) 0.0 else AUDIO_BYTES_PER_US * clips.sumOf { it.durationUs }
-        val needed = (videoBytes * pixelRatio.coerceIn(0.0, 1.0) + soundBytes) * 1.2 * copies + SAFETY_MARGIN_BYTES
+        val needed = neededBytes(videoBytes, if (audios.isEmpty()) 0L else clips.sumOf { it.durationUs }, pixelRatio, copies)
         val volumes = if (copies > 1) {
             listOf(context.cacheDir, Environment.getExternalStorageDirectory())
         } else {
@@ -54,8 +54,17 @@ internal object ExportStorage {
         return volumes.all { StatFs(it.path).availableBytes.toDouble() >= needed }
     }
 
+    /**
+     * Bytes to reserve: video (scaled by [pixelRatio]) plus mixed sound over [soundDurationUs] (0 without sound),
+     * 20% for re-encoding, times [copies], plus a safety margin.
+     */
+    internal fun neededBytes(videoBytes: Double, soundDurationUs: Long, pixelRatio: Double, copies: Int): Double {
+        val soundBytes = AUDIO_BYTES_PER_US * soundDurationUs
+        return (videoBytes * pixelRatio.coerceIn(0.0, 1.0) + soundBytes) * 1.2 * copies + SAFETY_MARGIN_BYTES
+    }
+
     private fun sizeOf(context: Context, uri: String): Long =
         runCatching {
             context.contentResolver.openAssetFileDescriptor(Uri.parse(uri), "r")?.use { it.length }
-        }.getOrNull()?.takeIf { it > 0 } ?: 0L
+        }.onFailure { Log.w("ExportStorage", "Cannot read the size of $uri", it) }.getOrNull()?.takeIf { it > 0 } ?: 0L
 }

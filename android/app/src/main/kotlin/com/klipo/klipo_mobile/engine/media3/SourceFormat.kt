@@ -5,6 +5,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.util.Log
 import com.klipo.klipo_mobile.engine.EngineErrorCode
 import com.klipo.klipo_mobile.engine.EngineException
 
@@ -28,7 +29,14 @@ internal data class SourceFormat(
         /** Bitrate for videos made only of pictures: enough for sharp 1080p. */
         private const val PICTURE_BITRATE = 8_000_000
 
+        private val cache = UriReadCache<SourceFormat>()
+
         fun read(context: Context, uri: String): SourceFormat {
+            cache.get(context, uri)?.let { return it }
+            return readUncached(context, uri).also { cache.put(context, uri, it) }
+        }
+
+        private fun readUncached(context: Context, uri: String): SourceFormat {
             if (Pictures.isImage(context, uri)) return picture(context, uri)
             val parsed = Uri.parse(uri)
             val extractor = MediaExtractor()
@@ -106,8 +114,9 @@ internal data class SourceFormat(
                 retriever.setDataSource(context, uri)
                 retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)
                     ?.toIntOrNull()?.let { return it }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 // Fall back to the file size below.
+                Log.w("SourceFormat", "Cannot read the bitrate of $uri", e)
             } finally {
                 retriever.release()
             }

@@ -54,6 +54,15 @@ class AudioSourceMessage {
   int durationUs;
 }
 
+/// A piece of a stepped speed curve: from [startUs] of source time (from the
+/// start of the clip) the clip plays at [speed], until the next step.
+class SpeedStepMessage {
+  SpeedStepMessage({required this.startUs, required this.speed});
+
+  int startUs;
+  double speed;
+}
+
 /// A trimmed range of a source video, or of the sound of a source.
 class ClipMessage {
   ClipMessage({
@@ -70,11 +79,10 @@ class ClipMessage {
     required this.fadeInUs,
     required this.fadeOutUs,
     required this.speed,
+    required this.durationUs,
+    required this.maxSpeed,
+    required this.speedSteps,
     required this.timelineStartUs,
-    this.speedRampInUs = 0,
-    this.speedRampInSpeed = 1,
-    this.speedRampOutUs = 0,
-    this.speedRampOutSpeed = 1,
   });
 
   String sourceUri;
@@ -106,16 +114,17 @@ class ClipMessage {
   /// Fades are in timeline time, after the speed.
   double speed;
 
-  /// Progressive speed: over [speedRampInUs] of timeline at the start the
-  /// speed goes linearly from 1x to [speedRampInSpeed], which then is the
-  /// speed of the body of the item instead of [speed]; over the last
-  /// [speedRampOutUs] it goes from the body speed to [speedRampOutSpeed]. 0
-  /// means no ramp. Preview and export play them as steps of at most 100 ms
-  /// of timeline at the midpoint speed.
-  int speedRampInUs;
-  double speedRampInSpeed;
-  int speedRampOutUs;
-  double speedRampOutSpeed;
+  /// Length of the item on the timeline, after its speed and its speed ramps.
+  /// Computed by Dart, which owns the speed curve; the engine only plays it.
+  int durationUs;
+
+  /// Fastest speed anywhere along the item.
+  double maxSpeed;
+
+  /// Progressive speed, already worked out by Dart: empty when the item plays
+  /// at the constant [speed]; otherwise the steps of constant speed it plays
+  /// (at most 100 ms of timeline each), in order, replacing [speed].
+  List<SpeedStepMessage> speedSteps;
 
   /// Where the item starts on the timeline. Audios use it to leave silent
   /// gaps; for video clips, which play back to back, it is informational.
@@ -234,10 +243,26 @@ abstract class VideoPickerApi {
 
 /// One output of an export batch.
 class ExportTargetMessage {
-  ExportTargetMessage({required this.targetShortSide, required this.fileName});
+  ExportTargetMessage({
+    required this.targetShortSide,
+    required this.fileName,
+    this.outputWidth = 0,
+    this.outputHeight = 0,
+    this.pixelRatio = 1,
+  });
 
   /// Wanted short side in pixels (never scales up); 0 keeps the native size.
+  /// Informational: the size to write is [outputWidth] x [outputHeight].
   int targetShortSide;
+
+  /// Size of the frame to write, computed by Dart (canvas, placements and
+  /// reduction included); 0 x 0 writes the video as is, with no frame drawn.
+  int outputWidth;
+  int outputHeight;
+
+  /// Output pixels over native pixels (at most 1): scales the bitrate and
+  /// the space the export needs.
+  double pixelRatio;
 
   /// Name in the gallery; empty picks a timestamped name.
   String fileName;
@@ -325,16 +350,14 @@ abstract class EngineApi {
   /// `onExportFailed`; a cancellation ends the current target and skips the
   /// rest.
   ///
-  /// The video is fitted, centered and letterboxed in black, into a frame of
-  /// [canvasAspectWidth]:[canvasAspectHeight]; both 0 keep the video's shape.
+  /// Each video is fitted, centered and letterboxed in black, into the frame
+  /// its target describes (the canvas shape included).
   /// [overlays] are drawn on top of the composed frame, in list order. Each
-  /// target's `targetShortSide` scales the output down so its short side has
-  /// that many pixels (never up); 0 keeps the native size.
+  /// target carries the size to write (`outputWidth` x `outputHeight`), which
+  /// Dart computes.
   void startExport(
     List<ClipMessage> clips,
     List<ClipMessage> audios,
-    int canvasAspectWidth,
-    int canvasAspectHeight,
     List<OverlayMessage> overlays,
     List<ExportTargetMessage> targets,
   );

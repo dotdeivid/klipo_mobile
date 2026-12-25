@@ -1,5 +1,6 @@
 package com.klipo.klipo_mobile.engine.thumbnails
 
+import android.util.Log
 import android.util.LruCache
 import java.io.File
 import java.security.MessageDigest
@@ -23,7 +24,7 @@ class ThumbnailCache(
         memory.get(key)?.let { return it }
         val file = fileFor(key)
         val bytes = synchronized(diskLock) {
-            if (file.exists()) runCatching { file.readBytes() }.getOrNull() else null
+            if (file.exists()) runCatching { file.readBytes() }.onFailure { Log.w(TAG, "Cannot read a cached thumbnail", it) }.getOrNull() else null
         } ?: return null
         file.setLastModified(System.currentTimeMillis())
         memory.put(key, bytes)
@@ -38,7 +39,7 @@ class ThumbnailCache(
                 val temp = File(directory, "${fileFor(key).name}.tmp")
                 temp.writeBytes(bytes)
                 temp.renameTo(fileFor(key))
-            }
+            }.onFailure { Log.w(TAG, "Cannot write a cached thumbnail", it) }
             if (++writesSinceTrim >= TRIM_EVERY_WRITES) {
                 writesSinceTrim = 0
                 trimDisk()
@@ -65,6 +66,7 @@ class ThumbnailCache(
     }
 
     private companion object {
+        const val TAG = "ThumbnailCache"
         const val TRIM_EVERY_WRITES = 50
     }
 }

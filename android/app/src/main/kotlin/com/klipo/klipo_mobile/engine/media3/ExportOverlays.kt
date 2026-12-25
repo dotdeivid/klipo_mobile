@@ -86,26 +86,42 @@ internal class TimedBitmapOverlay(
         // Media3 draws the bitmap at its own pixel size; scale it so it ends
         // up widthFraction of the frame wide.
         val scale = overlay.widthFraction * frame.width / bitmap.width
-        // Anchors run -1..1 with y up; the overlay's is the frame's (0, 0).
-        val wantedX = 2 * overlay.centerX - 1
-        val wantedY = 1 - 2 * overlay.centerY
-        val frameX = wantedX.coerceIn(-1f, 1f)
-        val frameY = wantedY.coerceIn(-1f, 1f)
-        // Past the frame's edge the bitmap's own anchor takes the rest, in
-        // half-bitmap units, so the center lands where the preview draws it.
-        val halfWidth = scale * bitmap.width / frame.width
-        val halfHeight = scale * bitmap.height / frame.height
-        val anchorX = (frameX - wantedX) / halfWidth
-        val anchorY = (frameY - wantedY) / halfHeight
-        // Entirely outside the frame: nothing to draw.
-        val outside = abs(anchorX) > 1f || abs(anchorY) > 1f
+        val anchors = overlayAnchors(
+            overlay.centerX, overlay.centerY, scale * bitmap.width / frame.width, scale * bitmap.height / frame.height,
+        )
         return StaticOverlaySettings.Builder()
-            .setAlphaScale(if (outside) 0f else alpha)
-            .setBackgroundFrameAnchor(frameX, frameY)
-            .setOverlayFrameAnchor(anchorX.coerceIn(-1f, 1f), anchorY.coerceIn(-1f, 1f))
+            .setAlphaScale(if (anchors.outside) 0f else alpha)
+            .setBackgroundFrameAnchor(anchors.frameX, anchors.frameY)
+            .setOverlayFrameAnchor(anchors.anchorX.coerceIn(-1f, 1f), anchors.anchorY.coerceIn(-1f, 1f))
             .setScale(scale, scale)
             // Media3 turns counter-clockwise.
             .setRotationDegrees(-overlay.rotationDegrees)
             .build()
     }
+}
+
+/** Media3 anchors of an overlay: where on the frame, where on the bitmap, and whether it is fully off the frame. */
+internal data class OverlayAnchors(
+    val frameX: Float,
+    val frameY: Float,
+    val anchorX: Float,
+    val anchorY: Float,
+    val outside: Boolean,
+)
+
+/**
+ * [centerX]/[centerY] are fractions of the frame (y down, 0..1, possibly outside it); [halfWidth]/[halfHeight] the
+ * bitmap's half size in frame-anchor units (frame = 2 wide). Anchors run -1..1 with y up; the frame center is (0, 0).
+ */
+internal fun overlayAnchors(centerX: Float, centerY: Float, halfWidth: Float, halfHeight: Float): OverlayAnchors {
+    val wantedX = 2 * centerX - 1
+    val wantedY = 1 - 2 * centerY
+    val frameX = wantedX.coerceIn(-1f, 1f)
+    val frameY = wantedY.coerceIn(-1f, 1f)
+    // Past the frame's edge the bitmap's own anchor takes the rest, in half-bitmap units, so the center lands where
+    // the preview draws it.
+    val anchorX = (frameX - wantedX) / halfWidth
+    val anchorY = (frameY - wantedY) / halfHeight
+    // Entirely outside the frame: nothing to draw.
+    return OverlayAnchors(frameX, frameY, anchorX, anchorY, abs(anchorX) > 1f || abs(anchorY) > 1f)
 }

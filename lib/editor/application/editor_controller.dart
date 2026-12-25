@@ -27,11 +27,37 @@ class TrimSession {
   final Project base;
 }
 
+/// What the editor has selected: a video clip, an audio or an overlay.
+sealed class EditorSelection {
+  const EditorSelection(this.id);
+
+  final String id;
+
+  /// The selection of [id] as [project] classifies it.
+  static EditorSelection of(Project project, String id) {
+    if (project.isAudio(id)) return AudioSelection(id);
+    if (project.isOverlay(id)) return OverlaySelection(id);
+    return VideoSelection(id);
+  }
+}
+
+class VideoSelection extends EditorSelection {
+  const VideoSelection(super.id);
+}
+
+class AudioSelection extends EditorSelection {
+  const AudioSelection(super.id);
+}
+
+class OverlaySelection extends EditorSelection {
+  const OverlaySelection(super.id);
+}
+
 class EditorState {
   const EditorState({
     required this.history,
     this.draft,
-    this.selectedClipId,
+    this.selection,
     this.trim,
     this.focusUs,
   });
@@ -40,7 +66,7 @@ class EditorState {
 
   /// Project shown while a trim is in progress, not yet in [history].
   final Project? draft;
-  final String? selectedClipId;
+  final EditorSelection? selection;
   final TrimSession? trim;
 
   /// Timeline position the playhead should move to after this edit, if any.
@@ -52,23 +78,27 @@ class EditorState {
 
   bool get canRedo => trim == null && history.canRedo;
 
-  /// Whether the selection is an audio rather than a video clip.
-  bool get audioSelected =>
-      selectedClipId != null && project.isAudio(selectedClipId!);
+  /// Id of the selected video clip, audio or overlay.
+  String? get selectedClipId => selection?.id;
 
-  /// Whether the selection is an overlay (text or picture); its id lives in
-  /// [selectedClipId] like a clip's or an audio's.
-  bool get overlaySelected =>
-      selectedClipId != null && project.isOverlay(selectedClipId!);
+  /// Whether the selection is an audio rather than a video clip.
+  bool get audioSelected => selection is AudioSelection;
+
+  /// Whether the selection is an overlay (text or picture).
+  bool get overlaySelected => selection is OverlaySelection;
 
   /// The selected overlay, or null.
-  Overlay? get selectedOverlay =>
-      selectedClipId == null ? null : project.findOverlay(selectedClipId!);
+  Overlay? get selectedOverlay {
+    final selected = selection;
+    return selected is OverlaySelection
+        ? project.findOverlay(selected.id)
+        : null;
+  }
 
   /// Audios and overlays can always be deleted; the last video clip cannot.
   bool get canDelete =>
       trim == null &&
-      selectedClipId != null &&
+      selection != null &&
       (audioSelected || overlaySelected || project.clips.length > 1);
 }
 
@@ -129,7 +159,9 @@ class EditorController extends Notifier<EditorState> {
     if (state.trim != null) return;
     state = EditorState(
       history: state.history,
-      selectedClipId: clipId == state.selectedClipId ? null : clipId,
+      selection: clipId == null || clipId == state.selectedClipId
+          ? null
+          : EditorSelection.of(state.project, clipId),
     );
   }
 
@@ -143,7 +175,7 @@ class EditorController extends Notifier<EditorState> {
     state = EditorState(
       history: state.history,
       draft: base,
-      selectedClipId: clipId,
+      selection: EditorSelection.of(base, clipId),
       trim: TrimSession(clipId: clipId, edge: edge, base: base),
     );
   }
@@ -159,7 +191,7 @@ class EditorController extends Notifier<EditorState> {
     state = EditorState(
       history: state.history,
       draft: draft,
-      selectedClipId: state.selectedClipId,
+      selection: state.selection,
       trim: trim,
     );
   }
@@ -171,7 +203,7 @@ class EditorController extends Notifier<EditorState> {
     // The playback keeps its frame; see PlaybackController.
     state = EditorState(
       history: state.history.commit(state.project),
-      selectedClipId: state.selectedClipId,
+      selection: state.selection,
     );
   }
 
@@ -186,7 +218,7 @@ class EditorController extends Notifier<EditorState> {
       if (identical(split, project)) return false;
       state = EditorState(
         history: state.history.commit(split),
-        selectedClipId: selected,
+        selection: state.selection,
       );
       return true;
     }
@@ -204,7 +236,7 @@ class EditorController extends Notifier<EditorState> {
     if (identical(split, project)) return false;
     state = EditorState(
       history: state.history.commit(split),
-      selectedClipId: state.selectedClipId,
+      selection: state.selection,
       focusUs: positionUs,
     );
     return true;
@@ -253,7 +285,7 @@ class EditorController extends Notifier<EditorState> {
     if (index < 0 || project.clips[index].transform == transform) return;
     state = EditorState(
       history: state.history.commit(project.setTransform(clipId, transform)),
-      selectedClipId: state.selectedClipId,
+      selection: state.selection,
     );
   }
 
@@ -315,7 +347,7 @@ class EditorController extends Notifier<EditorState> {
     final anchor = project.sourceAt(playheadUs);
     state = EditorState(
       history: state.history.commit(edited),
-      selectedClipId: state.selectedClipId,
+      selection: state.selection,
       focusUs: anchor == null ? null : edited.positionOf(anchor),
     );
   }
@@ -332,7 +364,11 @@ class EditorController extends Notifier<EditorState> {
     if (identical(edited, state.project)) return;
     state = EditorState(
       history: state.history.commit(edited),
-      selectedClipId: copyId,
+      selection: switch (state.selection!) {
+        VideoSelection() => VideoSelection(copyId),
+        AudioSelection() => AudioSelection(copyId),
+        OverlaySelection() => OverlaySelection(copyId),
+      },
     );
   }
 
@@ -344,7 +380,7 @@ class EditorController extends Notifier<EditorState> {
     if (identical(edited, state.project)) return;
     state = EditorState(
       history: state.history.commit(edited),
-      selectedClipId: clipId,
+      selection: VideoSelection(clipId),
       focusUs: edited.clipStartUs(edited.indexOfClip(clipId)),
     );
   }
@@ -373,7 +409,7 @@ class EditorController extends Notifier<EditorState> {
           newId: () => id,
         ),
       ),
-      selectedClipId: id,
+      selection: OverlaySelection(id),
     );
     return id;
   }
@@ -410,7 +446,7 @@ class EditorController extends Notifier<EditorState> {
     if (state.trim != null || edited == state.project) return;
     state = EditorState(
       history: state.history.commit(edited),
-      selectedClipId: state.selectedClipId,
+      selection: state.selection,
     );
   }
 
@@ -444,11 +480,11 @@ class EditorController extends Notifier<EditorState> {
     final selected = state.selectedClipId;
     state = EditorState(
       history: history,
-      selectedClipId:
+      selection:
           selected != null &&
               (history.present.findClip(selected) != null ||
                   history.present.isOverlay(selected))
-          ? selected
+          ? state.selection
           : null,
     );
   }

@@ -4,15 +4,64 @@ import android.content.Context
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import com.klipo.klipo_mobile.engine.AudioSource
 import com.klipo.klipo_mobile.engine.EngineErrorCode
 import com.klipo.klipo_mobile.engine.EngineException
 import com.klipo.klipo_mobile.engine.MediaInfo
 
+/**
+ * Thread-safe, bounded LRU cache of successful reads, keyed by URI. An entry is dropped when the
+ * file's size / last-modified stamp changes; when no stamp is available it is kept (picker URIs
+ * are immutable content). Failures are never stored: callers only [put] results they got.
+ */
+internal class UriReadCache<V : Any>(private val maxEntries: Int = 64) {
+    private class Entry<V>(val stamp: String?, val value: V)
+
+    private val entries = object : LinkedHashMap<String, Entry<V>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry<V>>?) = size > maxEntries
+    }
+
+    fun get(context: Context, uri: String): V? {
+        val entry = synchronized(entries) { entries[uri] } ?: return null
+        if (entry.stamp == stampOf(context, uri)) return entry.value
+        synchronized(entries) { entries.remove(uri) }
+        return null
+    }
+
+    fun put(context: Context, uri: String, value: V) {
+        val entry = Entry(stampOf(context, uri), value)
+        synchronized(entries) { entries[uri] = entry }
+    }
+
+    /** `size:lastModified` of the file, or null when the provider doesn't expose either. */
+    private fun stampOf(context: Context, uri: String): String? = runCatching {
+        context.contentResolver
+            .query(
+                Uri.parse(uri),
+                arrayOf(OpenableColumns.SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED),
+                null, null, null,
+            )?.use { cursor ->
+                if (!cursor.moveToFirst()) return@use null
+                val size = if (cursor.isNull(0)) null else cursor.getLong(0)
+                val modified = if (cursor.isNull(1)) null else cursor.getLong(1)
+                if (size == null && modified == null) null else "$size:$modified"
+            }
+    }.getOrNull()
+}
+
 /** Reads track metadata straight from the container, without decoding nor copying. */
 internal object MediaProber {
+    private val probeCache = UriReadCache<MediaInfo>()
+    private val audioCache = UriReadCache<AudioSource>()
+
     fun probe(context: Context, uri: String): MediaInfo {
+        probeCache.get(context, uri)?.let { return it }
+        return probeUncached(context, uri).also { probeCache.put(context, uri, it) }
+    }
+
+    private fun probeUncached(context: Context, uri: String): MediaInfo {
         if (Pictures.isImage(context, uri)) {
             val (width, height) = Pictures.displaySize(context, uri)
             return MediaInfo(uri, 0, width, height, rotationDegrees = 0, hasAudio = false, isImage = true)
@@ -60,6 +109,11 @@ internal object MediaProber {
 
     /** Duration of the first audio track and the file's name. */
     fun probeAudio(context: Context, uri: String): AudioSource {
+        audioCache.get(context, uri)?.let { return it }
+        return probeAudioUncached(context, uri).also { audioCache.put(context, uri, it) }
+    }
+
+    private fun probeAudioUncached(context: Context, uri: String): AudioSource {
         val extractor = open(context, uri)
         val durationUs = try {
             (0 until extractor.trackCount)

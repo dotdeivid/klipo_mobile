@@ -1,10 +1,11 @@
 import 'dart:math' as math;
 
-/// State and math of a long-press move of an audio along the audio row: the
-/// piece follows the finger and would land at [landingUs] if dropped now.
-class AudioMoveGesture {
-  /// Id of the audio held; null when no move is running.
-  String? audioId;
+/// State and math of a long-press move of a piece (an audio or an overlay)
+/// along its row: the piece follows the finger and would land at [landingUs]
+/// if dropped now.
+class RowMoveGesture {
+  /// Id of the piece held; null when no move is running.
+  String? pieceId;
   int durationUs = 0;
 
   /// How far into the piece the finger grabbed it.
@@ -17,7 +18,7 @@ class AudioMoveGesture {
   /// Where the piece ends up on drop, once neighbours are pushed aside.
   int landingUs = 0;
 
-  bool get active => audioId != null;
+  bool get active => pieceId != null;
 
   void begin({
     required String id,
@@ -26,7 +27,7 @@ class AudioMoveGesture {
     required int fingerUs,
     required double fingerX,
   }) {
-    audioId = id;
+    pieceId = id;
     this.durationUs = durationUs;
     grabUs = fingerUs - pieceStartUs;
     this.fingerX = fingerX;

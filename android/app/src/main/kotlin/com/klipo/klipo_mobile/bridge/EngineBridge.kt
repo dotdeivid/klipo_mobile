@@ -2,12 +2,10 @@ package com.klipo.klipo_mobile.bridge
 
 import android.content.Context
 import java.io.File
-import com.klipo.klipo_mobile.engine.CanvasAspect
 import com.klipo.klipo_mobile.engine.ExportWarning
 import com.klipo.klipo_mobile.export.ExportCoordinator
 import com.klipo.klipo_mobile.export.ExportEvents
 import com.klipo.klipo_mobile.export.ExportRequest
-import com.klipo.klipo_mobile.export.ExportTarget
 import com.klipo.klipo_mobile.engine.EngineException
 import com.klipo.klipo_mobile.engine.PlaybackState
 import com.klipo.klipo_mobile.engine.PreviewListener
@@ -121,27 +119,19 @@ class EngineBridge(
     override fun startExport(
         clips: List<ClipMessage>,
         audios: List<ClipMessage>,
-        canvasAspectWidth: Long,
-        canvasAspectHeight: Long,
         overlays: List<OverlayMessage>,
         targets: List<ExportTargetMessage>,
     ) {
         preview?.releaseDecoders()
         onExportStarting()
         mapErrors {
-            val canvas = if (canvasAspectWidth > 0 && canvasAspectHeight > 0) {
-                CanvasAspect(canvasAspectWidth.toInt(), canvasAspectHeight.toInt())
-            } else {
-                null
-            }
             ExportCoordinator.start(
                 context,
                 ExportRequest(
                     clips.map { it.toEngineClip() },
                     audios.map { it.toEngineClip() },
-                    canvas,
                     overlays.map { it.toEngineOverlay() },
-                    targets.map { ExportTarget(it.targetShortSide.toInt().takeIf { side -> side > 0 }, it.fileName.takeIf { name -> name.isNotBlank() }) },
+                    targets.map { it.toExportTarget() },
                 ),
             )
         }
@@ -153,7 +143,13 @@ class EngineBridge(
         val request = ExportCoordinator.activeRequest() ?: return null
         return ExportStatusMessage(
             targets = request.targets.map { t ->
-                ExportTargetMessage(t.targetShortSide?.toLong() ?: 0L, t.fileName ?: "")
+                ExportTargetMessage(
+                    targetShortSide = t.targetShortSide?.toLong() ?: 0L,
+                    fileName = t.fileName ?: "",
+                    outputWidth = t.frame?.width?.toLong() ?: 0L,
+                    outputHeight = t.frame?.height?.toLong() ?: 0L,
+                    pixelRatio = t.frame?.pixelRatio ?: 1.0,
+                )
             },
             index = ExportCoordinator.currentIndex.toLong(),
             percent = ExportCoordinator.currentPercent.toLong(),
