@@ -8,8 +8,9 @@ import '../domain/saved_project.dart';
 /// keep reading the older ones.
 abstract final class ProjectCodec {
   /// 2 added clip volume and the project's video mute; 3 added audios,
-  /// pictures and fades; 4 added clip speed.
-  static const version = 4;
+  /// pictures and fades; 4 added clip speed; 5 added the timeline start of
+  /// audios (older ones play back to back from 0).
+  static const version = 5;
 
   static Map<String, Object?> encode(SavedProject saved) => {
     'version': version,
@@ -42,10 +43,7 @@ abstract final class ProjectCodec {
             orElse: () => CanvasFormat.original,
           ),
           json['videoMuted'] as bool? ?? false,
-          [
-            for (final audio in json['audios'] as List<Object?>? ?? const [])
-              _decodeClip(audio as Map<String, Object?>),
-          ],
+          _decodeAudios(json['audios'] as List<Object?>? ?? const []),
         ),
       );
     } on FormatException {
@@ -54,6 +52,22 @@ abstract final class ProjectCodec {
       // Missing fields, wrong types or invalid clip ranges.
       throw FormatException('Unreadable project: $error');
     }
+  }
+
+  /// Audios before version 5 have no start: they play back to back from 0.
+  static List<Clip> _decodeAudios(List<Object?> json) {
+    var endUs = 0;
+    return [
+      for (final audio in json.cast<Map<String, Object?>>())
+        () {
+          final decoded = _decodeClip(audio);
+          final placed = decoded.copyWith(
+            timelineStartUs: audio['timelineStartUs'] as int? ?? endUs,
+          );
+          endUs = placed.timelineStartUs + placed.durationUs;
+          return placed;
+        }(),
+    ];
   }
 
   static Map<String, Object?> _encodeClip(Clip clip) => {
@@ -71,6 +85,7 @@ abstract final class ProjectCodec {
     if (clip.fadeInUs > 0) 'fadeInUs': clip.fadeInUs,
     if (clip.fadeOutUs > 0) 'fadeOutUs': clip.fadeOutUs,
     if (clip.speed != 1) 'speed': clip.speed,
+    if (clip.timelineStartUs > 0) 'timelineStartUs': clip.timelineStartUs,
     'transform': {
       'scale': clip.transform.scale,
       'rotationDegrees': clip.transform.rotationDegrees,

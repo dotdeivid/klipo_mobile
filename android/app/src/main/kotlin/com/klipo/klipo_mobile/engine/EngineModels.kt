@@ -40,6 +40,8 @@ data class EngineClip(
     val fadeOutUs: Long = 0,
     /** Playback speed: 2 plays twice as fast, so the clip lasts half as long. */
     val speed: Float = 1f,
+    /** Where the item starts on the timeline; audios use it to leave silent gaps. */
+    val timelineStartUs: Long = 0,
 ) {
     /** Length of the clip's range of its source. */
     val sourceSpanUs get() = endUs - startUs

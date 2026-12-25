@@ -350,7 +350,12 @@ data class ClipMessage (
    * Playback speed: 2 plays twice as fast, so the clip lasts half as long.
    * Fades are in timeline time, after the speed.
    */
-  val speed: Double
+  val speed: Double,
+  /**
+   * Where the item starts on the timeline. Audios use it to leave silent
+   * gaps; for video clips, which play back to back, it is informational.
+   */
+  val timelineStartUs: Long
 )
  {
   companion object {
@@ -368,7 +373,8 @@ data class ClipMessage (
       val fadeInUs = pigeonVar_list[10] as Long
       val fadeOutUs = pigeonVar_list[11] as Long
       val speed = pigeonVar_list[12] as Double
-      return ClipMessage(sourceUri, sourceDurationUs, startUs, endUs, volume, scale, rotationDegrees, offsetX, offsetY, isImage, fadeInUs, fadeOutUs, speed)
+      val timelineStartUs = pigeonVar_list[13] as Long
+      return ClipMessage(sourceUri, sourceDurationUs, startUs, endUs, volume, scale, rotationDegrees, offsetX, offsetY, isImage, fadeInUs, fadeOutUs, speed, timelineStartUs)
     }
   }
   fun toList(): List<Any?> {
@@ -386,6 +392,7 @@ data class ClipMessage (
       fadeInUs,
       fadeOutUs,
       speed,
+      timelineStartUs,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -396,7 +403,7 @@ data class ClipMessage (
       return true
     }
     val other = other as ClipMessage
-    return EngineApiPigeonUtils.deepEquals(this.sourceUri, other.sourceUri) && EngineApiPigeonUtils.deepEquals(this.sourceDurationUs, other.sourceDurationUs) && EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.endUs, other.endUs) && EngineApiPigeonUtils.deepEquals(this.volume, other.volume) && EngineApiPigeonUtils.deepEquals(this.scale, other.scale) && EngineApiPigeonUtils.deepEquals(this.rotationDegrees, other.rotationDegrees) && EngineApiPigeonUtils.deepEquals(this.offsetX, other.offsetX) && EngineApiPigeonUtils.deepEquals(this.offsetY, other.offsetY) && EngineApiPigeonUtils.deepEquals(this.isImage, other.isImage) && EngineApiPigeonUtils.deepEquals(this.fadeInUs, other.fadeInUs) && EngineApiPigeonUtils.deepEquals(this.fadeOutUs, other.fadeOutUs) && EngineApiPigeonUtils.deepEquals(this.speed, other.speed)
+    return EngineApiPigeonUtils.deepEquals(this.sourceUri, other.sourceUri) && EngineApiPigeonUtils.deepEquals(this.sourceDurationUs, other.sourceDurationUs) && EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.endUs, other.endUs) && EngineApiPigeonUtils.deepEquals(this.volume, other.volume) && EngineApiPigeonUtils.deepEquals(this.scale, other.scale) && EngineApiPigeonUtils.deepEquals(this.rotationDegrees, other.rotationDegrees) && EngineApiPigeonUtils.deepEquals(this.offsetX, other.offsetX) && EngineApiPigeonUtils.deepEquals(this.offsetY, other.offsetY) && EngineApiPigeonUtils.deepEquals(this.isImage, other.isImage) && EngineApiPigeonUtils.deepEquals(this.fadeInUs, other.fadeInUs) && EngineApiPigeonUtils.deepEquals(this.fadeOutUs, other.fadeOutUs) && EngineApiPigeonUtils.deepEquals(this.speed, other.speed) && EngineApiPigeonUtils.deepEquals(this.timelineStartUs, other.timelineStartUs)
   }
 
   override fun hashCode(): Int {
@@ -414,10 +421,11 @@ data class ClipMessage (
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.fadeInUs)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.fadeOutUs)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.speed)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.timelineStartUs)
     return result
   }
   override fun toString(): String {
-    return "ClipMessage(sourceUri=$sourceUri, sourceDurationUs=$sourceDurationUs, startUs=$startUs, endUs=$endUs, volume=$volume, scale=$scale, rotationDegrees=$rotationDegrees, offsetX=$offsetX, offsetY=$offsetY, isImage=$isImage, fadeInUs=$fadeInUs, fadeOutUs=$fadeOutUs, speed=$speed)"
+    return "ClipMessage(sourceUri=$sourceUri, sourceDurationUs=$sourceDurationUs, startUs=$startUs, endUs=$endUs, volume=$volume, scale=$scale, rotationDegrees=$rotationDegrees, offsetX=$offsetX, offsetY=$offsetY, isImage=$isImage, fadeInUs=$fadeInUs, fadeOutUs=$fadeOutUs, speed=$speed, timelineStartUs=$timelineStartUs)"
   }
 }
 

@@ -25,8 +25,9 @@ class ClipLocation {
 
 /// The edited sequence: clips played back to back, without gaps, composed
 /// on a [canvas]. [videoMuted] silences the sound of every video at once.
-/// [audios] play back to back from the start, mixed with the videos' sound,
-/// and are cut where the video ends.
+/// [audios] sit on one row at their [Clip.timelineStartUs], sorted by start
+/// and never overlapping, with silent gaps between them; they are mixed with
+/// the videos' sound and cut where the video ends.
 class Project {
   Project([
     List<Clip> clips = const [],
@@ -63,9 +64,10 @@ class Project {
 
   int get durationUs => clips.fold(0, (sum, clip) => sum + clip.durationUs);
 
-  /// Length of all the audios together, which may pass the video's end.
+  /// Where the audio row ends (the last audio's end), which may pass the
+  /// video's end.
   int get audiosDurationUs =>
-      audios.fold(0, (sum, audio) => sum + audio.durationUs);
+      audios.isEmpty ? 0 : audios.last.timelineStartUs + audios.last.durationUs;
 
   /// How far the timeline can be edited: the video, or the audios when they
   /// are longer. Past the video's end nothing plays nor is exported.

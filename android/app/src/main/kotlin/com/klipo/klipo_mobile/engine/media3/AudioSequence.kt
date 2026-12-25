@@ -9,10 +9,11 @@ import androidx.media3.transformer.Effects
 import com.klipo.klipo_mobile.engine.EngineClip
 
 /**
- * The audios back to back from the start; only their sound is read (the
- * sound of a video, when the audio was taken from one). Shared by the preview
- * and the export, which differ in the audio effects and in whether the item
- * declares its duration.
+ * The audios at their timeline starts, with silence in every gap (also
+ * before the first one); only their sound is read (the sound of a video,
+ * when the audio was taken from one). Shared by the preview and the export,
+ * which differ in the audio effects and in whether the item declares its
+ * duration. [audioEffects] gets the index among the audios, gaps not counted.
  */
 @OptIn(UnstableApi::class)
 internal fun buildAudioSequence(
@@ -20,11 +21,18 @@ internal fun buildAudioSequence(
     declareDuration: Boolean,
     audioEffects: (index: Int, audio: EngineClip) -> List<AudioProcessor>,
 ): EditedMediaItemSequence {
-    val items = audios.mapIndexed { index, audio ->
-        audio.editedItem(declareDuration = declareDuration)
-            .setRemoveVideo(true)
-            .setEffects(Effects(audioEffects(index, audio), emptyList()))
-            .build()
+    val builder = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO))
+    var endUs = 0L
+    audios.forEachIndexed { index, audio ->
+        // addGap takes microseconds, whatever its KDoc says.
+        if (audio.timelineStartUs > endUs) builder.addGap(audio.timelineStartUs - endUs)
+        builder.addItem(
+            audio.editedItem(declareDuration = declareDuration)
+                .setRemoveVideo(true)
+                .setEffects(Effects(audioEffects(index, audio), emptyList()))
+                .build(),
+        )
+        endUs = maxOf(endUs, audio.timelineStartUs) + audio.durationUs
     }
-    return EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO)).addItems(items).build()
+    return builder.build()
 }

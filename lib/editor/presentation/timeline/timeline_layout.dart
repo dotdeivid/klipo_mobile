@@ -101,17 +101,20 @@ class TimelineLayout {
 
   /// Audios intersecting [fromPx, toPx).
   List<ClipSpan> visibleAudios(double fromPx, double toPx) =>
-      _visible(project.audios, fromPx, toPx, withTiles: false);
+      _visible(project.audios, fromPx, toPx, withTiles: false, timed: true);
 
   List<ClipSpan> _visible(
     List<Clip> track,
     double fromPx,
     double toPx, {
     required bool withTiles,
+    bool timed = false,
   }) {
     final spans = <ClipSpan>[];
-    var clipStartUs = 0;
+    var runningUs = 0;
     for (final clip in track) {
+      // Clips are back to back; audios sit at their own start, with gaps.
+      final clipStartUs = timed ? clip.timelineStartUs : runningUs;
       final span = clip.id == trim?.clipId
           ? _trimmedSpan(clip, clipStartUs * pxPerUs, fromPx, toPx, withTiles)
           : _span(
@@ -123,7 +126,7 @@ class TimelineLayout {
               toPx,
               withTiles: withTiles,
             );
-      clipStartUs += clip.durationUs;
+      runningUs += clip.durationUs;
       if (span.leftPx + span.widthPx < fromPx) continue;
       if (span.leftPx >= toPx && clip.id != trim?.clipId) break;
       spans.add(span);

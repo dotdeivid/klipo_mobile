@@ -147,6 +147,30 @@ void main() {
     );
   });
 
+  test('audio items keep their gaps and merge only when contiguous', () {
+    // Video 10 s. Audio from one 6 s file: [0,2) and [2,6) back to back, then
+    // [7,9) after a gap of one second (a split with nothing removed).
+    final project = Project([fakeClip(id: 'v')])
+        .appendAudios([fakeClip(id: 'm', sourceUri: 'content://m')])
+        .splitAudioAt(2000000, newId: () => 'm2')
+        .splitAudioAt(6000000, newId: () => 'm3')
+        .moveAudio('m3', 12000000);
+    final plan = PlaybackPlan.of(project);
+    expect(
+      plan.audioItems.map((i) => (i.timelineStartUs, i.startUs, i.endUs)),
+      [(0, 0, 6000000)],
+      reason: 'contiguous pieces of one file merge; later ones are cut off',
+    );
+    final gapped = project.moveAudio('m2', 3000000);
+    for (final p in [PlaybackPlan.of(gapped), PlaybackPlan.forExport(gapped)]) {
+      expect(p.audioItems.map((i) => (i.timelineStartUs, i.startUs, i.endUs)), [
+        (0, 0, 2000000),
+        (3000000, 2000000, 6000000),
+      ], reason: 'a gap keeps them apart');
+      expect(p.audioItems.last.toMessage().timelineStartUs, 3000000);
+    }
+  });
+
   test('fades and pictures keep their own items', () {
     // A 10 s video split at 5 s with a fade on the cut, then a picture split
     // in two.

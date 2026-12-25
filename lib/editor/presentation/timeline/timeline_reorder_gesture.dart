@@ -46,16 +46,25 @@ class ReorderGesture {
     return slot.round().clamp(0, count - 1);
   }
 
+  /// How far content should move per tick, with a finger at [fingerX] in a
+  /// viewport of [viewportWidth]: positive near the left edge (content moves
+  /// right), negative near the right one, 0 elsewhere. Shared by every
+  /// drag that scrolls near the edges.
+  static double edgeScrollDelta(double fingerX, double viewportWidth) {
+    if (fingerX < TimelineMetrics.reorderEdgePx) {
+      return TimelineMetrics.reorderScrollPxPerTick;
+    }
+    if (fingerX > viewportWidth - TimelineMetrics.reorderEdgePx) {
+      return -TimelineMetrics.reorderScrollPxPerTick;
+    }
+    return 0;
+  }
+
   /// With the finger near an edge, the new left of the row, moved the other
   /// way so far clips come into reach; null when it does not move.
   double? scrolledRowLeft({required int count, required double viewportWidth}) {
     final rowWidthPx = count * squareStepPx - TimelineMetrics.reorderGapPx;
-    double delta = 0;
-    if (fingerX < TimelineMetrics.reorderEdgePx) {
-      delta = TimelineMetrics.reorderScrollPxPerTick;
-    } else if (fingerX > viewportWidth - TimelineMetrics.reorderEdgePx) {
-      delta = -TimelineMetrics.reorderScrollPxPerTick;
-    }
+    final delta = edgeScrollDelta(fingerX, viewportWidth);
     if (delta == 0) return null;
     // Keep the row's ends reachable, never scrolled past them.
     final minLeft = math.min(

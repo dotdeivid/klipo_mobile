@@ -41,7 +41,9 @@ void main() {
               fakeClip(id: 'm', sourceUri: 'content://m', name: 'Song'),
             ])
             .setVolume('m', 0.5)
-            .setFades('m', fadeOutUs: 2000000);
+            .setFades('m', fadeOutUs: 2000000)
+            // A gap before the audio: its start is saved.
+            .moveAudio('m', 3000000);
     await repository.save(
       SavedProject(id: 'old', updatedAt: DateTime(2026, 1, 1), project: edited),
     );
@@ -74,12 +76,27 @@ void main() {
       '"limitStartUs":0,"limitEndUs":10}]}',
     );
 
+    // Version 4: audios had no start and played back to back from 0.
+    const audio =
+        '"sourceUri":"u","sourceDurationUs":10,"sourceAspectRatio":1,'
+        '"startUs":0,"endUs":10,"limitStartUs":0,"limitEndUs":10';
+    await File('${directory.path}/v4.json').writeAsString(
+      '{"version":4,"id":"v4","updatedAt":"2024-01-01T00:00:00Z",'
+      '"canvas":"square","clips":[{"id":"c",$audio}],'
+      '"audios":[{"id":"a1",$audio},{"id":"a2",$audio}]}',
+    );
+
     final listed = await repository.list();
     expect(listed.map((p) => p.id), [
       'new',
       'old',
       'v1',
+      'v4',
     ], reason: 'bad files skip');
+    expect(listed.last.project.audios.map((a) => (a.id, a.timelineStartUs)), [
+      ('a1', 0),
+      ('a2', 10),
+    ], reason: 'version 4 audios open back to back from 0');
     final restored = listed[1].project;
     expect(restored.canvas, CanvasFormat.portrait9x16);
     expect(
@@ -88,8 +105,9 @@ void main() {
       reason: 'ranges, transforms, sound, pictures, fades, speed',
     );
     expect(restored.audios, edited.audios);
+    expect(restored.audios.single.timelineStartUs, 3000000);
     expect(restored.videoMuted, isTrue);
-    final v1 = listed.last.project;
+    final v1 = listed[2].project;
     expect(
       (v1.videoMuted, v1.clips.single.volume, v1.audios.length),
       (false, 1.0, 0),
@@ -97,7 +115,7 @@ void main() {
     );
 
     await repository.delete('new');
-    expect((await repository.list()).map((p) => p.id), ['old', 'v1']);
+    expect((await repository.list()).map((p) => p.id), ['old', 'v1', 'v4']);
     expect(
       () => repository.save(
         SavedProject(id: '../x', updatedAt: DateTime(2026), project: edited),

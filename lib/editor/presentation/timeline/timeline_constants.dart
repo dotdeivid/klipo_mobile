@@ -69,7 +69,12 @@ abstract final class TimelineMetrics {
   /// How far above the row the held square is lifted.
   static const reorderHeldLiftPx = 6.0;
 
+  /// How close, in logical px, a dragged audio's edge snaps to the playhead
+  /// or to another edge.
+  static const audioSnapPx = 10.0;
+
   // Alpha values.
+  static const audioLandingAlpha = 0.15;
   static const rulerDotAlpha = 0.6;
   static const fadeShadeAlpha = 0.45;
   static const cutShadeAlpha = 0.65;

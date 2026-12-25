@@ -15,37 +15,94 @@ const minClipDurationUs = 100000;
 extension ProjectEdits on Project {
   /// Moves the start of a clip or audio to [startUs] of its source. Inward trims, outward
   /// recovers trimmed media down to the clip's [Clip.limitStartUs].
-  Project trimStart(String clipId, int startUs) => _replace(clipId, (clip) {
-    final maxStartUs = clip.endUs - _minSpanUs(clip);
-    if (maxStartUs < clip.limitStartUs) return clip;
-    return clip.copyWith(startUs: startUs.clamp(clip.limitStartUs, maxStartUs));
-  });
+  ///
+  /// An audio keeps its right end in place: its timeline start moves with the
+  /// trim, never before the previous audio's end nor 0.
+  Project trimStart(String clipId, int startUs) {
+    final slot = locateItem(clipId);
+    if (slot == null) return this;
+    final audioIndex = slot.isAudio ? slot.index : -1;
+    return _replace(clipId, (clip) {
+      final maxStartUs = clip.endUs - _minSpanUs(clip);
+      var minStartUs = clip.limitStartUs;
+      if (audioIndex >= 0) {
+        // Source time recoverable before the piece bumps into its neighbour.
+        final roomUs = clip.timelineStartUs - _audioFloorUs(audioIndex);
+        minStartUs = math.max(
+          minStartUs,
+          clip.startUs - clip.sourceOffset(roomUs),
+        );
+      }
+      if (maxStartUs < minStartUs) return clip;
+      final trimmed = clip.copyWith(
+        startUs: startUs.clamp(minStartUs, maxStartUs),
+      );
+      return audioIndex < 0
+          ? trimmed
+          : trimmed.copyWith(
+              timelineStartUs:
+                  clip.timelineStartUs + clip.durationUs - trimmed.durationUs,
+            );
+    });
+  }
 
   /// Moves the end of a clip or audio to [endUs] of its source, up to
-  /// [Clip.limitEndUs].
-  Project trimEnd(String clipId, int endUs) => _replace(clipId, (clip) {
-    final minEndUs = clip.startUs + _minSpanUs(clip);
-    if (minEndUs > clip.limitEndUs) return clip;
-    return clip.copyWith(endUs: endUs.clamp(minEndUs, clip.limitEndUs));
-  });
+  /// [Clip.limitEndUs]. An audio never grows past the next audio's start.
+  Project trimEnd(String clipId, int endUs) {
+    final slot = locateItem(clipId);
+    if (slot == null) return this;
+    final audioIndex = slot.isAudio ? slot.index : -1;
+    return _replace(clipId, (clip) {
+      final minEndUs = clip.startUs + _minSpanUs(clip);
+      var maxEndUs = clip.limitEndUs;
+      final ceilingUs = audioIndex < 0 ? null : _audioCeilingUs(audioIndex);
+      if (ceilingUs != null) {
+        maxEndUs = math.min(
+          maxEndUs,
+          clip.startUs + clip.sourceOffset(ceilingUs - clip.timelineStartUs),
+        );
+      }
+      if (minEndUs > maxEndUs) return clip;
+      return clip.copyWith(endUs: endUs.clamp(minEndUs, maxEndUs));
+    });
+  }
+
+  /// Timeline limits of audio [index] while it is trimmed: it may not start
+  /// before the previous audio's end (or 0), nor end after the next one's
+  /// start (null when it is the last).
+  ({int floorUs, int? ceilingUs}) audioTrimLimits(int index) =>
+      (floorUs: _audioFloorUs(index), ceilingUs: _audioCeilingUs(index));
+
+  int _audioFloorUs(int index) => index == 0
+      ? 0
+      : audios[index - 1].timelineStartUs + audios[index - 1].durationUs;
+
+  int? _audioCeilingUs(int index) =>
+      index == audios.length - 1 ? null : audios[index + 1].timelineStartUs;
 
   /// Cuts the clip under [positionUs] in two clips of the same source. The
   /// left part keeps the clip's id. Each part can later be trimmed back only
   /// up to the cut, never into the other part's media. Does nothing on a cut, at the ends, or
   /// when a part would be shorter than [minClipDurationUs].
   Project splitAt(int positionUs, {String Function() newId = newClipId}) {
-    final split = _splitTrack(clips, positionUs, newId);
+    final split = _splitTrack(clips, locate(positionUs), newId);
     return split == null ? this : copyWith(clips: split);
   }
 
   /// Like [splitAt], for the audio under [positionUs].
   Project splitAudioAt(int positionUs, {String Function() newId = newClipId}) {
-    final split = _splitTrack(audios, positionUs, newId);
+    final split = _splitTrack(
+      audios,
+      locateAudio(positionUs),
+      newId,
+      timed: true,
+    );
     return split == null ? this : copyWith(audios: split);
   }
 
-  /// Removes a clip or an audio; the following ones move back, leaving no
-  /// gap. The last remaining clip cannot be removed; audios always can.
+  /// Removes a clip or an audio. The following clips move back, leaving no
+  /// gap; the audios stay where they are, leaving a silent gap. The last
+  /// remaining clip cannot be removed; audios always can.
   Project remove(String clipId) {
     final slot = locateItem(clipId);
     if (slot == null) return this;
@@ -98,10 +155,19 @@ extension ProjectEdits on Project {
     return this;
   }
 
-  /// Places a copy of clip or audio [clipId] right after it.
+  /// Places a copy of clip or audio [clipId] right after it. The audios it
+  /// lands on move right just as needed.
   Project duplicate(String clipId, {String Function() newId = newClipId}) {
     final slot = locateItem(clipId);
     if (slot == null) return this;
+    if (slot.isAudio) {
+      final original = audios[slot.index];
+      final copy = original.copyWith(
+        id: newId(),
+        timelineStartUs: original.timelineStartUs + original.durationUs,
+      );
+      return copyWith(audios: _placeAudio(audios, copy, relocate: false));
+    }
     final edited = _duplicateIn(slot.track, slot.index, newId);
     return slot.isAudio ? copyWith(audios: edited) : copyWith(clips: edited);
   }
@@ -156,14 +222,29 @@ extension ProjectEdits on Project {
       fadeInUs: old.fadeInUs,
       fadeOutUs: old.fadeOutUs,
     );
-    final replacedTrack = [
-      ...track.take(index),
-      edited,
-      ...track.skip(index + 1),
-    ];
-    return slot.isAudio
-        ? copyWith(audios: replacedTrack)
-        : copyWith(clips: replacedTrack);
+    if (slot.isAudio) {
+      // Keeps its start; a longer piece pushes the following audios.
+      final placed = edited.copyWith(timelineStartUs: old.timelineStartUs);
+      final rest = [...track.take(index), ...track.skip(index + 1)];
+      return copyWith(audios: _placeAudio(rest, placed, relocate: false));
+    }
+    return copyWith(
+      clips: [...track.take(index), edited, ...track.skip(index + 1)],
+    );
+  }
+
+  /// Moves audio [audioId] to start at [startUs] of the timeline (clamped to
+  /// 0). A piece that would start inside the previous audio goes to its end;
+  /// the audios it overlaps move right just past it, in cascade, the others
+  /// stay.
+  Project moveAudio(String audioId, int startUs) {
+    final index = indexOfAudio(audioId);
+    if (index < 0) return this;
+    final rest = [...audios.take(index), ...audios.skip(index + 1)];
+    final moved = audios[index].copyWith(timelineStartUs: math.max(0, startUs));
+    final placed = _placeAudio(rest, moved, relocate: true);
+    final edited = copyWith(audios: placed);
+    return edited == this ? this : edited;
   }
 
   /// Moves video clip [clipId] to position [toIndex] of the strip (an index
@@ -183,9 +264,16 @@ extension ProjectEdits on Project {
   Project append(List<Clip> newClips) =>
       copyWith(clips: [...clips, ...newClips]);
 
-  /// Adds [newAudios] after the last audio.
-  Project appendAudios(List<Clip> newAudios) =>
-      copyWith(audios: [...audios, ...newAudios]);
+  /// Adds [newAudios] one after another from the end of the last audio.
+  Project appendAudios(List<Clip> newAudios) {
+    var endUs = audiosDurationUs;
+    final placed = <Clip>[];
+    for (final audio in newAudios) {
+      placed.add(audio.copyWith(timelineStartUs: endUs));
+      endUs += audio.durationUs;
+    }
+    return copyWith(audios: [...audios, ...placed]);
+  }
 
   /// Applies [edit] to the clip or audio [clipId].
   Project _replace(String clipId, Clip Function(Clip clip) edit) {
@@ -230,14 +318,46 @@ List<Clip>? _replaceIn(
   return [...track.take(index), edited, ...track.skip(index + 1)];
 }
 
-/// [track] with the item under [positionUs] cut in two, or null when the cut
-/// does not apply (see [ProjectEdits.splitAt]).
+/// [audios] (sorted, not overlapping) with [piece] inserted at its
+/// [Clip.timelineStartUs]. With [relocate], a piece starting inside the
+/// previous audio goes to that audio's end. Audios the piece overlaps move
+/// right just past it, in cascade; the first one it does not touch stops it.
+List<Clip> _placeAudio(
+  List<Clip> audios,
+  Clip piece, {
+  required bool relocate,
+}) {
+  var startUs = piece.timelineStartUs;
+  final before = audios.where((a) => a.timelineStartUs < startUs).toList();
+  if (relocate && before.isNotEmpty) {
+    final previous = before.last;
+    final previousEndUs = previous.timelineStartUs + previous.durationUs;
+    if (startUs < previousEndUs) startUs = previousEndUs;
+  }
+  final result = [...before, piece.copyWith(timelineStartUs: startUs)];
+  var cursorUs = startUs + piece.durationUs;
+  var pushing = true;
+  for (final audio in audios.skip(before.length)) {
+    if (pushing && audio.timelineStartUs < cursorUs) {
+      result.add(audio.copyWith(timelineStartUs: cursorUs));
+      cursorUs += audio.durationUs;
+    } else {
+      pushing = false;
+      result.add(audio);
+    }
+  }
+  return result;
+}
+
+/// [track] with the item at [location] cut in two, or null when the cut
+/// does not apply (see [ProjectEdits.splitAt]). With [timed] (audios), the
+/// second part starts on the timeline where the first ends.
 List<Clip>? _splitTrack(
   List<Clip> track,
-  int positionUs,
-  String Function() newId,
-) {
-  final location = locateIn(track, positionUs);
+  ClipLocation? location,
+  String Function() newId, {
+  bool timed = false,
+}) {
   if (location == null) return null;
   final clip = track[location.clipIndex];
   final offsetUs = location.offsetUs;
@@ -262,6 +382,7 @@ List<Clip>? _splitTrack(
       startUs: cutUs,
       limitStartUs: clip.isImage ? null : cutUs,
       fadeInUs: 0,
+      timelineStartUs: timed ? clip.timelineStartUs + offsetUs : null,
     ),
     ...track.skip(location.clipIndex + 1),
   ];

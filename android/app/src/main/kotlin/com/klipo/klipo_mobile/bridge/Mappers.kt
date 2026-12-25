@@ -57,4 +57,5 @@ internal fun ClipMessage.toEngineClip() = EngineClip(
     fadeInUs = fadeInUs,
     fadeOutUs = fadeOutUs,
     speed = speed.toFloat(),
+    timelineStartUs = timelineStartUs,
 )
