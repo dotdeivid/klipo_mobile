@@ -359,7 +359,7 @@ void main() {
     for (final MapEntry(key: name, value: (edited, id, expected))
         in cases.entries) {
       final clip = edited.findClip(id)!;
-      expect((clip.fadeInUs, clip.fadeOutUs), expected, reason: name);
+      expect((clip.fades.inUs, clip.fades.outUs), expected, reason: name);
     }
 
     // Pieces of a picture can still be stretched, unlike a video's.
@@ -390,7 +390,7 @@ void main() {
       reason: 'a faster clip lasts less and keeps its source range',
     );
     expect(project.setSpeed('p', 2), same(project), reason: 'pictures');
-    expect(project.setSpeed('a', 9).clips.first.speed, maxClipSpeed);
+    expect(project.setSpeed('a', 9).clips.first.speed.base, maxClipSpeed);
     expect(
       fast
           .splitAt(2000000, newId: () => 'a2')
@@ -420,7 +420,7 @@ void main() {
 
     final all = project.setSpeedOfAll(0.5);
     expect(
-      [for (final c in all.clips) c.speed],
+      [for (final c in all.clips) c.speed.base],
       [0.5, 1.0, 0.5],
       reason: 'every video, not pictures',
     );
@@ -478,7 +478,7 @@ void main() {
         in cases.entries) {
       final clip = edited.replaceSource('a', source).clips.first;
       expect(
-        (clip.startUs, clip.endUs, clip.speed, clip.durationUs),
+        (clip.startUs, clip.endUs, clip.speed.base, clip.durationUs),
         expected,
         reason: name,
       );
@@ -487,7 +487,7 @@ void main() {
         ('a', 'moved', 0.5, source.isImage),
         reason: '$name: same clip, new file, same volume',
       );
-      expect(clip.fadeInUs + clip.fadeOutUs <= clip.durationUs, isTrue);
+      expect(clip.fades.inUs + clip.fades.outUs <= clip.durationUs, isTrue);
     }
     expect(
       edited.replaceSource('b', video(4000000)).clips.first,
@@ -544,27 +544,27 @@ void main() {
     final cases = <String, (int actual, int expected)>{
       // 10 s of source allow 2 * 10 / 3 s of ramp, minus the other ramp.
       'a ramp too long is clamped': (
-        clip(project.setSpeedRamps('a', inUs: 99000000), 'a').speedRampInUs,
+        clip(project.setSpeedRamps('a', inUs: 99000000), 'a').speed.rampInUs,
         4666666,
       ),
       'split: the first part keeps the ramp in': (
-        clip(split, 'a').speedRampInUs,
+        clip(split, 'a').speed.rampInUs,
         2000000,
       ),
       'split: the first part loses the ramp out': (
-        clip(split, 'a').speedRampOutUs,
+        clip(split, 'a').speed.rampOutUs,
         0,
       ),
       'split: the second part keeps the ramp out': (
-        clip(split, 'b').speedRampOutUs,
+        clip(split, 'b').speed.rampOutUs,
         2000000,
       ),
       'split: the second part loses the ramp in': (
-        clip(split, 'b').speedRampInUs,
+        clip(split, 'b').speed.rampInUs,
         0,
       ),
       'a trim shrinks ramps that no longer fit': (
-        clip(project.trimEnd('a', 3000000), 'a').speedRampInUs,
+        clip(project.trimEnd('a', 3000000), 'a').speed.rampInUs,
         1000000,
       ),
       'the ramp in governs the body over the general speed': (
@@ -575,7 +575,7 @@ void main() {
         (clip(
                   project.setSpeedRamps('a', outSpeed: 0.5),
                   'a',
-                ).speedRampOutSpeed *
+                ).speed.rampOutSpeed *
                 100)
             .round(),
         50,
@@ -585,7 +585,7 @@ void main() {
                   Project([fakeClip(id: 'a')])
                       .setSpeedRamps('a', inUs: 1000000),
                   'a',
-                ).speedRampInSpeed *
+                ).speed.rampInSpeed *
                 10)
             .round(),
         20,
@@ -595,7 +595,7 @@ void main() {
                   Project([fakeClip(id: 'a')])
                       .setSpeedRamps('a', outUs: 1000000),
                   'a',
-                ).speedRampOutSpeed *
+                ).speed.rampOutSpeed *
                 10)
             .round(),
         20,
@@ -609,13 +609,13 @@ void main() {
         150000,
       ),
       'a split keeps the body speed in the second part': (
-        (clip(split, 'b').speed * 10).round(),
+        (clip(split, 'b').speed.base * 10).round(),
         20,
       ),
       // Cut 1 s into the 2 s ramp in (1x to 2x): the first part keeps that
       // stretch of the curve, ending at 1.5x.
       'a cut inside the ramp in ends the first part at the speed there': (
-        (clip(inRampIn, 'a').speedRampInSpeed * 10).round(),
+        (clip(inRampIn, 'a').speed.rampInSpeed * 10).round(),
         15,
       ),
       'a cut inside the ramp in keeps its stretch length': (
@@ -625,11 +625,11 @@ void main() {
       // The second part carries on the ramp from the speed of the cut (1.5x)
       // to the body (2x), so the total length does not change.
       'a cut inside the ramp in leaves the rest of it to the second part': (
-        clip(inRampIn, 'b').speedRampInUs,
+        clip(inRampIn, 'b').speed.rampInUs,
         1000000,
       ),
       'a cut inside the ramp in starts the second part at the speed there': (
-        (clip(inRampIn, 'b').speedRampInStartSpeed * 10).round(),
+        (clip(inRampIn, 'b').speed.rampInStartSpeed * 10).round(),
         15,
       ),
       'a cut inside the ramp in keeps the total length': (
@@ -647,11 +647,11 @@ void main() {
         6000,
       ),
       'a cut inside the ramp out starts the second part at the speed there': (
-        (clip(inRampOut, 'b').speed * 10).round(),
+        (clip(inRampOut, 'b').speed.base * 10).round(),
         15,
       ),
       'a copy keeps the ramps': (
-        clip(project.duplicate('a', newId: () => 'c'), 'c').speedRampOutUs,
+        clip(project.duplicate('a', newId: () => 'c'), 'c').speed.rampOutUs,
         2000000,
       ),
     };

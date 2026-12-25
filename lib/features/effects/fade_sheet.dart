@@ -73,14 +73,14 @@ class _FadeSheetState extends ConsumerState<_FadeSheet>
     final fadeMaxUs = _maxFor(
       math.min(
         maxFadeUs,
-        clip.durationUs - (atStart ? clip.fadeOutUs : clip.fadeInUs),
+        clip.durationUs - (atStart ? clip.fades.outUs : clip.fades.inUs),
       ),
     );
     // Speeds a ramp would have: its own, or the default of a new one.
-    final inSpeed = clip.speedRampInUs > 0
-        ? clip.speedRampInSpeed
-        : (clip.speed != 1 ? clip.speed : 2.0);
-    final outSpeed = clip.speedRampOutUs > 0 ? clip.speedRampOutSpeed : 1.0;
+    final inSpeed = clip.speed.rampInUs > 0
+        ? clip.speed.rampInSpeed
+        : (clip.speed.base != 1 ? clip.speed.base : 2.0);
+    final outSpeed = clip.speed.rampOutUs > 0 ? clip.speed.rampOutSpeed : 1.0;
     final rampMaxUs = _maxFor(
       math.min(
         maxFadeUs,
@@ -88,13 +88,13 @@ class _FadeSheetState extends ConsumerState<_FadeSheet>
             ? SpeedCurve.maxRampInUs(
                 sourceSpanUs: clip.sourceSpanUs,
                 inSpeed: inSpeed,
-                outUs: clip.speedRampOutUs,
+                outUs: clip.speed.rampOutUs,
                 outSpeed: outSpeed,
               )
             : SpeedCurve.maxRampOutUs(
                 sourceSpanUs: clip.sourceSpanUs,
-                speed: clip.speed,
-                inUs: clip.speedRampInUs,
+                speed: clip.speed.base,
+                inUs: clip.speed.rampInUs,
                 inSpeed: inSpeed,
                 outSpeed: outSpeed,
               ),
@@ -108,7 +108,8 @@ class _FadeSheetState extends ConsumerState<_FadeSheet>
       _Effect(
         name: fadeName,
         valueUs:
-            _dragging[fadeName] ?? (atStart ? clip.fadeInUs : clip.fadeOutUs),
+            _dragging[fadeName] ??
+            (atStart ? clip.fades.inUs : clip.fades.outUs),
         maxUs: fadeMaxUs,
         defaultUs: defaultFadeUs,
         hint: 'El clip es demasiado corto',
@@ -127,7 +128,7 @@ class _FadeSheetState extends ConsumerState<_FadeSheet>
           name: rampName,
           valueUs:
               _dragging[rampName] ??
-              (atStart ? clip.speedRampInUs : clip.speedRampOutUs),
+              (atStart ? clip.speed.rampInUs : clip.speed.rampOutUs),
           maxUs: rampMaxUs,
           defaultUs: defaultSpeedRampUs,
           hint: 'El clip es demasiado corto',
