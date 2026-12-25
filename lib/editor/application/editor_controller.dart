@@ -1,5 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../projects/application/projects_controller.dart';
+import '../domain/clip.dart';
+import '../domain/clip_transform.dart';
 import '../domain/history.dart';
 import '../domain/project.dart';
 import '../domain/project_edits.dart';
@@ -55,7 +58,29 @@ class EditorController extends Notifier<EditorState> {
   @override
   EditorState build() => EditorState(history: History(Project()));
 
-  void open(Project project) => state = EditorState(history: History(project));
+  String? _projectId;
+
+  /// Last version written to disk; null until the first save.
+  Project? _savedProject;
+
+  /// Opens [project]. A saved one passes its [id]; a new one gets an id and
+  /// is written on the first [saveIfChanged].
+  void open(Project project, {String? id}) {
+    _projectId = id ?? ProjectsController.newId();
+    _savedProject = id == null ? null : project;
+    state = EditorState(history: History(project));
+  }
+
+  /// Saves the project unless it is unchanged since it was opened or last
+  /// saved. A trim in progress is not saved: only committed edits are.
+  Future<void> saveIfChanged() async {
+    final id = _projectId;
+    final project = state.history.present;
+    if (id == null || project.clips.isEmpty) return;
+    if (identical(project, _savedProject)) return;
+    await ref.read(projectsProvider.notifier).save(id, project);
+    _savedProject = project;
+  }
 
   /// Selects [clipId], or clears the selection when null or already selected.
   void toggleSelection(String? clipId) {
@@ -118,16 +143,46 @@ class EditorController extends Notifier<EditorState> {
     return true;
   }
 
-  /// Deletes the selected clip and puts the playhead where it started.
-  void deleteSelected() {
+  /// Deletes the selected clip. The playhead stays on the frame it shows,
+  /// or moves to where the clip started if it was inside the clip.
+  void deleteSelected({required int playheadUs}) {
     final clipId = state.selectedClipId;
     if (!state.canDelete || clipId == null) return;
     final project = state.project;
-    final focusUs = project.clipStartUs(project.indexOfClip(clipId));
+    final index = project.indexOfClip(clipId);
+    final startUs = project.clipStartUs(index);
+    final endUs = startUs + project.clips[index].durationUs;
+    final focusUs = playheadUs < startUs
+        ? playheadUs
+        : playheadUs >= endUs
+        ? playheadUs - (endUs - startUs)
+        : startUs;
     final remaining = project.remove(clipId);
     state = EditorState(
       history: state.history.commit(remaining),
       focusUs: focusUs.clamp(0, remaining.durationUs),
+    );
+  }
+
+  /// Places clip [clipId] on the canvas; one history step per gesture.
+  void setTransform(String clipId, ClipTransform transform) {
+    if (state.trim != null) return;
+    final project = state.project;
+    final index = project.indexOfClip(clipId);
+    if (index < 0 || project.clips[index].transform == transform) return;
+    state = EditorState(
+      history: state.history.commit(project.setTransform(clipId, transform)),
+      selectedClipId: state.selectedClipId,
+    );
+  }
+
+  /// Adds [clips] at the end and moves the playhead to the first of them.
+  void append(List<Clip> clips) {
+    if (clips.isEmpty || state.trim != null) return;
+    final project = state.project;
+    state = EditorState(
+      history: state.history.commit(project.append(clips)),
+      focusUs: project.durationUs,
     );
   }
 

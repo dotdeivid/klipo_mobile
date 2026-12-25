@@ -9,3 +9,13 @@ String formatTimecode(int us) {
       ? '$hours:${two(minutes)}:${two(seconds)}'
       : '${two(minutes)}:${two(seconds)}';
 }
+
+/// Short clip length like `4.2s`, or `1:05.3` from one minute.
+String formatClipDuration(int us) {
+  final tenths = ((us < 0 ? 0 : us) / 100000).round();
+  final seconds = tenths ~/ 10;
+  final decimal = tenths % 10;
+  if (seconds < 60) return '$seconds.${decimal}s';
+  final rest = (seconds % 60).toString().padLeft(2, '0');
+  return '${seconds ~/ 60}:$rest.$decimal';
+}

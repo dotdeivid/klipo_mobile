@@ -1,9 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../editor/domain/clip.dart';
+import '../../editor/application/video_import.dart';
+import '../../editor/domain/canvas_format.dart';
 import '../../editor/domain/project.dart';
 import '../../engine/engine_failure.dart';
-import '../../engine/video_engine.dart';
 
 /// Creates a project from a video picked by the user.
 class NewVideoController extends Notifier<AsyncValue<void>> {
@@ -12,25 +12,18 @@ class NewVideoController extends Notifier<AsyncValue<void>> {
 
   /// Returns the new project and whether its video has sound, or null when
   /// the user cancels or it fails (the failure is then exposed in the state).
-  Future<({Project project, bool hasAudio})?> create() async {
+  Future<({Project project, bool hasAudio})?> create(
+    CanvasFormat canvas,
+  ) async {
     state = const AsyncLoading();
-    final engine = ref.read(videoEngineProvider);
     try {
-      final uri = await engine.pickVideo();
-      if (uri == null) {
-        state = const AsyncData(null);
-        return null;
-      }
-      final info = await engine.probe(uri);
+      final imported = await ref.read(videoImporterProvider).pickOne();
       state = const AsyncData(null);
-      final project = Project([
-        Clip.full(
-          id: newClipId(),
-          sourceUri: info.uri,
-          sourceDurationUs: info.durationUs,
-        ),
-      ]);
-      return (project: project, hasAudio: info.hasAudio);
+      if (imported == null) return null;
+      return (
+        project: Project(imported.clips, canvas),
+        hasAudio: imported.allHaveAudio,
+      );
     } on EngineFailure catch (failure, stackTrace) {
       state = AsyncError(failure, stackTrace);
       return null;

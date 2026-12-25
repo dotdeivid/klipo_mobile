@@ -15,7 +15,26 @@ data class EngineClip(
     val sourceUri: String,
     val startUs: Long,
     val endUs: Long,
+    val transform: ClipTransform = ClipTransform.IDENTITY,
 )
+
+/**
+ * Placement of a clip on the canvas, after fitting and centering it: scale
+ * over the fitted size, clockwise degrees, offsets as fractions of the canvas
+ * size (positive moves right and down).
+ */
+data class ClipTransform(
+    val scale: Float = 1f,
+    val rotationDegrees: Float = 0f,
+    val offsetX: Float = 0f,
+    val offsetY: Float = 0f,
+) {
+    val isIdentity get() = this == IDENTITY
+
+    companion object {
+        val IDENTITY = ClipTransform()
+    }
+}
 
 data class PlaybackState(
     val isPlaying: Boolean,
@@ -43,6 +62,13 @@ enum class EngineErrorCode(val wireName: String) {
     EXPORT_FAILED("export_failed"),
     EXPORT_BUSY("export_busy"),
     CANCELLED("cancelled"),
+}
+
+/** Proportions of the frame the video is composed on, e.g. 9:16. */
+data class CanvasAspect(val width: Int, val height: Int) {
+    init {
+        require(width > 0 && height > 0) { "Invalid canvas aspect $width:$height" }
+    }
 }
 
 /** Something the export had to change to succeed on this device. */

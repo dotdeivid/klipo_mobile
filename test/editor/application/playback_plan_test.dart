@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/editor/application/playback_plan.dart';
+import 'package:klipo_mobile/editor/domain/clip_transform.dart';
 import 'package:klipo_mobile/editor/domain/project.dart';
 import 'package:klipo_mobile/editor/domain/project_edits.dart';
 
@@ -42,6 +43,33 @@ void main() {
         cut.timelinePosition(location.clipIndex, location.offsetUs),
         position,
         reason: 'round trip: $name',
+      );
+    }
+  });
+
+  test('export plan keeps differently placed parts apart', () {
+    final project = Project([fakeClip(id: 'a', sourceUri: 'content://a')])
+        .splitAt(4000000, newId: () => 'b');
+    const zoomed = ClipTransform(scale: 2);
+
+    final cases = <String, (Project, List<ClipTransform>)>{
+      'same placement merges': (
+        project.setTransform('a', zoomed).setTransform('b', zoomed),
+        [zoomed],
+      ),
+      'different placement splits': (
+        project.setTransform('b', zoomed),
+        [ClipTransform.identity, zoomed],
+      ),
+    };
+    for (final MapEntry(key: name, value: (edited, expected))
+        in cases.entries) {
+      final items = PlaybackPlan.forExport(edited).items;
+      expect(items.map((i) => i.transform), expected, reason: name);
+      expect(
+        PlaybackPlan.of(edited).items,
+        hasLength(1),
+        reason: '$name: the preview always plays it as one item',
       );
     }
   });

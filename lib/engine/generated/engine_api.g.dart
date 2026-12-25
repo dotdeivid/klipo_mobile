@@ -187,6 +187,10 @@ class ClipMessage {
     required this.sourceUri,
     required this.startUs,
     required this.endUs,
+    required this.scale,
+    required this.rotationDegrees,
+    required this.offsetX,
+    required this.offsetY,
   });
 
   String sourceUri;
@@ -195,8 +199,26 @@ class ClipMessage {
 
   int endUs;
 
+  /// Placement on the canvas (export only): scale over the fitted size,
+  /// clockwise degrees, and offsets as fractions of the canvas size.
+  double scale;
+
+  double rotationDegrees;
+
+  double offsetX;
+
+  double offsetY;
+
   List<Object?> _toList() {
-    return <Object?>[sourceUri, startUs, endUs];
+    return <Object?>[
+      sourceUri,
+      startUs,
+      endUs,
+      scale,
+      rotationDegrees,
+      offsetX,
+      offsetY,
+    ];
   }
 
   Object encode() {
@@ -209,6 +231,10 @@ class ClipMessage {
       sourceUri: result[0]! as String,
       startUs: result[1]! as int,
       endUs: result[2]! as int,
+      scale: result[3]! as double,
+      rotationDegrees: result[4]! as double,
+      offsetX: result[5]! as double,
+      offsetY: result[6]! as double,
     );
   }
 
@@ -223,7 +249,11 @@ class ClipMessage {
     }
     return _deepEquals(sourceUri, other.sourceUri) &&
         _deepEquals(startUs, other.startUs) &&
-        _deepEquals(endUs, other.endUs);
+        _deepEquals(endUs, other.endUs) &&
+        _deepEquals(scale, other.scale) &&
+        _deepEquals(rotationDegrees, other.rotationDegrees) &&
+        _deepEquals(offsetX, other.offsetX) &&
+        _deepEquals(offsetY, other.offsetY);
   }
 
   @override
@@ -232,7 +262,7 @@ class ClipMessage {
 
   @override
   String toString() {
-    return 'ClipMessage(sourceUri: $sourceUri, startUs: $startUs, endUs: $endUs)';
+    return 'ClipMessage(sourceUri: $sourceUri, startUs: $startUs, endUs: $endUs, scale: $scale, rotationDegrees: $rotationDegrees, offsetX: $offsetX, offsetY: $offsetY)';
   }
 }
 
@@ -546,6 +576,26 @@ class VideoPickerApi {
     );
     return pigeonVar_replyValue as String?;
   }
+
+  /// Opens the system picker allowing several videos, in the order chosen.
+  /// Returns an empty list when the user cancels.
+  Future<List<String>> pickVideos() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickVideos$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return (pigeonVar_replyValue! as List<Object?>).cast<String>();
+  }
 }
 
 class EngineApi {
@@ -753,7 +803,14 @@ class EngineApi {
   /// Exports [clips] to the gallery in a foreground service. Releases the
   /// preview decoders; reload the preview with [setClips] when it ends.
   /// Progress and the result arrive through [EngineEventsApi].
-  Future<void> startExport(List<ClipMessage> clips) async {
+  ///
+  /// The video is fitted, centered and letterboxed in black, into a frame of
+  /// [canvasAspectWidth]:[canvasAspectHeight]; both 0 keep the video's shape.
+  Future<void> startExport(
+    List<ClipMessage> clips,
+    int canvasAspectWidth,
+    int canvasAspectHeight,
+  ) async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.klipo_mobile.EngineApi.startExport$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
@@ -762,7 +819,7 @@ class EngineApi {
       binaryMessenger: pigeonVar_binaryMessenger,
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[clips],
+      <Object?>[clips, canvasAspectWidth, canvasAspectHeight],
     );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
@@ -805,6 +862,25 @@ class EngineApi {
       pigeonVar_channelName,
       isNullValid: true,
     );
+  }
+
+  /// Private directory where projects are saved; created if missing.
+  Future<String> projectsDirectory() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.projectsDirectory$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as String;
   }
 }
 

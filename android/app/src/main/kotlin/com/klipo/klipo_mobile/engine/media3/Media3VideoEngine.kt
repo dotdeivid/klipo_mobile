@@ -2,6 +2,7 @@ package com.klipo.klipo_mobile.engine.media3
 
 import android.content.Context
 import android.graphics.Bitmap
+import com.klipo.klipo_mobile.engine.CanvasAspect
 import com.klipo.klipo_mobile.engine.EngineClip
 import com.klipo.klipo_mobile.engine.ExportJob
 import com.klipo.klipo_mobile.engine.ExportListener
@@ -64,13 +65,14 @@ class Media3VideoEngine(context: Context) : VideoEngine {
 
     override suspend fun startExport(
         clips: List<EngineClip>,
+        canvas: CanvasAspect?,
         outputPath: String,
         listener: ExportListener,
     ): ExportJob {
         val sources = withContext(Dispatchers.IO) {
             clips.map { it.sourceUri }.distinct().associateWith { SourceFormat.read(appContext, it) }
         }
-        return Media3ExportJob(appContext, clips, sources, outputPath, listener).also { it.start() }
+        return Media3ExportJob(appContext, clips, canvas, sources, outputPath, listener).also { it.start() }
     }
 
     override fun release() {

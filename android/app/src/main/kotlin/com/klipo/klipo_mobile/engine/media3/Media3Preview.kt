@@ -8,10 +8,10 @@ import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import com.klipo.klipo_mobile.engine.EngineClip
 import com.klipo.klipo_mobile.engine.EngineErrorCode
 import com.klipo.klipo_mobile.engine.EngineException
@@ -33,6 +33,31 @@ internal class Media3Preview(
 ) : VideoPreview, Player.Listener, PreviewSurface.Callback {
 
     private var prewarming = true
+
+    private var lastGeometry: VideoGeometry? = null
+
+    /** Last frame shape seen on the playback thread. */
+    @Volatile private var frameShape: FrameShape? = null
+
+    /**
+     * Geometry comes from the format of each frame about to be rendered, so
+     * it always matches what is on screen. Player-level size and format
+     * events cannot be paired reliably at clip transitions: a pre-warmed
+     * decoder reports them out of order with the media item change.
+     */
+    private val frameListener = VideoFrameMetadataListener { _, _, format, _ ->
+        val shape = FrameShape(
+            format.width,
+            format.height,
+            format.rotationDegrees,
+            if (format.pixelWidthHeightRatio > 0) format.pixelWidthHeightRatio else 1f,
+        )
+        if (shape != frameShape) {
+            frameShape = shape
+            handler.post { applyShape(shape) }
+        }
+    }
+
     private var player = buildPlayer()
     private val handler = Handler(Looper.getMainLooper())
     private var attachedSurface: Surface? = null
@@ -47,6 +72,7 @@ internal class Media3Preview(
 
     init {
         player.addListener(this)
+        player.setVideoFrameMetadataListener(frameListener)
         surface.setLifecycleCallback(this)
         attachSurface()
     }
@@ -97,6 +123,7 @@ internal class Media3Preview(
         handler.removeCallbacks(positionTicker)
         surface.setLifecycleCallback(null)
         player.removeListener(this)
+        player.clearVideoFrameMetadataListener(frameListener)
         player.release()
     }
 
@@ -131,26 +158,32 @@ internal class Media3Preview(
         emitState()
     }
 
-    override fun onVideoSizeChanged(videoSize: VideoSize) {
-        if (videoSize.width == 0 || videoSize.height == 0) return
-        // videoSize is already rotated; the decoder writes unrotated buffers.
-        val rotation = player.videoFormat?.rotationDegrees ?: 0
-        val quarterTurn = rotation == 90 || rotation == 270
-        surface.setBufferSize(
-            if (quarterTurn) videoSize.height else videoSize.width,
-            if (quarterTurn) videoSize.width else videoSize.height,
+    private fun applyShape(shape: FrameShape) {
+        if (released || shape.width == 0 || shape.height == 0) return
+        val quarterTurn = shape.rotation == 90 || shape.rotation == 270
+        val geometry = VideoGeometry(
+            width = if (quarterTurn) shape.height else shape.width,
+            height = if (quarterTurn) shape.width else shape.height,
+            rotationCorrectionDegrees = if (surface.handlesRotation) 0 else shape.rotation,
+            // Pixel shape turns with the picture.
+            pixelAspectRatio = if (quarterTurn) 1f / shape.pixelAspectRatio else shape.pixelAspectRatio,
         )
-        // Resizing may replace the surface.
+        if (geometry == lastGeometry) return
+        lastGeometry = geometry
+        // The decoder writes unrotated buffers. Same buffer size (e.g. a
+        // landscape and a rotated portrait video) keeps the surface, so the
+        // switch does not blink.
+        surface.setBufferSize(shape.width, shape.height)
         attachSurface()
-        listener.onVideoGeometry(
-            VideoGeometry(
-                width = videoSize.width,
-                height = videoSize.height,
-                rotationCorrectionDegrees = if (surface.handlesRotation) 0 else rotation,
-                pixelAspectRatio = videoSize.pixelWidthHeightRatio,
-            ),
-        )
+        listener.onVideoGeometry(geometry)
     }
+
+    private data class FrameShape(
+        val width: Int,
+        val height: Int,
+        val rotation: Int,
+        val pixelAspectRatio: Float,
+    )
 
     override fun onPlayerError(error: PlaybackException) {
         if (prewarming && error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED) {
@@ -187,10 +220,13 @@ internal class Media3Preview(
         val positionMs = old.currentPosition
         val playWhenReady = old.playWhenReady
         old.removeListener(this)
+        old.clearVideoFrameMetadataListener(frameListener)
         old.release()
         prewarming = false
         player = buildPlayer()
         player.addListener(this)
+        player.setVideoFrameMetadataListener(frameListener)
+        frameShape = null
         attachedSurface = null
         attachSurface()
         if (items.isEmpty()) return

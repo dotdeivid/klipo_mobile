@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'clip.dart';
+import 'clip_transform.dart';
 import 'project.dart';
 
 /// Shortest clip an edit may produce.
@@ -74,12 +75,14 @@ extension ProjectEdits on Project {
       return this;
     }
     final cutUs = clip.startUs + offsetUs;
-    return Project([
-      ...clips.take(location.clipIndex),
-      clip.copyWith(endUs: cutUs, limitEndUs: cutUs),
-      clip.copyWith(id: newId(), startUs: cutUs, limitStartUs: cutUs),
-      ...clips.skip(location.clipIndex + 1),
-    ]);
+    return copyWith(
+      clips: [
+        ...clips.take(location.clipIndex),
+        clip.copyWith(endUs: cutUs, limitEndUs: cutUs),
+        clip.copyWith(id: newId(), startUs: cutUs, limitStartUs: cutUs),
+        ...clips.skip(location.clipIndex + 1),
+      ],
+    );
   }
 
   /// Removes the clip; the following ones move back, leaving no gap. The
@@ -87,14 +90,24 @@ extension ProjectEdits on Project {
   Project remove(String clipId) {
     final index = indexOfClip(clipId);
     if (index < 0 || clips.length == 1) return this;
-    return Project([...clips.take(index), ...clips.skip(index + 1)]);
+    return copyWith(clips: [...clips.take(index), ...clips.skip(index + 1)]);
   }
+
+  /// Places clip [clipId] on the canvas with [transform].
+  Project setTransform(String clipId, ClipTransform transform) =>
+      _replace(clipId, (clip) => clip.copyWith(transform: transform));
+
+  /// Adds [newClips] after the last clip.
+  Project append(List<Clip> newClips) =>
+      copyWith(clips: [...clips, ...newClips]);
 
   Project _replace(String clipId, Clip Function(Clip clip) edit) {
     final index = indexOfClip(clipId);
     if (index < 0) return this;
     final edited = edit(clips[index]);
     if (edited == clips[index]) return this;
-    return Project([...clips.take(index), edited, ...clips.skip(index + 1)]);
+    return copyWith(
+      clips: [...clips.take(index), edited, ...clips.skip(index + 1)],
+    );
   }
 }

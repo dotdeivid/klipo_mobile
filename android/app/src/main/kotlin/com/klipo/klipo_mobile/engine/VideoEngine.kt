@@ -20,11 +20,14 @@ interface VideoEngine {
 
     /**
      * Exports [clips] to an MP4 file at [outputPath], with as little
-     * re-encoding as the edit allows. Must be called from the main thread.
-     * Throws [EngineException] if the sources cannot be read.
+     * re-encoding as the edit allows. With a [canvas], the video is fitted
+     * and centered in a frame of that shape, letterboxed in black; without
+     * one, the output keeps the video's shape. Must be called from the main
+     * thread. Throws [EngineException] if the sources cannot be read.
      */
     suspend fun startExport(
         clips: List<EngineClip>,
+        canvas: CanvasAspect?,
         outputPath: String,
         listener: ExportListener,
     ): ExportJob

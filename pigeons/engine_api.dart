@@ -38,11 +38,22 @@ class ClipMessage {
     required this.sourceUri,
     required this.startUs,
     required this.endUs,
+    required this.scale,
+    required this.rotationDegrees,
+    required this.offsetX,
+    required this.offsetY,
   });
 
   String sourceUri;
   int startUs;
   int endUs;
+
+  /// Placement on the canvas (export only): scale over the fitted size,
+  /// clockwise degrees, and offsets as fractions of the canvas size.
+  double scale;
+  double rotationDegrees;
+  double offsetX;
+  double offsetY;
 }
 
 /// Size of the video as it must be displayed (already rotated).
@@ -100,6 +111,11 @@ abstract class VideoPickerApi {
   /// the user cancels.
   @async
   String? pickVideo();
+
+  /// Opens the system picker allowing several videos, in the order chosen.
+  /// Returns an empty list when the user cancels.
+  @async
+  List<String> pickVideos();
 }
 
 @HostApi()
@@ -140,12 +156,22 @@ abstract class EngineApi {
   /// Exports [clips] to the gallery in a foreground service. Releases the
   /// preview decoders; reload the preview with [setClips] when it ends.
   /// Progress and the result arrive through [EngineEventsApi].
-  void startExport(List<ClipMessage> clips);
+  ///
+  /// The video is fitted, centered and letterboxed in black, into a frame of
+  /// [canvasAspectWidth]:[canvasAspectHeight]; both 0 keep the video's shape.
+  void startExport(
+    List<ClipMessage> clips,
+    int canvasAspectWidth,
+    int canvasAspectHeight,
+  );
 
   /// Cancels the export; it then fails with `cancelled`.
   void cancelExport();
 
   void disposePreview();
+
+  /// Private directory where projects are saved; created if missing.
+  String projectsDirectory();
 }
 
 @FlutterApi()
