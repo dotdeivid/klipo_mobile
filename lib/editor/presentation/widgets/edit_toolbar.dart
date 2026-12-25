@@ -6,6 +6,7 @@ import '../../application/playback_controller.dart';
 import '../../application/reorder_controller.dart';
 import '../../domain/project_edits.dart';
 import '../editor_actions.dart';
+import 'canvas_format_sheet.dart';
 import 'fade_sheet.dart';
 import 'speed_sheet.dart';
 import 'volume_sheet.dart';
@@ -93,6 +94,13 @@ class EditToolbar extends ConsumerWidget {
               icon: Icons.image_outlined,
               label: 'Imagen',
               onPressed: idle ? () => addImageOverlay(context, ref) : null,
+            ),
+            _ToolButton(
+              icon: Icons.aspect_ratio,
+              label: 'Lienzo',
+              onPressed: idle
+                  ? () => showCanvasFormatSheet(context, ref)
+                  : null,
             ),
             split,
           ]

@@ -75,6 +75,12 @@ abstract final class TimelineMetrics {
   // Scrolling.
   static const minFlingVelocity = 50.0;
 
+  /// Gap kept between the travelling playhead and the right edge.
+  static const playheadEdgeMarginPx = 24.0;
+
+  /// Time the playhead takes to glide back to the center on pause.
+  static const recenterDuration = Duration(milliseconds: 250);
+
   /// Longest extrapolation without a new native report.
   static const maxExtrapolationUs = 100000;
 

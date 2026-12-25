@@ -24,6 +24,25 @@ class TimelineScrollController {
     _fling = AnimationController.unbounded(vsync: vsync)
       ..addListener(_onFlingTick);
     _follow = vsync.createTicker((_) => _onFollowTick());
+    _recenter = AnimationController(
+      vsync: vsync,
+      duration: TimelineMetrics.recenterDuration,
+    )..addListener(_onRecenterTick);
+  }
+
+  /// New playhead shift after the scroll moved by [deltaPx] while the
+  /// content stays still: the playhead advances with it until it reaches
+  /// the right edge (minus [marginPx]), then the content scrolls instead.
+  @visibleForTesting
+  static double advancePlayheadShift({
+    required double shift,
+    required double deltaPx,
+    required double viewportWidth,
+    required double marginPx,
+  }) {
+    final half = viewportWidth / 2;
+    final maxShift = math.max(0.0, half - marginPx);
+    return (shift + deltaPx).clamp(-maxShift, maxShift);
   }
 
   /// Scrubs the preview to a position, in microseconds.
@@ -41,7 +60,13 @@ class TimelineScrollController {
   /// Index of the half-viewport the playhead is in; drives tile rebuilds.
   final window = ValueNotifier<int>(0);
 
+  /// Horizontal offset of the playhead from the viewport center: zero when
+  /// paused, positive while it travels right during playback.
+  final playheadShift = ValueNotifier<double>(0);
+
   late final AnimationController _fling;
+  late final AnimationController _recenter;
+  double _recenterFrom = 0;
   late final Ticker _follow;
   final _sinceReport = Stopwatch();
 
@@ -72,12 +97,21 @@ class TimelineScrollController {
   void dispose() {
     _fling.dispose();
     _follow.dispose();
+    _recenter.dispose();
+    playheadShift.dispose();
     scrollPx.dispose();
     window.dispose();
   }
 
   /// Converts a point of the widget to a timeline x.
-  double timelineX(Offset local) => scrollPx.value - halfViewport + local.dx;
+  double timelineX(Offset local) =>
+      scrollPx.value - halfViewport - playheadShift.value + local.dx;
+
+  /// Viewport x where the timeline starts.
+  double get stripLeftPx => halfViewport + playheadShift.value - scrollPx.value;
+
+  /// Repaints when the strip or the playhead moves.
+  Listenable get movement => Listenable.merge([scrollPx, playheadShift]);
 
   // Zoom
 
@@ -127,10 +161,22 @@ class TimelineScrollController {
   // Following the playback position
 
   void startFollow() {
+    _recenter.stop();
     if (!_follow.isActive) _follow.start();
   }
 
-  void stopFollow() => _follow.stop();
+  /// Stops following and glides the playhead back to the center.
+  void stopFollow() {
+    _follow.stop();
+    if (playheadShift.value == 0 || _recenter.isAnimating) return;
+    _recenterFrom = playheadShift.value;
+    _recenter.forward(from: 0);
+  }
+
+  void _onRecenterTick() {
+    final eased = Curves.easeOutCubic.transform(_recenter.value);
+    playheadShift.value = _recenterFrom * (1 - eased);
+  }
 
   /// Records a native position report for [moveToReportedPosition] and the
   /// follow ticks to extrapolate from.
@@ -143,6 +189,9 @@ class TimelineScrollController {
 
   void moveToReportedPosition(int positionUs) {
     if (interacting || _follow.isActive) return;
+    if (playheadShift.value != 0 && !_recenter.isAnimating) {
+      playheadShift.value = 0;
+    }
     setScroll(positionUs * layout.pxPerUs, scrub: false);
   }
 
@@ -164,7 +213,14 @@ class TimelineScrollController {
         regressionUs < TimelineMetrics.maxHeldRegressionUs) {
       return;
     }
+    final before = scrollPx.value;
     setScroll(estimatedUs * layout.pxPerUs, scrub: false);
+    playheadShift.value = advancePlayheadShift(
+      shift: playheadShift.value,
+      deltaPx: scrollPx.value - before,
+      viewportWidth: viewportWidth,
+      marginPx: TimelineMetrics.playheadEdgeMarginPx,
+    );
   }
 
   // Gestures

@@ -78,18 +78,11 @@ class _PreviewViewState extends ConsumerState<PreviewView> {
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
-                          Transform(
-                            alignment: Alignment.center,
-                            transform: _matrixOf(transform, size),
-                            child: Center(
-                              child: AspectRatio(
-                                aspectRatio: geometry.aspectRatio,
-                                child: RotatedBox(
-                                  quarterTurns: geometry.quarterTurns,
-                                  child: Texture(textureId: textureId),
-                                ),
-                              ),
-                            ),
+                          PreviewVideo(
+                            textureId: textureId,
+                            geometry: geometry,
+                            transform: transform,
+                            canvas: size,
                           ),
                           OverlayLayer(canvas: size),
                           if (snapped != null)
@@ -230,6 +223,41 @@ class _PreviewViewState extends ConsumerState<PreviewView> {
     } else {
       ref.read(canvasGestureProvider.notifier).end();
     }
+  }
+}
+
+/// The player texture fitted, centered and placed by [transform] inside a
+/// canvas of size [canvas]. Shared by the editor preview and the fullscreen
+/// one.
+class PreviewVideo extends StatelessWidget {
+  const PreviewVideo({
+    super.key,
+    required this.textureId,
+    required this.geometry,
+    required this.transform,
+    required this.canvas,
+  });
+
+  final int textureId;
+  final PreviewGeometry geometry;
+  final ClipTransform transform;
+  final Size canvas;
+
+  @override
+  Widget build(BuildContext context) {
+    return Transform(
+      alignment: Alignment.center,
+      transform: _matrixOf(transform, canvas),
+      child: Center(
+        child: AspectRatio(
+          aspectRatio: geometry.aspectRatio,
+          child: RotatedBox(
+            quarterTurns: geometry.quarterTurns,
+            child: Texture(textureId: textureId),
+          ),
+        ),
+      ),
+    );
   }
 
   /// Offset, then rotation and scale around the center (with
