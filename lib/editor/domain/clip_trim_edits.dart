@@ -145,6 +145,9 @@ List<Clip>? _splitTrack(
     clip.copyWith(
       endUs: cutUs,
       limitEndUs: clip.isImage ? null : cutUs,
+      // The first part meets the second with a plain cut; the second keeps
+      // the transition out.
+      clearTransition: true,
       fades: clip.fades.copyWith(outUs: 0),
       speed: clip.speed.copyWith(
         rampInUs: inRampIn ? offsetUs : curve.rampInUs,

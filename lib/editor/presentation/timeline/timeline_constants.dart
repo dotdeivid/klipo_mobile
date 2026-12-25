@@ -30,6 +30,7 @@ abstract final class TimelineMetrics {
   // Strip and buttons.
   static const addButtonGapPx = 10.0;
   static const muteButtonSizePx = 36.0;
+  static const junctionButtonSizePx = 26.0;
   static const muteButtonGapPx = 12.0;
   static const clipGapPx = 1.0;
   static const handleWidthPx = 14.0;

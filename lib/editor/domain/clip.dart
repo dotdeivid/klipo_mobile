@@ -1,10 +1,12 @@
 import 'clip_fades.dart';
 import 'clip_speed.dart';
+import 'clip_transition.dart';
 import 'clip_transform.dart';
 import 'speed_curve.dart';
 
 export 'clip_fades.dart';
 export 'clip_speed.dart';
+export 'clip_transition.dart';
 
 /// A trimmed range of a source video, a still picture shown for a while, or
 /// the sound of a source when it is an audio of the project. Times are in
@@ -26,6 +28,8 @@ export 'clip_speed.dart';
 /// together they never exceed [durationUs].
 /// [filter] is the id of the color filter (LUT) applied to the clip, or null
 /// for none; the editor core only carries it (see lib/features/filters).
+/// [transition] closes this clip to black and opens the next one from black
+/// (see [ProjectQueries.effectiveFadesAt]); the last clip never has one.
 /// [timelineStartUs] is where an audio starts on the timeline; audios sit
 /// anywhere on their row. Video clips play back to back, so it stays 0.
 /// Immutable: editing operations always return new instances.
@@ -46,6 +50,7 @@ class Clip {
     this.fades = ClipFades.none,
     this.speed = ClipSpeed.none,
     this.filter,
+    this.transition,
     this.timelineStartUs = 0,
   }) : limitEndUs = limitEndUs ?? sourceDurationUs {
     if (limitStartUs < 0 ||
@@ -102,6 +107,7 @@ class Clip {
   final ClipFades fades;
   final ClipSpeed speed;
   final String? filter;
+  final ClipTransition? transition;
 
   /// Where the audio starts on the timeline (always 0 for a video clip).
   final int timelineStartUs;
@@ -141,6 +147,8 @@ class Clip {
     ClipSpeed? speed,
     String? filter,
     bool clearFilter = false,
+    ClipTransition? transition,
+    bool clearTransition = false,
     int? timelineStartUs,
   }) {
     final start = startUs ?? this.startUs;
@@ -166,6 +174,7 @@ class Clip {
       fades: newFades,
       speed: newSpeed,
       filter: clearFilter ? null : (filter ?? this.filter),
+      transition: clearTransition ? null : (transition ?? this.transition),
       timelineStartUs: timelineStartUs ?? this.timelineStartUs,
     );
   }
@@ -188,6 +197,7 @@ class Clip {
       other.fades == fades &&
       other.speed == speed &&
       other.filter == filter &&
+      other.transition == transition &&
       other.timelineStartUs == timelineStartUs;
 
   @override
@@ -207,6 +217,7 @@ class Clip {
     fades,
     speed,
     filter,
+    transition,
     timelineStartUs,
   ]);
 

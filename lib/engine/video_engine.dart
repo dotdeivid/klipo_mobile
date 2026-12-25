@@ -140,6 +140,10 @@ class VideoEngine
   Future<void> setFilters(List<String?> lutAssets) =>
       _guard(() => _api.setFilters(lutAssets));
 
+  @override
+  Future<void> setFades(List<int> fadeInsUs, List<int> fadeOutsUs) =>
+      _guard(() => _api.setFades(fadeInsUs, fadeOutsUs));
+
   /// JPEG bytes of a frame. Fails with [EngineFailureKind.cancelled] after
   /// [cancelThumbnail].
   @override

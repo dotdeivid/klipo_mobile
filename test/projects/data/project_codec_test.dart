@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/projects/data/project_codec.dart';
 
@@ -44,7 +46,14 @@ void main() {
             'speedRampOutSpeed': 0.5,
           },
         ),
-        clip(id: 'plain', extra: {'image': true, 'filter': 'cinematic_3'}),
+        clip(
+          id: 'plain',
+          extra: {
+            'image': true,
+            'filter': 'cinematic_3',
+            'transition': {'type': 'fadeBlack', 'durationUs': 1000000},
+          },
+        ),
       ],
       'audios': [
         clip(
@@ -84,5 +93,11 @@ void main() {
     };
 
     expect(ProjectCodec.encode(ProjectCodec.decode(json)), json);
+
+    // A transition type from a newer version reads as none.
+    final clips = (jsonDecode(jsonEncode(json)) as Map)['clips'] as List;
+    (clips[1] as Map)['transition'] = {'type': 'sparkle', 'durationUs': 1};
+    final unknown = ProjectCodec.decode({...json, 'clips': clips});
+    expect(unknown.project.clips[1].transition, isNull);
   });
 }

@@ -336,6 +336,11 @@ abstract class EngineApi {
   /// loading them again: [lutAssets] has one LUT asset (or null) per clip.
   void setFilters(List<String?> lutAssets);
 
+  /// Changes the fades of each clip of the last [setClips] without loading
+  /// them again: [fadeInsUs] and [fadeOutsUs] have one value per clip, the
+  /// time it takes to come from and to black.
+  void setFades(List<int> fadeInsUs, List<int> fadeOutsUs);
+
   /// Returns a JPEG thumbnail of the frame at [timeUs] of the source video,
   /// with its short edge at least [minShortEdgePx]. When [exact] is false the
   /// nearest key frame is used (much faster).

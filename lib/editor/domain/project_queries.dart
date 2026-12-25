@@ -46,6 +46,46 @@ extension ProjectQueries on Project {
   int clipStartUs(int index) =>
       clips.take(index).fold(0, (sum, clip) => sum + clip.durationUs);
 
+  /// Longest transition clip [index] can have into the next one: up to
+  /// [maxTransitionUs] and the shorter of both clips; 0 for the last clip.
+  int transitionLimitAt(int index) {
+    if (index < 0 || index >= clips.length - 1) return 0;
+    return math.min(
+      maxTransitionUs,
+      math.min(clips[index].durationUs, clips[index + 1].durationUs),
+    );
+  }
+
+  /// The fades clip [index] plays: its own, and where a transition closes
+  /// the previous clip into it or it into the next one, at least half the
+  /// transition (the other half is on the other clip). Never longer than the
+  /// clip. The stored fades stay the user's own.
+  ClipFades effectiveFadesAt(int index) {
+    final clip = clips[index];
+    var inUs = clip.fades.inUs;
+    var outUs = clip.fades.outUs;
+    if (index > 0) {
+      final half = _halfTransition(index - 1);
+      if (half > inUs) inUs = half;
+    }
+    final half = _halfTransition(index);
+    if (half > outUs) outUs = half;
+    return ClipFades(inUs: inUs, outUs: outUs).fitTo(clip.durationUs);
+  }
+
+  /// The video clips as they play: each with its [effectiveFadesAt].
+  List<Clip> get clipsAsPlayed => [
+    for (var i = 0; i < clips.length; i++)
+      clips[i].copyWith(fades: effectiveFadesAt(i)),
+  ];
+
+  /// Half the transition after clip [index] (0 for none), as long as it fits.
+  int _halfTransition(int index) {
+    final transition = clips[index].transition;
+    if (transition == null) return 0;
+    return math.min(transition.durationUs, transitionLimitAt(index)) ~/ 2;
+  }
+
   /// The source frame shown at the timeline [positionUs], so it can be found
   /// again after an edit moves it.
   SourcePoint? sourceAt(int positionUs) {

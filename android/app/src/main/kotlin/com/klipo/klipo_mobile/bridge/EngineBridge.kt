@@ -86,6 +86,9 @@ class EngineBridge(
 
     override fun setFilters(lutAssets: List<String?>) = requirePreview().setFilters(lutAssets)
 
+    override fun setFades(fadeInsUs: List<Long>, fadeOutsUs: List<Long>) =
+        requirePreview().setFades(fadeInsUs, fadeOutsUs)
+
     override suspend fun thumbnail(
         requestId: Long,
         uri: String,

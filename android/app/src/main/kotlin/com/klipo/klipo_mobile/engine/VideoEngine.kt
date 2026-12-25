@@ -85,6 +85,12 @@ interface VideoPreview {
      */
     fun setFilters(lutAssets: List<String?>)
 
+    /**
+     * Changes the fade in and out (microseconds) of each clip of the last
+     * [setClips] without interrupting playback.
+     */
+    fun setFades(fadeInsUs: List<Long>, fadeOutsUs: List<Long>)
+
     /** Stops playback and frees its decoders; [setClips] prepares it again. */
     fun releaseDecoders()
 
