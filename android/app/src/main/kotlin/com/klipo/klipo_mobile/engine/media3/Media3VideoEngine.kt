@@ -29,6 +29,10 @@ class Media3VideoEngine(context: Context) : VideoEngine {
 
     // Few parallel extractions: decoders are a scarce hardware resource.
     private val thumbnailDispatcher = Dispatchers.IO.limitedParallelism(2)
+
+    // Waveforms decode whole audio tracks: on their own worker they never
+    // hold up the thumbnails.
+    private val levelsDispatcher = Dispatchers.IO.limitedParallelism(1)
     private val frameGrabber = FrameGrabber(appContext, backgroundScope)
     private val thumbnailCache = ThumbnailCache(File(appContext.cacheDir, "thumbnails"))
     private val audioLevels = AudioLevels(appContext, File(appContext.cacheDir, "levels"))
@@ -44,7 +48,7 @@ class Media3VideoEngine(context: Context) : VideoEngine {
         withContext(Dispatchers.IO) { MediaProber.probeAudio(appContext, uri) }
 
     override suspend fun audioLevels(uri: String, stepUs: Long): ByteArray =
-        withContext(thumbnailDispatcher) { audioLevels.read(uri, stepUs) }
+        withContext(levelsDispatcher) { audioLevels.read(uri, stepUs) }
 
     override fun createPreview(surface: PreviewSurface, listener: PreviewListener): VideoPreview =
         Media3Preview(appContext, surface, listener)
@@ -54,8 +58,20 @@ class Media3VideoEngine(context: Context) : VideoEngine {
         timeUs: Long,
         minShortEdgePx: Int,
         exact: Boolean,
-    ): ByteArray = withContext(thumbnailDispatcher) {
+    ): ByteArray {
         val key = "$uri|$timeUs|$minShortEdgePx|$exact"
+        // Cached frames do not wait behind frames being decoded.
+        withContext(Dispatchers.IO) { thumbnailCache.get(key) }?.let { return it }
+        return withContext(thumbnailDispatcher) { extractThumbnail(key, uri, timeUs, minShortEdgePx, exact) }
+    }
+
+    private suspend fun extractThumbnail(
+        key: String,
+        uri: String,
+        timeUs: Long,
+        minShortEdgePx: Int,
+        exact: Boolean,
+    ): ByteArray = withContext(thumbnailDispatcher) {
         thumbnailCache.get(key)?.let { return@withContext it }
         val bitmap = frameGrabber.grab(uri, timeUs, minShortEdgePx, exact)
         try {

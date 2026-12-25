@@ -11,6 +11,16 @@ class ProjectRepository {
 
   final Future<Directory> Function() _directory;
 
+  /// Writes and deletes run one after another: two saves of a project never
+  /// share its temporary file.
+  Future<void> _last = Future.value();
+
+  Future<void> _serial(Future<void> Function() action) {
+    final next = _last.then((_) => action());
+    _last = next.catchError((Object _) {});
+    return next;
+  }
+
   /// Saved projects, most recently edited first. Files that cannot be read
   /// are skipped, so one bad file does not hide the others.
   Future<List<SavedProject>> list() async {
@@ -31,7 +41,7 @@ class ProjectRepository {
 
   /// Writes to a temporary file first, so a crash never leaves a half
   /// written project behind.
-  Future<void> save(SavedProject saved) async {
+  Future<void> save(SavedProject saved) => _serial(() async {
     final file = await _fileOf(saved.id);
     final temp = File('${file.path}.tmp');
     await temp.writeAsString(
@@ -39,11 +49,35 @@ class ProjectRepository {
       flush: true,
     );
     await temp.rename(file.path);
-  }
+  });
 
-  Future<void> delete(String id) async {
+  Future<void> delete(String id) => _serial(() async {
     final file = await _fileOf(id);
     if (await file.exists()) await file.delete();
+  });
+
+  /// Every file the saved projects use, or null when a project cannot be
+  /// read: its files are unknown, so none may be given up.
+  Future<Set<String>?> sourceUris() async {
+    final directory = await _directory();
+    final uris = <String>{};
+    await for (final entry in directory.list()) {
+      if (entry is! File || !entry.path.endsWith('.json')) continue;
+      try {
+        final json = jsonDecode(await entry.readAsString());
+        final project = ProjectCodec.decode(json as Map<String, Object?>);
+        uris.addAll([
+          for (final clip in [
+            ...project.project.clips,
+            ...project.project.audios,
+          ])
+            clip.sourceUri,
+        ]);
+      } on Object {
+        return null;
+      }
+    }
+    return uris;
   }
 
   Future<File> _fileOf(String id) async {

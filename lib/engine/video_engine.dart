@@ -85,6 +85,10 @@ class VideoEngine implements EngineEventsApi {
   /// Opens the system file picker for audio files. Empty when cancelled.
   Future<List<String>> pickAudios() => _guard(_picker.pickAudios);
 
+  /// Releases the lasting read access to every picked file not in [uris].
+  Future<void> keepReadAccessOnly(Set<String> uris) =>
+      _guard(() => _picker.keepReadAccessOnly(uris.toList()));
+
   Future<MediaInfoMessage> probe(String uri) => _guard(() => _api.probe(uri));
 
   /// The sound of [uri]; fails with [EngineFailureKind.noAudio] if it has none.

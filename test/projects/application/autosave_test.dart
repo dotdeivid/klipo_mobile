@@ -20,6 +20,9 @@ class _MemoryRepository implements ProjectRepository {
 
   @override
   Future<void> delete(String id) async {}
+
+  @override
+  Future<Set<String>?> sourceUris() async => null;
 }
 
 void main() {

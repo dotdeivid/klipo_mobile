@@ -51,14 +51,31 @@ void main() {
               },
           'reports a failure to start': (engine, container) async {
             engine.startFailure = const EngineFailure(
-              EngineFailureKind.exportBusy,
+              EngineFailureKind.noSpace,
             );
             await container
                 .read(exportProvider.notifier)
                 .start(Project([fakeClip()]));
 
             final error = container.read(exportProvider) as ExportError;
-            expect(error.failure.kind, EngineFailureKind.exportBusy);
+            expect(error.failure.kind, EngineFailureKind.noSpace);
+          },
+          'follows an export already running': (engine, container) async {
+            engine.startFailure = const EngineFailure(
+              EngineFailureKind.exportBusy,
+            );
+            await container
+                .read(exportProvider.notifier)
+                .start(Project([fakeClip()]));
+            expect(container.read(exportProvider), isA<ExportRunning>());
+
+            engine.emit(const ExportProgress(70));
+            expect(
+              (container.read(exportProvider) as ExportRunning).percent,
+              70,
+            );
+            engine.emit(const ExportCompleted('content://out', []));
+            expect(container.read(exportProvider), isA<ExportDone>());
           },
           'ends as cancelled and ignores later events':
               (engine, container) async {

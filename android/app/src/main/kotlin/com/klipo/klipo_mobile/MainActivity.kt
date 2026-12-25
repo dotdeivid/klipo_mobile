@@ -1,9 +1,11 @@
 package com.klipo.klipo_mobile
 
 import android.Manifest
+import android.app.UiModeManager
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.result.contract.ActivityResultContracts
+import com.klipo.klipo_mobile.bridge.AppSettingsApi
 import com.klipo.klipo_mobile.bridge.EngineApi
 import com.klipo.klipo_mobile.bridge.EngineBridge
 import com.klipo.klipo_mobile.bridge.EngineEventsApi
@@ -37,6 +39,17 @@ class MainActivity : FlutterFragmentActivity() {
         ExportCoordinator.events = bridge
         EngineApi.setUp(messenger, bridge)
         VideoPickerApi.setUp(messenger, PickerBridge(mediaPicker))
+        AppSettingsApi.setUp(messenger, object : AppSettingsApi {
+            override fun setDarkTheme(dark: Boolean) = applyNightMode(dark)
+        })
+    }
+
+    /** Remembered by Android: the next splash screen uses the app's theme (Android 12+). */
+    private fun applyNightMode(dark: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        getSystemService(UiModeManager::class.java)?.setApplicationNightMode(
+            if (dark) UiModeManager.MODE_NIGHT_YES else UiModeManager.MODE_NIGHT_NO,
+        )
     }
 
     private fun askForNotifications() {
@@ -50,6 +63,7 @@ class MainActivity : FlutterFragmentActivity() {
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         EngineApi.setUp(messenger, null)
         VideoPickerApi.setUp(messenger, null)
+        AppSettingsApi.setUp(messenger, null)
         engineBridge?.dispose()
         engineBridge = null
         super.cleanUpFlutterEngine(flutterEngine)

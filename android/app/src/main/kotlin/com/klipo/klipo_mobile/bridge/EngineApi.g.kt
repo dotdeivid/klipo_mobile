@@ -715,6 +715,11 @@ interface VideoPickerApi {
    * Returns an empty list when the user cancels.
    */
   suspend fun pickAudios(): List<String>
+  /**
+   * Gives back the lasting read access to every picked file not in [uris]:
+   * Android keeps a limited number of them per app.
+   */
+  fun keepReadAccessOnly(uris: List<String>)
 
   companion object {
     /** The codec used by VideoPickerApi. */
@@ -788,6 +793,24 @@ interface VideoPickerApi {
               }
               reply.reply(wrapped)
             }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.VideoPickerApi.keepReadAccessOnly$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val urisArg = args[0] as List<String>
+            val wrapped: List<Any?> = try {
+              api.keepReadAccessOnly(urisArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
           }
         } else {
           channel.setMessageHandler(null)
@@ -1276,6 +1299,44 @@ class EngineEventsApi(private val binaryMessenger: BinaryMessenger, private val 
         } else {
           continuation.resumeWithException(EngineApiPigeonUtils.createConnectionError(channelName))
         } 
+      }
+    }
+  }
+}
+/** Generated interface from Pigeon that represents a handler of messages from Flutter. */
+interface AppSettingsApi {
+  /**
+   * Makes Android use the app's light or dark theme for what it draws
+   * before the app starts, such as the splash screen (Android 12+).
+   */
+  fun setDarkTheme(dark: Boolean)
+
+  companion object {
+    /** The codec used by AppSettingsApi. */
+    val codec: MessageCodec<Any?> by lazy {
+      EngineApiPigeonCodec()
+    }
+    /** Sets up an instance of `AppSettingsApi` to handle messages through the `binaryMessenger`. */
+    @JvmOverloads
+    fun setUp(binaryMessenger: BinaryMessenger, api: AppSettingsApi?, messageChannelSuffix: String = "") {
+      val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.AppSettingsApi.setDarkTheme$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val darkArg = args[0] as Boolean
+            val wrapped: List<Any?> = try {
+              api.setDarkTheme(darkArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
       }
     }
   }

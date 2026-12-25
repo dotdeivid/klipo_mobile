@@ -11,4 +11,6 @@ class PickerBridge(private val picker: MediaPicker) : VideoPickerApi {
     override suspend fun pickVideoFile(): String? = picker.pickVideoFile()
 
     override suspend fun pickAudios(): List<String> = picker.pickAudios()
+
+    override fun keepReadAccessOnly(uris: List<String>) = picker.keepReadAccessOnly(uris.toSet())
 }

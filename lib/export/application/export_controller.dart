@@ -64,6 +64,9 @@ class ExportController extends Notifier<ExportState> {
             canvasAspectHeight: project.canvas.aspectHeight,
           );
     } on EngineFailure catch (failure) {
+      // An export started before the app was reopened is still running:
+      // show its progress instead of failing.
+      if (failure.kind == EngineFailureKind.exportBusy) return;
       _end(ExportError(failure));
     }
   }

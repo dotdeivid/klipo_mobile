@@ -77,11 +77,22 @@ internal class Media3Preview(
         onGeometry = ::emitGeometry,
     )
 
-    /** Whether the clips can be shown by the scrubber while dragging. */
+    /** Whether any clip can be shown by the scrubber while dragging. */
     private var canScrub = true
 
-    /** Whether the scrubber holds the surface. */
+    /** Index of each clip in the scrubber's playlist, or -1 for pictures. */
+    private var scrubIndices = IntArray(0)
+
+    /** Whether a drag is in progress. */
     private var scrubbing = false
+
+    /** Who draws the frames while dragging: videos go to the scrubber, pictures to the composition. */
+    private var producer = ScrubProducer.NONE
+
+    private enum class ScrubProducer { NONE, SCRUBBER, COMPOSITION }
+
+    /** Whether the current drag went over a picture. */
+    private var showedPicture = false
 
     /** Last position asked for while scrubbing, shown exactly afterwards. */
     private var scrubTarget: Pair<Int, Long>? = null
@@ -163,10 +174,16 @@ internal class Media3Preview(
                 .build()
         }
         clipStartsUs = starts
-        // The scrubber's player cannot draw pictures on a surface: with any,
-        // seeks go to the composition.
-        canScrub = clips.none { it.isImage }
-        scrubber.setClips(if (canScrub) clips else emptyList())
+        // The scrubber's player cannot draw pictures on a surface: dragging
+        // over a picture shows the composition instead.
+        val videos = clips.indices.filterNot { clips[it].isImage }
+        scrubIndices = IntArray(clips.size) { -1 }.also { indices ->
+            videos.forEachIndexed { scrubIndex, clipIndex -> indices[clipIndex] = scrubIndex }
+        }
+        canScrub = videos.isNotEmpty()
+        scrubber.setClips(videos.map { clips[it] })
+        // The previous composition, and the surface it held, are replaced.
+        if (producer == ScrubProducer.COMPOSITION) producer = ScrubProducer.NONE
         if (size != outputSize) {
             outputSize = size
             surface.setBufferSize(size.width, size.height)
@@ -182,8 +199,7 @@ internal class Media3Preview(
         start(composition, globalMs(clipIndex, positionInClipUs))
         if (scrubbing) {
             // A trim drag plays the clip's whole range in the scrubber too.
-            scrubTarget = clipIndex to positionInClipUs
-            scrubber.seekTo(clipIndex, positionInClipUs)
+            scrubTo(clipIndex, positionInClipUs)
         } else {
             emitGeometry(canvasGeometry(size))
         }
@@ -204,8 +220,7 @@ internal class Media3Preview(
 
     override fun seekTo(clipIndex: Int, positionInClipUs: Long) {
         if (scrubbing) {
-            scrubTarget = clipIndex to positionInClipUs
-            scrubber.seekTo(clipIndex, positionInClipUs)
+            scrubTo(clipIndex, positionInClipUs)
             return
         }
         val positionMs = globalMs(clipIndex, positionInClipUs)
@@ -222,24 +237,73 @@ internal class Media3Preview(
             if (slot == null || outputSize == null || !canScrub) return
             scrubbing = true
             scrubTarget = null
-            // The surface takes one producer at a time.
-            slot.detachNow()
+            showedPicture = false
+            // The composition already shows the current frame.
+            producer = ScrubProducer.COMPOSITION
             val (clipIndex, offsetUs) = locate(slot.positionMs * 1000)
-            scrubber.begin(surface.current(), clipIndex, offsetUs)
+            scrubTo(clipIndex, offsetUs)
         } else {
             scrubbing = false
-            scrubber.end()
+            val fromScrubber = producer == ScrubProducer.SCRUBBER
+            if (fromScrubber) scrubber.end()
+            producer = ScrubProducer.NONE
             val target = scrubTarget
             scrubTarget = null
             val size = outputSize ?: return
             val output = surface.current()
             val positionMs = target?.let { globalMs(it.first, it.second) }
-            slot?.exec {
+            val current = slot
+            current?.exec {
                 if (positionMs != null) player.seekTo(positionMs)
                 attach(output, size)
-                awaitFirstFrame { emitGeometry(canvasGeometry(size)) }
+                if (fromScrubber) awaitFirstFrame { emitGeometry(canvasGeometry(size)) }
                 emitState()
             }
+            if (fromScrubber) {
+                // The composition may not draw a new frame when it stays on the
+                // scrubber's last one: restore its shape anyway.
+                main.postDelayed({
+                    if (!scrubbing && slot === current && outputSize == size) emitGeometry(canvasGeometry(size))
+                }, GEOMETRY_FALLBACK_MS)
+            }
+        }
+    }
+
+    /**
+     * Shows [positionInClipUs] of [clipIndex] while dragging, handing the
+     * surface over when the drag crosses between a video and a picture.
+     */
+    private fun scrubTo(clipIndex: Int, positionInClipUs: Long) {
+        scrubTarget = clipIndex to positionInClipUs
+        val slot = slot ?: return
+        val size = outputSize ?: return
+        val scrubIndex = scrubIndices.getOrElse(clipIndex) { -1 }
+        if (scrubIndex < 0) {
+            showedPicture = true
+            if (producer != ScrubProducer.COMPOSITION) {
+                if (producer == ScrubProducer.SCRUBBER) scrubber.end()
+                producer = ScrubProducer.COMPOSITION
+                val output = surface.current()
+                slot.exec {
+                    attach(output, size)
+                    awaitFirstFrame { emitGeometry(canvasGeometry(size)) }
+                }
+            }
+            val positionMs = globalMs(clipIndex, positionInClipUs)
+            slot.exec { player.seekTo(positionMs) }
+        } else if (producer == ScrubProducer.COMPOSITION && showedPicture) {
+            // Once a drag showed a picture the composition keeps the rest of
+            // it: handed back to the scrubber, the paused composition is left
+            // on the video's first frame when the drag ends.
+            val positionMs = globalMs(clipIndex, positionInClipUs)
+            slot.exec { player.seekTo(positionMs) }
+        } else if (producer != ScrubProducer.SCRUBBER) {
+            // The surface takes one producer at a time.
+            if (producer == ScrubProducer.COMPOSITION) slot.detachNow()
+            producer = ScrubProducer.SCRUBBER
+            scrubber.begin(surface.current(), scrubIndex, positionInClipUs)
+        } else {
+            scrubber.seekTo(scrubIndex, positionInClipUs)
         }
     }
 
@@ -267,8 +331,9 @@ internal class Media3Preview(
 
     override fun onSurfaceAvailable() {
         val current = surface.current()
-        if (scrubbing) {
-            scrubber.begin(current, scrubTarget?.first ?: 0, scrubTarget?.second ?: 0)
+        if (scrubbing && producer == ScrubProducer.SCRUBBER) {
+            val (clipIndex, offsetUs) = scrubTarget ?: (0 to 0L)
+            scrubber.begin(current, scrubIndices.getOrElse(clipIndex) { 0 }.coerceAtLeast(0), offsetUs)
             return
         }
         val size = outputSize ?: return
@@ -276,18 +341,19 @@ internal class Media3Preview(
     }
 
     override fun onSurfaceCleanup() {
-        if (scrubbing) scrubber.end()
+        if (scrubbing && producer == ScrubProducer.SCRUBBER) scrubber.end()
         slot?.detachNow()
     }
 
     /** Plays [composition] on a new player, from [positionMs]. */
     private fun start(composition: Composition, positionMs: Long) {
-        slot?.release()
+        val previous = slot
+        previous?.release()
         val size = outputSize ?: return
         val output = surface.current()
         val playWhenReady = playWhenReady
         val attach = !scrubbing
-        slot = Slot().apply {
+        slot = Slot(previous).apply {
             exec {
                 if (attach) attach(output, size)
                 player.setComposition(composition, positionMs)
@@ -310,7 +376,10 @@ internal class Media3Preview(
             return
         }
         val code = when (error.errorCode) {
-            PlaybackException.ERROR_CODE_IO_NO_PERMISSION -> EngineErrorCode.PERMISSION_LOST
+            // A deleted file and a revoked access look alike to the user.
+            PlaybackException.ERROR_CODE_IO_NO_PERMISSION,
+            PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
+            -> EngineErrorCode.PERMISSION_LOST
             PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
             PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
             PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
@@ -353,11 +422,22 @@ internal class Media3Preview(
     }
 
     /** One player and the thread it lives on. */
-    private inner class Slot : Player.Listener {
+    /**
+     * One [CompositionPlayer] on its own thread. It is built only once
+     * [previous] has released its decoders, so quick edits in a row never
+     * hold several sets of hardware decoders at once; a slot released before
+     * that never builds its player.
+     */
+    private inner class Slot(previous: Slot?) : Player.Listener {
         private val thread = HandlerThread("KlipoPreview").apply { start() }
         private val handler = Handler(thread.looper)
         private var attachedSurface: Surface? = null
         private var released = false
+        @Volatile
+        private var releaseRequested = false
+        private val releasedLatch = CountDownLatch(1)
+        // Set on the playback thread, read on the frame thread.
+        @Volatile
         private var onFirstFrame: (() -> Unit)? = null
         lateinit var player: CompositionPlayer
             private set
@@ -376,6 +456,13 @@ internal class Media3Preview(
 
         init {
             handler.post {
+                previous?.awaitReleased()
+                if (releaseRequested) {
+                    released = true
+                    releasedLatch.countDown()
+                    thread.quitSafely()
+                    return@post
+                }
                 player = CompositionPlayer.Builder(context).setLooper(thread.looper).build()
                 player.addListener(this)
                 player.setVideoFrameMetadataListener { _, _, _, _ ->
@@ -406,23 +493,32 @@ internal class Media3Preview(
         /** Releases the surface before returning, so another player can take it. */
         fun detachNow() {
             val done = CountDownLatch(1)
-            handler.post {
+            val posted = handler.post {
                 // CompositionPlayer only clears the exact surface it holds.
                 if (!released) attachedSurface?.let { player.clearVideoSurface(it) }
                 attachedSurface = null
                 done.countDown()
             }
-            done.await(DETACH_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            // A slot that never built its player has no thread left.
+            if (posted) done.await(DETACH_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         }
 
         fun release() {
+            releaseRequested = true
             handler.post {
+                if (released) return@post
                 released = true
                 handler.removeCallbacks(positionTicker)
                 player.removeListener(this)
                 player.release()
                 thread.quitSafely()
+                releasedLatch.countDown()
             }
+        }
+
+        /** Waits, up to a limit, until this player has let go of its decoders. */
+        fun awaitReleased() {
+            releasedLatch.await(RELEASE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         }
 
         fun emitState() {
@@ -469,6 +565,13 @@ internal class Media3Preview(
         const val POSITION_TICK_MS = 33L
         const val RECOVERY_WINDOW_MS = 2000L
         const val DETACH_TIMEOUT_MS = 500L
+
+        /** Longest wait for the previous player's release before building the next. */
+        const val RELEASE_TIMEOUT_MS = 1000L
+
+        /** Wait for the composition's frame after a drag before restoring its shape. */
+        const val GEOMETRY_FALLBACK_MS = 300L
+
 
         /** Long side of the preview frame: sharp enough, light on the GPU. */
         const val PREVIEW_LONG_SIDE = 1280
