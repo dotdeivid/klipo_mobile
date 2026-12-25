@@ -4,14 +4,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/features/feature_registry.dart';
 import '../../application/canvas_gesture_controller.dart';
 import '../../application/editor_controller.dart';
-import '../../application/overlay_geometry.dart';
 import '../../application/overlay_gesture_controller.dart';
 import '../../application/playback_controller.dart';
 import '../../domain/clip_transform.dart';
-import '../../domain/overlay.dart';
-import '../editor_actions.dart';
 import '../../domain/transform_snapping.dart';
 import 'overlay_layer.dart';
 
@@ -85,6 +83,11 @@ class _PreviewViewState extends ConsumerState<PreviewView> {
                             canvas: size,
                           ),
                           OverlayLayer(canvas: size),
+                          for (final layer
+                              in ref
+                                  .watch(featureRegistryProvider)
+                                  .previewLayers)
+                            layer.builder(context, ref, size),
                           if (snapped != null)
                             IgnorePointer(
                               child: CustomPaint(
@@ -149,26 +152,15 @@ class _PreviewViewState extends ConsumerState<PreviewView> {
     }
   }
 
-  /// Tapping an overlay selects it (the topmost one under the finger) and,
-  /// for a text, opens its editor; with one selected, tapping elsewhere
+  /// A tap goes to the preview layers first (the overlays select the topmost
+  /// one under the finger); with an overlay selected, tapping elsewhere
   /// clears the selection.
   void _tap(Offset point, Size canvas) {
     final editor = ref.read(editorProvider);
     if (editor.trim != null) return;
     final editing = ref.read(editorProvider.notifier);
-    final shown = overlaysAt(
-      editor.project.overlays,
-      ref.read(playbackPositionProvider),
-    );
-    for (final overlay in shown.reversed) {
-      if (overlayBoxOf(overlay, canvas).contains(point, slop: 12)) {
-        if (editor.selectedClipId != overlay.id) {
-          editing.toggleSelection(overlay.id);
-        }
-        // A text opens its editor right away, like in other editors.
-        if (overlay.content is TextContent) editSelectedText(context, ref);
-        return;
-      }
+    for (final layer in ref.read(featureRegistryProvider).previewLayers) {
+      if (layer.onTap?.call(context, ref, point, canvas) ?? false) return;
     }
     if (editor.overlaySelected) editing.toggleSelection(editor.selectedClipId);
   }

@@ -2,10 +2,14 @@ package com.klipo.klipo_mobile
 
 import android.Manifest
 import android.app.UiModeManager
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.activity.result.contract.ActivityResultContracts
 import com.klipo.klipo_mobile.bridge.AppSettingsApi
+import com.klipo.klipo_mobile.bridge.AppVersionMessage
 import com.klipo.klipo_mobile.bridge.EngineApi
 import com.klipo.klipo_mobile.bridge.EngineBridge
 import com.klipo.klipo_mobile.bridge.EngineEventsApi
@@ -41,7 +45,24 @@ class MainActivity : FlutterFragmentActivity() {
         VideoPickerApi.setUp(messenger, PickerBridge(mediaPicker))
         AppSettingsApi.setUp(messenger, object : AppSettingsApi {
             override fun setDarkTheme(dark: Boolean) = applyNightMode(dark)
+            override fun appVersion(): AppVersionMessage = readAppVersion()
+            override fun openUrl(url: String) = openInBrowser(url)
         })
+    }
+
+    @Suppress("DEPRECATION")
+    private fun readAppVersion(): AppVersionMessage {
+        val info = packageManager.getPackageInfo(packageName, 0)
+        return AppVersionMessage(info.versionName ?: "", info.longVersionCode)
+    }
+
+    private fun openInBrowser(url: String) {
+        // resolveActivity() needs <queries> since Android 11; trying is simpler.
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: ActivityNotFoundException) {
+            // No browser installed: nothing to open.
+        }
     }
 
     /** Remembered by Android: the next splash screen uses the app's theme (Android 12+). */

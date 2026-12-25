@@ -9,10 +9,11 @@ abstract final class TimelineMetrics {
   /// Gap between rows.
   static const rowGapPx = 8.0;
 
-  /// Rows, top to bottom: strip, audio, text, picture. All are always shown,
-  /// empty ones as a placeholder stretched along the timeline.
-  static const audioTop = stripTop + stripHeight + rowGapPx;
-  static const textRowTop = audioTop + audioHeight + rowGapPx;
+  /// Top of the first row under the strip. The rows that follow (audio, text,
+  /// picture: only the ones a feature registers) are laid out by
+  /// TimelineLayout; an empty one is a placeholder stretched along the
+  /// timeline.
+  static const firstRowTop = stripTop + stripHeight + rowGapPx;
   static const overlayLaneHeight = 26.0;
   static const overlayLaneGapPx = 3.0;
 
@@ -22,17 +23,9 @@ abstract final class TimelineMetrics {
     return count * overlayLaneHeight + (count - 1) * overlayLaneGapPx;
   }
 
-  /// Top of the picture row under a text row of [textLanes] lanes.
-  static double imageRowTopFor(int textLanes) =>
-      textRowTop + overlayRowHeight(textLanes) + rowGapPx;
-
   /// Top of lane [lane] of a row starting at [rowTop].
   static double overlayLaneTop(double rowTop, int lane) =>
       rowTop + lane * (overlayLaneHeight + overlayLaneGapPx);
-
-  /// Height of the whole timeline.
-  static double heightFor(int textLanes, int imageLanes) =>
-      imageRowTopFor(textLanes) + overlayRowHeight(imageLanes) + rowGapPx;
 
   // Strip and buttons.
   static const addButtonGapPx = 10.0;

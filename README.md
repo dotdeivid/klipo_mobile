@@ -43,6 +43,25 @@ android/app/src/main/kotlin/com/klipo/klipo_mobile/
   export/                  Foreground service, MediaStore writer, storage checks
 ```
 
+## Feature modules
+
+Optional pieces of the app live in `lib/features/<name>/` and plug into the
+core through `KlipoFeature` contributions (`lib/core/features/`): editor tools
+(toolbar buttons and side-panel shortcuts), transport actions, editor app-bar
+actions, home actions, export steps, and (types only for now) timeline rows,
+preview layers and overlay renderers. The core never imports `lib/features/`.
+
+- **Add one**: create `lib/features/<name>/<name>.dart` exporting a
+  `KlipoFeature` with a unique `id`, and add it to the list in `lib/main.dart`.
+- **Remove one**: delete its folder and its entry in `lib/main.dart`; the app
+  keeps compiling. The header comment of each module says what it contributes.
+- **Turn some off at build time**:
+  `flutter run --dart-define=KLIPO_DISABLED_FEATURES=speed,effects`
+  (ids: audio, text_overlay, image_overlay, speed, effects, volume, canvas,
+  replace, duplicate, fullscreen, layout_toggle, theme_toggle,
+  export_resolutions). Project data of a disabled feature is kept; only its
+  editing UI disappears.
+
 ## Development
 
 ```sh

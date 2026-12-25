@@ -3,15 +3,14 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../application/editor_controller.dart';
-import '../../../core/time/time_format.dart';
-import '../../domain/speed_curve.dart';
-import 'speed_sheet.dart';
+import '../../editor/application/editor_controller.dart';
+import '../../core/time/time_format.dart';
+import '../../editor/domain/speed_curve.dart';
 
 import 'package:flutter/painting.dart' as painting;
 
-import '../../domain/project_edits.dart';
-import 'editor_panel.dart';
+import '../../editor/domain/project_edits.dart';
+import '../../editor/presentation/widgets/editor_panel.dart';
 
 /// Fade length used when a fade is turned on.
 const defaultFadeUs = 500000;
@@ -74,14 +73,14 @@ class _FadeSheetState extends ConsumerState<_FadeSheet>
     final fadeMaxUs = _maxFor(
       math.min(
         maxFadeUs,
-        clip.durationUs - (atStart ? clip.fadeOutUs : clip.fadeInUs),
+        clip.durationUs - (atStart ? clip.fades.outUs : clip.fades.inUs),
       ),
     );
     // Speeds a ramp would have: its own, or the default of a new one.
-    final inSpeed = clip.speedRampInUs > 0
-        ? clip.speedRampInSpeed
-        : (clip.speed != 1 ? clip.speed : 2.0);
-    final outSpeed = clip.speedRampOutUs > 0 ? clip.speedRampOutSpeed : 1.0;
+    final inSpeed = clip.speed.rampInUs > 0
+        ? clip.speed.rampInSpeed
+        : (clip.speed.base != 1 ? clip.speed.base : 2.0);
+    final outSpeed = clip.speed.rampOutUs > 0 ? clip.speed.rampOutSpeed : 1.0;
     final rampMaxUs = _maxFor(
       math.min(
         maxFadeUs,
@@ -89,13 +88,13 @@ class _FadeSheetState extends ConsumerState<_FadeSheet>
             ? SpeedCurve.maxRampInUs(
                 sourceSpanUs: clip.sourceSpanUs,
                 inSpeed: inSpeed,
-                outUs: clip.speedRampOutUs,
+                outUs: clip.speed.rampOutUs,
                 outSpeed: outSpeed,
               )
             : SpeedCurve.maxRampOutUs(
                 sourceSpanUs: clip.sourceSpanUs,
-                speed: clip.speed,
-                inUs: clip.speedRampInUs,
+                speed: clip.speed.base,
+                inUs: clip.speed.rampInUs,
                 inSpeed: inSpeed,
                 outSpeed: outSpeed,
               ),
@@ -109,7 +108,8 @@ class _FadeSheetState extends ConsumerState<_FadeSheet>
       _Effect(
         name: fadeName,
         valueUs:
-            _dragging[fadeName] ?? (atStart ? clip.fadeInUs : clip.fadeOutUs),
+            _dragging[fadeName] ??
+            (atStart ? clip.fades.inUs : clip.fades.outUs),
         maxUs: fadeMaxUs,
         defaultUs: defaultFadeUs,
         hint: 'El clip es demasiado corto',
@@ -128,7 +128,7 @@ class _FadeSheetState extends ConsumerState<_FadeSheet>
           name: rampName,
           valueUs:
               _dragging[rampName] ??
-              (atStart ? clip.speedRampInUs : clip.speedRampOutUs),
+              (atStart ? clip.speed.rampInUs : clip.speed.rampOutUs),
           maxUs: rampMaxUs,
           defaultUs: defaultSpeedRampUs,
           hint: 'El clip es demasiado corto',

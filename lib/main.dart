@@ -4,22 +4,54 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app/app.dart';
-import 'export/application/overlay_renderer.dart';
-import 'settings/application/editor_layout_controller.dart';
+import 'core/features/feature_flags.dart';
+import 'core/features/feature_registry.dart';
+import 'features/about/about_feature.dart';
+import 'features/audio/audio.dart';
+import 'features/canvas/canvas.dart';
+import 'features/duplicate/duplicate.dart';
+import 'features/effects/effects.dart';
+import 'features/export_resolutions/export_resolutions.dart';
+import 'features/fullscreen/fullscreen.dart';
+import 'features/image_overlay/image_overlay.dart';
+import 'features/layout_toggle/layout_toggle.dart';
+import 'features/replace/replace.dart';
+import 'features/speed/speed.dart';
+import 'features/text_overlay/text_overlay.dart';
+import 'features/theme_toggle/theme_toggle.dart';
+import 'features/volume/volume.dart';
 import 'settings/application/theme_mode_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(_fontLicenses);
+  // Optional features: remove an entry (and its folder in lib/features/) or
+  // pass --dart-define=KLIPO_DISABLED_FEATURES=id1,id2 to turn them off.
+  final features = enabledFeatures([
+    audioFeature,
+    textOverlayFeature,
+    imageOverlayFeature,
+    speedFeature,
+    effectsFeature,
+    volumeFeature,
+    canvasFeature,
+    replaceFeature,
+    duplicateFeature,
+    fullscreenFeature,
+    layoutToggleFeature,
+    themeToggleFeature,
+    exportResolutionsFeature,
+    aboutFeature,
+  ]);
   final container = ProviderContainer(
     overrides: [
-      overlayRendererProvider.overrideWithValue(
-        (overlay, canvasPx) => renderOverlayPng(overlay, canvasPx),
-      ),
+      featureRegistryProvider.overrideWithValue(FeatureRegistry(features)),
     ],
   );
   await container.read(themeModeProvider.notifier).restore();
-  await container.read(editorSideLayoutProvider.notifier).restore();
+  for (final feature in features) {
+    await feature.init?.call(container);
+  }
   runApp(
     UncontrolledProviderScope(container: container, child: const KlipoApp()),
   );

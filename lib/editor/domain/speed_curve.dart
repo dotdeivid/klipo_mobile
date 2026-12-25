@@ -293,3 +293,17 @@ class SpeedStep {
   final double speed;
   final double sourceUs;
 }
+
+/// Speeds the slider stops at, from [minClipSpeed] to [maxClipSpeed].
+const speedStops = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0];
+
+/// Index in [speedStops] of the stop closest to [speed].
+int nearestSpeedStop(double speed) {
+  var best = 0;
+  for (var i = 1; i < speedStops.length; i++) {
+    if ((speedStops[i] - speed).abs() < (speedStops[best] - speed).abs()) {
+      best = i;
+    }
+  }
+  return best;
+}

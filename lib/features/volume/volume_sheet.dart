@@ -1,11 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../application/editor_controller.dart';
-import '../../application/playback_controller.dart';
-import '../../domain/clip.dart';
-import '../../domain/project_edits.dart';
-import 'editor_panel.dart';
+import '../../editor/application/editor_controller.dart';
+import '../../editor/application/playback_controller.dart';
+import '../../editor/domain/clip.dart';
+import '../../editor/domain/project_edits.dart';
+import '../../editor/presentation/widgets/editor_panel.dart';
 
 /// Lets the user set the volume of clip or audio [clipId], from 0 (silent) to 200 %.
 Future<void> showVolumeSheet(

@@ -1,7 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../editor_actions.dart';
+import '../../../core/features/klipo_feature.dart';
+import '../builtin_tools.dart';
 
 /// The navigator that hosts tool panels in the side layout; it has a state
 /// only while that layout is on screen.
@@ -142,17 +143,19 @@ class _PanelFrame extends StatelessWidget {
   }
 }
 
+/// Shortcuts act on the project as a whole, whatever the toolbar state.
+const _idleContext = EditorToolContext(
+  kind: EditorContext.idle,
+  idle: true,
+  canDelete: false,
+);
+
 class _Shortcuts extends ConsumerWidget {
   const _Shortcuts();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tiles = [
-      (Icons.video_library_outlined, 'Agregar video o foto', addVideos),
-      (Icons.music_note_outlined, 'Audio', addAudio),
-      (Icons.title, 'Texto', addTextOverlay),
-      (Icons.image_outlined, 'Imagen', addImageOverlay),
-    ];
+    final tiles = editorRegistry(ref).sideShortcuts;
     final scheme = Theme.of(context).colorScheme;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(8),
@@ -166,22 +169,22 @@ class _Shortcuts extends ConsumerWidget {
         crossAxisSpacing: 10,
         childAspectRatio: 3.6,
         children: [
-          for (final (icon, label, action) in tiles)
+          for (final tool in tiles)
             Material(
               color: scheme.surfaceContainerLow,
               shape: shape,
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                onTap: () => action(context, ref),
+                onTap: () => tool.onPressed(context, ref, _idleContext),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Row(
                     children: [
-                      Icon(icon, size: 22, color: scheme.primary),
+                      Icon(tool.icon, size: 22, color: scheme.primary),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          label,
+                          tool.sideShortcutLabel!,
                           style: Theme.of(context).textTheme.bodyMedium,
                           overflow: TextOverflow.ellipsis,
                         ),

@@ -66,17 +66,12 @@ extension StructureEdits on Project {
         limitStartUs: old.limitStartUs,
         limitEndUs: old.limitEndUs,
         speed: old.speed,
-        speedRampInUs: old.speedRampInUs,
-        speedRampInSpeed: old.speedRampInSpeed,
-        speedRampInStartSpeed: old.speedRampInStartSpeed,
-        speedRampOutUs: old.speedRampOutUs,
-        speedRampOutSpeed: old.speedRampOutSpeed,
       );
     } else {
-      final speed = old.isImage || source.isImage ? 1.0 : old.speed;
+      final speed = old.isImage || source.isImage ? 1.0 : old.speed.base;
       // Source time that fills the clip's length at that speed.
       final wantedUs = math.min(
-        old.curve.hasRamps && speed == old.speed
+        old.curve.hasRamps && speed == old.speed.base
             ? old.sourceSpanUs
             : (old.durationUs * speed).round(),
         source.sourceDurationUs,
@@ -86,20 +81,18 @@ extension StructureEdits on Project {
       replaced = source.copyWith(
         startUs: startUs,
         endUs: startUs + wantedUs,
-        speed: speed,
-        speedRampInUs: speed == old.speed ? old.speedRampInUs : 0,
-        speedRampInSpeed: old.speedRampInSpeed,
-        speedRampInStartSpeed: old.speedRampInStartSpeed,
-        speedRampOutUs: speed == old.speed ? old.speedRampOutUs : 0,
-        speedRampOutSpeed: old.speedRampOutSpeed,
+        speed: old.speed.copyWith(
+          base: speed,
+          rampInUs: speed == old.speed.base ? old.speed.rampInUs : 0,
+          rampOutUs: speed == old.speed.base ? old.speed.rampOutUs : 0,
+        ),
       );
     }
     final edited = replaced.copyWith(
       id: old.id,
       transform: old.transform,
       volume: old.volume,
-      fadeInUs: old.fadeInUs,
-      fadeOutUs: old.fadeOutUs,
+      fades: old.fades,
     );
     if (slot.isAudio) {
       // Keeps its start; a longer piece pushes the following audios.

@@ -1,9 +1,7 @@
+import '../../../core/features/klipo_feature.dart' show TimelineRowKind;
 import '../../domain/project_edits.dart';
 import 'timeline_constants.dart';
 import 'timeline_layout.dart';
-
-/// Which "add" button a tap on an empty row stands for.
-enum AddTarget { audio, text, image }
 
 /// What a tap on the timeline means.
 sealed class TapTarget {
@@ -19,7 +17,7 @@ class TapSelect extends TapTarget {
 /// The tap hit an empty row, which is its own add button.
 class TapAdd extends TapTarget {
   const TapAdd(this.target);
-  final AddTarget target;
+  final TimelineRowKind target;
 }
 
 /// The tap hit nothing: it clears the selection.
@@ -69,7 +67,9 @@ abstract final class TimelineHitTest {
           (cell.images ? layout.imageLaneCount : layout.textLaneCount) == 0;
       if (index >= 0) return TapSelect(project.overlays[index].id);
       if (emptyRow && onPlaceholder(layout, x, trimming: trimming)) {
-        return TapAdd(cell.images ? AddTarget.image : AddTarget.text);
+        return TapAdd(
+          cell.images ? TimelineRowKind.image : TimelineRowKind.text,
+        );
       }
       return const TapClear();
     }
@@ -89,7 +89,7 @@ abstract final class TimelineHitTest {
       if (onAudios &&
           project.audios.isEmpty &&
           onPlaceholder(layout, x, trimming: trimming)) {
-        return const TapAdd(AddTarget.audio);
+        return const TapAdd(TimelineRowKind.audio);
       }
       return const TapClear();
     }

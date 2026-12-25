@@ -78,8 +78,8 @@ extension ProjectQueries on Project {
     double? speed;
     for (final clip in clips) {
       if (clip.isImage) continue;
-      if (speed != null && clip.speed != speed) return null;
-      speed = clip.speed;
+      if (speed != null && clip.speed.base != speed) return null;
+      speed = clip.speed.base;
     }
     return speed;
   }

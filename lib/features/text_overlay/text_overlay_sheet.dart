@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../application/overlay_text_layout.dart';
-import '../../domain/overlay.dart';
-import 'editor_panel.dart';
+import '../../editor/application/overlay_text_layout.dart';
+import '../../editor/domain/overlay.dart';
+import '../../editor/presentation/widgets/editor_panel.dart';
 
 /// Swatches for the text and for its background box (ARGB).
 const _textColors = [

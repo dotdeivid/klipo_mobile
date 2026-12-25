@@ -1,5 +1,10 @@
+import 'clip_fades.dart';
+import 'clip_speed.dart';
 import 'clip_transform.dart';
 import 'speed_curve.dart';
+
+export 'clip_fades.dart';
+export 'clip_speed.dart';
 
 /// A trimmed range of a source video, a still picture shown for a while, or
 /// the sound of a source when it is an audio of the project. Times are in
@@ -14,16 +19,11 @@ import 'speed_curve.dart';
 /// its rotation).
 /// [volume] scales the clip's own sound: 0 silences it, 1 keeps it, up to
 /// [maxClipVolume].
-/// [speed] plays the range faster (above 1) or slower, so the clip lasts
-/// [durationUs] on the timeline; [startUs], [endUs] and the limits stay in
-/// source time.
-/// [speedRampInUs] ramps the speed from [speedRampInStartSpeed] (1x, unless
-/// the clip is the second part of a split inside a ramp) to
-/// [speedRampInSpeed] at the start, and [speedRampOutUs] from the body speed to [speedRampOutSpeed] at
-/// the end, in timeline time (see [SpeedCurve]); 0 means no ramp. The ramp in's
-/// speed takes priority over the general [speed] for the body of the clip.
-/// [fadeInUs] and [fadeOutUs] fade the clip from and to black and silence, in
-/// timeline time; together they never exceed [durationUs].
+/// [speed] plays the range faster (above 1) or slower, with optional ramps,
+/// so the clip lasts [durationUs] on the timeline; [startUs], [endUs] and the
+/// limits stay in source time (see [ClipSpeed]).
+/// [fades] fade the clip from and to black and silence, in timeline time;
+/// together they never exceed [durationUs].
 /// [timelineStartUs] is where an audio starts on the timeline; audios sit
 /// anywhere on their row. Video clips play back to back, so it stays 0.
 /// Immutable: editing operations always return new instances.
@@ -41,14 +41,8 @@ class Clip {
     this.volume = 1,
     this.name,
     this.isImage = false,
-    this.fadeInUs = 0,
-    this.fadeOutUs = 0,
-    this.speed = 1,
-    this.speedRampInUs = 0,
-    this.speedRampInSpeed = 1,
-    this.speedRampInStartSpeed = 1,
-    this.speedRampOutUs = 0,
-    this.speedRampOutSpeed = 1,
+    this.fades = ClipFades.none,
+    this.speed = ClipSpeed.none,
     this.timelineStartUs = 0,
   }) : limitEndUs = limitEndUs ?? sourceDurationUs {
     if (limitStartUs < 0 ||
@@ -59,28 +53,10 @@ class Clip {
         this.limitEndUs > sourceDurationUs ||
         volume < 0 ||
         volume > maxClipVolume ||
-        speed < minClipSpeed ||
-        speed > maxClipSpeed ||
-        fadeInUs < 0 ||
-        fadeOutUs < 0 ||
-        speedRampInUs < 0 ||
-        speedRampOutUs < 0 ||
-        speedRampInSpeed < minClipSpeed ||
-        speedRampInSpeed > maxClipSpeed ||
-        speedRampInStartSpeed < minClipSpeed ||
-        speedRampInStartSpeed > maxClipSpeed ||
-        speedRampOutSpeed < minClipSpeed ||
-        speedRampOutSpeed > maxClipSpeed ||
-        SpeedCurve.rampsSourceUs(
-              speed: speed,
-              inUs: speedRampInUs,
-              inSpeed: speedRampInSpeed,
-              inStartSpeed: speedRampInStartSpeed,
-              outUs: speedRampOutUs,
-              outSpeed: speedRampOutSpeed,
-            ) >
-            endUs - startUs + 1 ||
-        fadeInUs + fadeOutUs > durationUs) {
+        !speed.isInRange ||
+        !fades.isNonNegative ||
+        !speed.fitsIn(endUs - startUs) ||
+        !fades.fitsIn(durationUs)) {
       throw ArgumentError(
         'Invalid range [$startUs, $endUs] within [$limitStartUs, '
         '${this.limitEndUs}] of a $sourceDurationUs us source',
@@ -120,14 +96,8 @@ class Clip {
   final String? name;
 
   final bool isImage;
-  final int fadeInUs;
-  final int fadeOutUs;
-  final double speed;
-  final int speedRampInUs;
-  final double speedRampInSpeed;
-  final double speedRampInStartSpeed;
-  final int speedRampOutUs;
-  final double speedRampOutSpeed;
+  final ClipFades fades;
+  final ClipSpeed speed;
 
   /// Where the audio starts on the timeline (always 0 for a video clip).
   final int timelineStartUs;
@@ -139,15 +109,7 @@ class Clip {
   int get durationUs => curve.durationUs;
 
   /// How the speed varies along the clip.
-  late final SpeedCurve curve = SpeedCurve(
-    sourceSpanUs: sourceSpanUs,
-    speed: speed,
-    rampInUs: speedRampInUs,
-    rampInSpeed: speedRampInSpeed,
-    rampInStartSpeed: speedRampInStartSpeed,
-    rampOutUs: speedRampOutUs,
-    rampOutSpeed: speedRampOutSpeed,
-  );
+  late final SpeedCurve curve = speed.curveFor(sourceSpanUs);
 
   /// Source time, from [startUs], covered by [timelineUs] of this clip.
   int sourceOffset(int timelineUs) => curve.sourceAt(timelineUs);
@@ -160,7 +122,8 @@ class Clip {
 
   /// Source seconds per timeline second on average: [speed] unless ramps
   /// change it. Used to draw source time on the timeline.
-  double get averageSpeed => curve.hasRamps ? sourceSpanUs / durationUs : speed;
+  double get averageSpeed =>
+      curve.hasRamps ? sourceSpanUs / durationUs : speed.base;
 
   Clip copyWith({
     String? id,
@@ -170,50 +133,17 @@ class Clip {
     int? limitEndUs,
     ClipTransform? transform,
     double? volume,
-    int? fadeInUs,
-    int? fadeOutUs,
-    double? speed,
-    int? speedRampInUs,
-    double? speedRampInSpeed,
-    double? speedRampInStartSpeed,
-    int? speedRampOutUs,
-    double? speedRampOutSpeed,
+    ClipFades? fades,
+    ClipSpeed? speed,
     int? timelineStartUs,
   }) {
     final start = startUs ?? this.startUs;
     final end = endUs ?? this.endUs;
-    final newSpeed = speed ?? this.speed;
-    var fadeIn = fadeInUs ?? this.fadeInUs;
-    var fadeOut = fadeOutUs ?? this.fadeOutUs;
-    // A shorter clip shortens its fades in the same proportion.
-    final span = end - start;
-    // Ramps that no longer fit shrink in the same proportion too.
-    final inSpeed = speedRampInSpeed ?? this.speedRampInSpeed;
-    final inStartSpeed = speedRampInStartSpeed ?? this.speedRampInStartSpeed;
-    final outSpeed = speedRampOutSpeed ?? this.speedRampOutSpeed;
-    final (rampIn, rampOut) = SpeedCurve.clampRamps(
-      sourceSpanUs: span,
-      speed: newSpeed,
-      inUs: speedRampInUs ?? this.speedRampInUs,
-      inSpeed: inSpeed,
-      inStartSpeed: inStartSpeed,
-      outUs: speedRampOutUs ?? this.speedRampOutUs,
-      outSpeed: outSpeed,
+    // A shorter clip shortens its ramps and fades in the same proportion.
+    final newSpeed = (speed ?? this.speed).fitTo(end - start);
+    final newFades = (fades ?? this.fades).fitTo(
+      newSpeed.curveFor(end - start).durationUs,
     );
-    final length = SpeedCurve(
-      sourceSpanUs: span,
-      speed: newSpeed,
-      rampInUs: rampIn,
-      rampInSpeed: inSpeed,
-      rampInStartSpeed: inStartSpeed,
-      rampOutUs: rampOut,
-      rampOutSpeed: outSpeed,
-    ).durationUs;
-    if (fadeIn + fadeOut > length) {
-      final scale = length / (fadeIn + fadeOut);
-      fadeIn = (fadeIn * scale).floor();
-      fadeOut = (fadeOut * scale).floor();
-    }
     return Clip(
       id: id ?? this.id,
       sourceUri: sourceUri,
@@ -227,15 +157,8 @@ class Clip {
       volume: volume ?? this.volume,
       name: name,
       isImage: isImage,
-      fadeInUs: fadeIn,
-      fadeOutUs: fadeOut,
+      fades: newFades,
       speed: newSpeed,
-      speedRampInUs: rampIn,
-      // A ramp that is off keeps no speed.
-      speedRampInSpeed: rampIn > 0 ? inSpeed : 1,
-      speedRampInStartSpeed: rampIn > 0 ? inStartSpeed : 1,
-      speedRampOutUs: rampOut,
-      speedRampOutSpeed: rampOut > 0 ? outSpeed : 1,
       timelineStartUs: timelineStartUs ?? this.timelineStartUs,
     );
   }
@@ -255,14 +178,8 @@ class Clip {
       other.volume == volume &&
       other.name == name &&
       other.isImage == isImage &&
-      other.fadeInUs == fadeInUs &&
-      other.fadeOutUs == fadeOutUs &&
+      other.fades == fades &&
       other.speed == speed &&
-      other.speedRampInUs == speedRampInUs &&
-      other.speedRampInSpeed == speedRampInSpeed &&
-      other.speedRampInStartSpeed == speedRampInStartSpeed &&
-      other.speedRampOutUs == speedRampOutUs &&
-      other.speedRampOutSpeed == speedRampOutSpeed &&
       other.timelineStartUs == timelineStartUs;
 
   @override
@@ -279,14 +196,8 @@ class Clip {
     volume,
     name,
     isImage,
-    fadeInUs,
-    fadeOutUs,
+    fades,
     speed,
-    speedRampInUs,
-    speedRampInSpeed,
-    speedRampInStartSpeed,
-    speedRampOutUs,
-    speedRampOutSpeed,
     timelineStartUs,
   ]);
 
@@ -296,10 +207,6 @@ class Clip {
 
 /// Loudest a clip can be made: twice its original volume.
 const maxClipVolume = 2.0;
-
-/// Slowest and fastest a clip can play.
-const minClipSpeed = 0.25;
-const maxClipSpeed = 4.0;
 
 /// Longest a picture can be stretched.
 const maxImageDurationUs = 3600 * 1000000;

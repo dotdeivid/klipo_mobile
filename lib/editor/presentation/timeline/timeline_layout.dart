@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../../../core/features/klipo_feature.dart' show TimelineRowKind;
 import '../../application/editor_controller.dart';
 import '../../domain/clip.dart';
 import '../../domain/project.dart';
@@ -68,6 +69,7 @@ class TimelineLayout {
     required Project project,
     required this.pxPerSecond,
     required this.tileExtentPx,
+    required this.rows,
     this.trim,
   }) : project = trim?.base ?? project,
        _draft = project,
@@ -85,6 +87,10 @@ class TimelineLayout {
   final TrimSession? trim;
   final int stepUs;
 
+  /// The rows shown under the strip, top to bottom. A kind that is not here
+  /// has no row: nothing of it is drawn or hit, and the others close the gap.
+  final List<TimelineRowKind> rows;
+
   double get pxPerUs => pxPerSecond / 1e6;
 
   /// Lane of every overlay of [project] inside its own row (texts and
@@ -98,17 +104,53 @@ class TimelineLayout {
 
   int get imageLaneCount => _rowLanes.imageLaneCount;
 
-  double get audioTop => TimelineMetrics.audioTop;
+  late final ({Map<TimelineRowKind, double> tops, double height}) _plan =
+      _layOutRows();
 
-  double get textRowTop => TimelineMetrics.textRowTop;
+  Map<TimelineRowKind, double> get _tops => _plan.tops;
 
-  double get imageRowTop => TimelineMetrics.imageRowTopFor(textLaneCount);
+  /// Height of the whole timeline.
+  double get height => _plan.height;
 
-  double get height => TimelineMetrics.heightFor(textLaneCount, imageLaneCount);
+  ({Map<TimelineRowKind, double> tops, double height}) _layOutRows() {
+    final tops = <TimelineRowKind, double>{};
+    var top = TimelineMetrics.firstRowTop;
+    for (final kind in rows) {
+      tops[kind] = top;
+      top += _heightOf(kind) + TimelineMetrics.rowGapPx;
+    }
+    return (tops: tops, height: top);
+  }
+
+  double _heightOf(TimelineRowKind kind) => switch (kind) {
+    TimelineRowKind.audio => TimelineMetrics.audioHeight,
+    TimelineRowKind.text => TimelineMetrics.overlayRowHeight(textLaneCount),
+    TimelineRowKind.image => TimelineMetrics.overlayRowHeight(imageLaneCount),
+  };
+
+  bool hasRow(TimelineRowKind kind) => _tops.containsKey(kind);
+
+  /// Top and height of the row of [kind], which must be in [rows].
+  double rowTop(TimelineRowKind kind) => _tops[kind]!;
+  double rowHeight(TimelineRowKind kind) => _heightOf(kind);
+
+  double get audioTop => _tops[TimelineRowKind.audio] ?? 0;
+
+  double get textRowTop => _tops[TimelineRowKind.text] ?? 0;
+
+  double get imageRowTop => _tops[TimelineRowKind.image] ?? 0;
+
+  /// The row of overlay [index].
+  TimelineRowKind overlayRowKind(int index) =>
+      isImageOverlay(project.overlays[index])
+      ? TimelineRowKind.image
+      : TimelineRowKind.text;
+
+  /// Whether overlay [index] has a row to be drawn in.
+  bool overlayHasRow(int index) => hasRow(overlayRowKind(index));
 
   /// Top of the row that holds overlay [index].
-  double overlayRowTop(int index) =>
-      isImageOverlay(project.overlays[index]) ? imageRowTop : textRowTop;
+  double overlayRowTop(int index) => rowTop(overlayRowKind(index));
 
   /// Left and width of overlay [index] in px; the dragged one shows its
   /// edited range.
@@ -142,9 +184,13 @@ class TimelineLayout {
   /// Row and lane under [localY] (widget space), or null when it is not on
   /// a lane of the text or picture row.
   ({bool images, int lane})? overlayLaneAt(double localY) {
-    final texts = _laneIn(localY, textRowTop, textLaneCount);
+    final texts = hasRow(TimelineRowKind.text)
+        ? _laneIn(localY, textRowTop, textLaneCount)
+        : null;
     if (texts != null) return (images: false, lane: texts);
-    final images = _laneIn(localY, imageRowTop, imageLaneCount);
+    final images = hasRow(TimelineRowKind.image)
+        ? _laneIn(localY, imageRowTop, imageLaneCount)
+        : null;
     return images == null ? null : (images: true, lane: images);
   }
 
@@ -163,7 +209,9 @@ class TimelineLayout {
 
   /// Whether [localY] is on the audio row.
   bool onAudioRow(double localY) =>
-      localY >= audioTop && localY <= audioTop + TimelineMetrics.audioHeight;
+      hasRow(TimelineRowKind.audio) &&
+      localY >= audioTop &&
+      localY <= audioTop + TimelineMetrics.audioHeight;
 
   double get totalWidthPx => project.durationUs * pxPerUs;
 

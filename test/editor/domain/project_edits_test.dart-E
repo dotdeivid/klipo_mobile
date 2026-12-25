@@ -1,0 +1,662 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:klipo_mobile/editor/domain/clip.dart';
+import 'package:klipo_mobile/editor/domain/canvas_format.dart';
+import 'package:klipo_mobile/editor/domain/project.dart';
+import 'package:klipo_mobile/editor/domain/project_edits.dart';
+
+import '../../helpers/clip_faker.dart';
+
+void main() {
+  // Clip "a" shows [2s, 8s] of a 10 s source.
+  Clip trimmed() => fakeClip(id: 'a', startUs: 2000000, endUs: 8000000);
+
+  test('trimStart and trimEnd trim, recover and clamp to the source', () {
+    final original = trimmed();
+    final project = Project([original]);
+    final cases = <String, (Project, int, int)>{
+      'start inward': (project.trimStart('a', 3000000), 3000000, 8000000),
+      'start outward recovers': (
+        project.trimStart('a', 500000),
+        500000,
+        8000000,
+      ),
+      'start stops at source start': (project.trimStart('a', -9), 0, 8000000),
+      'start keeps the minimum length': (
+        project.trimStart('a', 9000000),
+        8000000 - minClipDurationUs,
+        8000000,
+      ),
+      'end inward': (project.trimEnd('a', 7000000), 2000000, 7000000),
+      'end outward recovers': (project.trimEnd('a', 9500000), 2000000, 9500000),
+      'end stops at source end': (
+        project.trimEnd('a', 99000000),
+        2000000,
+        10000000,
+      ),
+      'end keeps the minimum length': (
+        project.trimEnd('a', 0),
+        2000000,
+        2000000 + minClipDurationUs,
+      ),
+    };
+    for (final MapEntry(key: name, value: (result, start, end))
+        in cases.entries) {
+      expect(result.clips.single.startUs, start, reason: name);
+      expect(result.clips.single.endUs, end, reason: name);
+    }
+    expect(identical(project.trimStart('missing', 0), project), isTrue);
+    expect(identical(project.trimEnd('a', 8000000), project), isTrue);
+    expect(
+      (original.startUs, original.endUs),
+      (2000000, 8000000),
+      reason: 'original untouched',
+    );
+  });
+
+  test('splitAt cuts inside a clip and refuses edges', () {
+    // Timeline: "a" = [0, 6s), "b" = [6s, 16s].
+    final project = Project([trimmed(), fakeClip(id: 'b')]);
+    final split = project.splitAt(1500000, newId: () => 'a2');
+    expect(split.clips.map((c) => c.id), ['a', 'a2', 'b']);
+    expect((split.clips[0].startUs, split.clips[0].endUs), (2000000, 3500000));
+    expect((split.clips[1].startUs, split.clips[1].endUs), (3500000, 8000000));
+    expect(split.clips[1].sourceUri, split.clips[0].sourceUri);
+    expect(split.durationUs, project.durationUs);
+    expect(
+      (split.clips[0].limitEndUs, split.clips[1].limitStartUs),
+      (3500000, 3500000),
+      reason: 'each part is bounded by the cut',
+    );
+    final regrown = split.trimEnd('a', 9000000).trimStart('a2', 0);
+    expect(
+      (regrown.clips[0].endUs, regrown.clips[1].startUs),
+      (3500000, 3500000),
+      reason: 'trims cannot grow a part past the cut',
+    );
+
+    final noOps = <String, int>{
+      'start of timeline': 0,
+      'on the cut between clips': 6000000,
+      'end of timeline': 16000000,
+      'too close to a clip start': 6000000 + minClipDurationUs - 1,
+      'too close to a clip end': 6000000 - minClipDurationUs + 1,
+    };
+    for (final MapEntry(key: name, value: position) in noOps.entries) {
+      expect(
+        identical(project.splitAt(position), project),
+        isTrue,
+        reason: name,
+      );
+    }
+  });
+
+  test('remove deletes a clip without leaving gaps', () {
+    final project = Project([
+      fakeClip(id: 'a'),
+      fakeClip(id: 'b', startUs: 1000000, endUs: 4000000),
+      fakeClip(id: 'c'),
+    ]);
+    final removed = project.remove('b');
+    expect(removed.clips.map((c) => c.id), ['a', 'c']);
+    expect(removed.durationUs, 20000000);
+    expect(removed.locate(10000000)?.clipIndex, 1, reason: '"c" moved back');
+    expect(identical(project.remove('missing'), project), isTrue);
+    final single = Project([fakeClip(id: 'only')]);
+    expect(
+      identical(single.remove('only'), single),
+      isTrue,
+      reason: 'last clip',
+    );
+  });
+
+  test('sourceAt and positionOf keep a frame across trims', () {
+    final first = fakeClip(id: 'a', endUs: 4000000);
+    final second = fakeClip(id: 'b', startUs: 2000000, endUs: 8000000);
+    final project = Project([first, second]);
+    // 5 s on the timeline is 1 s into "b", i.e. its source at 3 s.
+    final point = project.sourceAt(5000000)!;
+    expect((point.clipId, point.sourceUs), ('b', 3000000));
+
+    final cases = <String, (Project, int?)>{
+      'earlier clip trimmed: frame moves with it': (
+        project.trimStart('a', 1000000),
+        4000000,
+      ),
+      'own clip trimmed before the frame': (
+        project.trimStart('b', 2500000),
+        4500000,
+      ),
+      'frame trimmed away: closest kept frame': (
+        project.trimStart('b', 3500000),
+        4000000,
+      ),
+      'frame trimmed from the end: last frame': (
+        project.trimEnd('b', 2500000),
+        4499000,
+      ),
+      'clip removed': (project.remove('b'), null),
+    };
+    for (final MapEntry(key: name, value: (edited, expected))
+        in cases.entries) {
+      expect(edited.positionOf(point), expected, reason: name);
+    }
+  });
+
+  test('edits keep the project canvas', () {
+    final project = Project([fakeClip(id: 'a')], CanvasFormat.portrait9x16);
+    final edited = <String, Project>{
+      'trimStart': project.trimStart('a', 1000000),
+      'trimEnd': project.trimEnd('a', 9000000),
+      'splitAt': project.splitAt(5000000, newId: () => 'b'),
+    };
+    for (final MapEntry(key: name, value: result) in edited.entries) {
+      expect(result.canvas, CanvasFormat.portrait9x16, reason: name);
+    }
+  });
+
+  test('append adds clips at the end', () {
+    final first = fakeClip(id: 'a', endUs: 4000000);
+    final project = Project([first], CanvasFormat.square);
+    final added = [fakeClip(id: 'b'), fakeClip(id: 'c')];
+
+    final appended = project.append(added);
+    expect(appended.clips.map((c) => c.id), ['a', 'b', 'c']);
+    expect(appended.durationUs, 24000000);
+    expect(appended.canvas, CanvasFormat.square);
+    expect(project.append([]).clips, project.clips);
+  });
+
+  test('setVolume changes the sound of one clip', () {
+    final project = Project([fakeClip(id: 'a'), fakeClip(id: 'b')]);
+    final cases = <String, (double, double)>{
+      'lower': (0.4, 0.4),
+      'zero silences': (0, 0),
+      'louder is capped': (5, maxClipVolume),
+      'never negative': (-1, 0),
+    };
+    for (final MapEntry(key: name, value: (requested, expected))
+        in cases.entries) {
+      final edited = project.setVolume('a', requested);
+      expect(edited.clips.first.volume, expected, reason: name);
+      expect(edited.clips.last, project.clips.last, reason: '$name: b intact');
+    }
+    expect(
+      identical(project.setVolume('a', 1), project),
+      isTrue,
+      reason: 'no change returns the same project',
+    );
+  });
+
+  test('audio edits change only the audio row', () {
+    // Video: one 10 s clip. Audios: m [0, 6s) then n [6s, 10s).
+    final project = Project([fakeClip(id: 'v')]).appendAudios([
+      fakeClip(id: 'm', sourceDurationUs: 6000000, name: 'Song'),
+      fakeClip(id: 'n', sourceDurationUs: 4000000),
+    ]);
+    final cases = <String, (Project, List<(String, int, int)>)>{
+      'split cuts the audio under the position': (
+        project.splitAudioAt(2000000, newId: () => 'm2'),
+        [('m', 0, 2000000), ('m2', 2000000, 6000000), ('n', 0, 4000000)],
+      ),
+      'split on a cut does nothing': (
+        project.splitAudioAt(6000000),
+        [('m', 0, 6000000), ('n', 0, 4000000)],
+      ),
+      'trim works on audios': (
+        project.trimEnd('m', 3000000),
+        [('m', 0, 3000000), ('n', 0, 4000000)],
+      ),
+      'every audio can be removed': (project.remove('m').remove('n'), []),
+    };
+    for (final MapEntry(key: name, value: (edited, expected))
+        in cases.entries) {
+      expect(
+        edited.audios.map((a) => (a.id, a.startUs, a.endUs)),
+        expected,
+        reason: name,
+      );
+      expect(edited.clips, project.clips, reason: '$name: video intact');
+    }
+    final louder = project.setVolume('n', 1.5);
+    expect(louder.audios.last.volume, 1.5);
+    expect(louder.audios.first.name, 'Song');
+    expect(project.remove('v'), same(project), reason: 'last video stays');
+  });
+
+  test('audios sit at their start; edits leave gaps and push as needed', () {
+    // Audios of 3 s each: a [0,3), b [3,6), c [8,11) after moving it.
+    final project = Project([fakeClip(id: 'v')])
+        .appendAudios([
+          for (final id in ['a', 'b', 'c'])
+            fakeClip(id: id, sourceDurationUs: 3000000),
+        ])
+        .moveAudio('c', 8000000);
+    List<(String, int)> row(Project p) => [
+      for (final a in p.audios) (a.id, a.timelineStartUs),
+    ];
+    expect(row(project), [('a', 0), ('b', 3000000), ('c', 8000000)]);
+    expect(project.audiosDurationUs, 11000000);
+    expect(project.audioStartUs(2), 8000000);
+
+    final cases = <String, (Project, List<(String, int)>)>{
+      'remove leaves a gap': (project.remove('b'), [('a', 0), ('c', 8000000)]),
+      'move into free space moves nothing else': (
+        project.moveAudio('b', 5000000),
+        [('a', 0), ('b', 5000000), ('c', 8000000)],
+      ),
+      'move pushing a neighbour cascades only as far as it touches': (
+        project.moveAudio('a', 6000000),
+        [('b', 3000000), ('a', 6000000), ('c', 9000000)],
+      ),
+      'move is clamped to 0 and past the end is free': (
+        project.moveAudio('b', -5).moveAudio('c', 20000000),
+        [('b', 0), ('a', 3000000), ('c', 20000000)],
+      ),
+      'move inside the previous piece goes to its end': (
+        project.moveAudio('c', 4000000),
+        [('a', 0), ('b', 3000000), ('c', 6000000)],
+      ),
+      'move before the next pushes it, the rest stay': (
+        project.moveAudio('a', 2000000),
+        [('a', 2000000), ('b', 5000000), ('c', 8000000)],
+      ),
+      'duplicate pushes what follows just as needed': (
+        project.duplicate('b', newId: () => 'b2'),
+        [('a', 0), ('b', 3000000), ('b2', 6000000), ('c', 9000000)],
+      ),
+      'duplicate into free space moves nothing': (
+        project.duplicate('c', newId: () => 'c2'),
+        [('a', 0), ('b', 3000000), ('c', 8000000), ('c2', 11000000)],
+      ),
+      'split puts the second part where the first ends': (
+        project.splitAudioAt(9000000, newId: () => 'c2'),
+        [('a', 0), ('b', 3000000), ('c', 8000000), ('c2', 9000000)],
+      ),
+      'split on a gap does nothing': (
+        project.splitAudioAt(7000000),
+        row(project),
+      ),
+      'trim start keeps the right end': (
+        project.trimStart('c', 1000000),
+        [('a', 0), ('b', 3000000), ('c', 9000000)],
+      ),
+      'trim start recovers up to the previous end': (
+        project.trimStart('c', 1000000).trimStart('c', 0),
+        [('a', 0), ('b', 3000000), ('c', 8000000)],
+      ),
+      'replace keeps the start (a shorter file leaves a gap)': (
+        project.replaceSource(
+          'b',
+          fakeClip(id: 'x', sourceDurationUs: 2000000),
+        ),
+        [('a', 0), ('b', 3000000), ('c', 8000000)],
+      ),
+    };
+    for (final MapEntry(key: name, value: (edited, expected))
+        in cases.entries) {
+      expect(row(edited), expected, reason: name);
+      expect(edited.clips, project.clips, reason: '$name: video intact');
+    }
+
+    // Trims stop at the neighbours: b ends where c starts.
+    final blocked = project.moveAudio('c', 6000000);
+    expect(blocked.audioTrimLimits(1), (floorUs: 3000000, ceilingUs: 6000000));
+    expect(blocked.trimEnd('b', 1000000).audios[1].durationUs, 1000000);
+    expect(
+      blocked.trimEnd('b', 1000000).trimEnd('b', 3000000).audios[1].endUs,
+      3000000,
+    );
+    final shortened = project.trimEnd('b', 1000000).moveAudio('c', 4000000);
+    expect(
+      shortened.trimEnd('b', 3000000).audios[1].durationUs,
+      1000000,
+      reason: 'the end cannot pass the next start',
+    );
+    expect(blocked.trimStart('c', -1000000), same(blocked));
+    expect(
+      project
+          .splitAudioAt(1000000, newId: () => 'a2')
+          .trimEnd('a', 3000000)
+          .audios
+          .first
+          .endUs,
+      1000000,
+      reason: 'a split part cannot recover past the cut',
+    );
+    expect(project.locateAudio(7000000), isNull, reason: 'a gap');
+    expect(project.locateAudio(9000000)?.clipIndex, 2);
+  });
+
+  test('fades fit the clip and stay at its edges', () {
+    // A 10 s video and a 3 s picture.
+    final project = Project([
+      fakeClip(id: 'v'),
+      fakeClip(id: 'p', isImage: true),
+    ]).setFades('v', fadeInUs: 4000000, fadeOutUs: 4000000);
+    final cases = <String, (Project, String, (int, int))>{
+      'fades are kept': (project, 'v', (4000000, 4000000)),
+      'a fade never passes the other': (
+        project.setFades('v', fadeOutUs: 9000000),
+        'v',
+        (4000000, 6000000),
+      ),
+      'a trim shortens both fades alike': (
+        project.trimEnd('v', 4000000),
+        'v',
+        (2000000, 2000000),
+      ),
+      'the first piece keeps the fade in': (
+        project.splitAt(5000000, newId: () => 'v2'),
+        'v',
+        (4000000, 0),
+      ),
+      'the second piece keeps the fade out': (
+        project.splitAt(5000000, newId: () => 'v2'),
+        'v2',
+        (0, 4000000),
+      ),
+    };
+    for (final MapEntry(key: name, value: (edited, id, expected))
+        in cases.entries) {
+      final clip = edited.findClip(id)!;
+      expect((clip.fadeInUs, clip.fadeOutUs), expected, reason: name);
+    }
+
+    // Pieces of a picture can still be stretched, unlike a video's.
+    final split = project.splitAt(11000000, newId: () => 'p2');
+    expect(
+      [
+        for (final clip in split.clips.skip(1))
+          (clip.isImage, clip.limitStartUs, clip.limitEndUs),
+      ],
+      [(true, 0, maxImageDurationUs), (true, 0, maxImageDurationUs)],
+    );
+    expect(split.trimEnd('p', 20000000).clips[1].durationUs, 20000000);
+  });
+
+  test('speed, duplicate and move rearrange the strip', () {
+    // A 10 s video, a 3 s picture and a 4 s video.
+    final project = Project([
+      fakeClip(id: 'a'),
+      fakeClip(id: 'p', isImage: true),
+      fakeClip(id: 'b', sourceDurationUs: 4000000),
+    ]);
+    String strip(Project p) => p.clips.map((c) => c.id).join();
+
+    final fast = project.setSpeed('a', 2);
+    expect(
+      (fast.clips.first.durationUs, fast.clips.first.endUs, fast.durationUs),
+      (5000000, 10000000, 12000000),
+      reason: 'a faster clip lasts less and keeps its source range',
+    );
+    expect(project.setSpeed('p', 2), same(project), reason: 'pictures');
+    expect(project.setSpeed('a', 9).clips.first.speed, maxClipSpeed);
+    expect(
+      fast
+          .splitAt(2000000, newId: () => 'a2')
+          .clips
+          .take(2)
+          .map((c) => (c.startUs, c.endUs, c.durationUs)),
+      [(0, 4000000, 2000000), (4000000, 10000000, 3000000)],
+      reason: '2 s of a 2x clip are 4 s of its source',
+    );
+    expect(
+      fast.positionOf(fast.sourceAt(3000000)!),
+      3000000,
+      reason: 'source points round trip through the speed',
+    );
+
+    // At 0.25x a trim may keep 100 ms of the timeline, but never less than
+    // 100 ms of the source, so a faster speed cannot go below 100 ms either.
+    final short = project
+        .setSpeed('a', 0.25)
+        .trimEnd('a', 0)
+        .setSpeedOfAll(maxClipSpeed);
+    expect(
+      (short.clips.first.sourceSpanUs, short.clips.first.durationUs),
+      (minClipDurationUs, minClipDurationUs),
+      reason: 'a short clip is only sped up while it lasts 100 ms',
+    );
+
+    final all = project.setSpeedOfAll(0.5);
+    expect(
+      [for (final c in all.clips) c.speed],
+      [0.5, 1.0, 0.5],
+      reason: 'every video, not pictures',
+    );
+    expect((all.commonSpeed, fast.commonSpeed), (0.5, null));
+
+    final copied = project.duplicate('p', newId: () => 'q');
+    expect(strip(copied), 'apqb');
+    expect(copied.clips[2].isImage, isTrue);
+
+    final cases = <String, (Project, String)>{
+      'to the start': (project.moveClip('b', 0), 'bap'),
+      'to the end': (project.moveClip('a', 2), 'pba'),
+      'past the end is clamped': (project.moveClip('a', 9), 'pba'),
+      'same place does nothing': (project.moveClip('p', 1), 'apb'),
+    };
+    for (final MapEntry(key: name, value: (moved, expected)) in cases.entries) {
+      expect(strip(moved), expected, reason: name);
+    }
+    expect(project.moveClip('p', 1), same(project));
+  });
+
+  test('replaceSource relinks a clip and keeps its edits', () {
+    // "a" shows [2s, 8s] of a 10 s video at 2x, with volume and fades.
+    final edited = Project([trimmed(), fakeClip(id: 'b')])
+        .setSpeed('a', 2)
+        .setVolume('a', 0.5)
+        .setFades('a', fadeInUs: 500000, fadeOutUs: 500000);
+    Clip video(int durationUs) =>
+        fakeClip(id: 'new', sourceUri: 'moved', sourceDurationUs: durationUs);
+
+    // (source, expected (start, end, speed, length on the timeline)).
+    final cases = <String, (Clip, (int, int, double, int))>{
+      'the same file moved keeps the trim': (
+        video(10000000),
+        (2000000, 8000000, 2.0, 3000000),
+      ),
+      'a longer video keeps the length from the same point': (
+        video(20000000),
+        (2000000, 8000000, 2.0, 3000000),
+      ),
+      'a video too short from that point starts at 0': (
+        video(7000000),
+        (0, 6000000, 2.0, 3000000),
+      ),
+      'a shorter video makes the clip shorter': (
+        video(4000000),
+        (0, 4000000, 2.0, 2000000),
+      ),
+      'a picture keeps the length at its own speed': (
+        fakeClip(id: 'new', sourceUri: 'moved', isImage: true),
+        (0, 3000000, 1.0, 3000000),
+      ),
+    };
+    for (final MapEntry(key: name, value: (source, expected))
+        in cases.entries) {
+      final clip = edited.replaceSource('a', source).clips.first;
+      expect(
+        (clip.startUs, clip.endUs, clip.speed, clip.durationUs),
+        expected,
+        reason: name,
+      );
+      expect(
+        (clip.id, clip.sourceUri, clip.volume, clip.isImage),
+        ('a', 'moved', 0.5, source.isImage),
+        reason: '$name: same clip, new file, same volume',
+      );
+      expect(clip.fadeInUs + clip.fadeOutUs <= clip.durationUs, isTrue);
+    }
+    expect(
+      edited.replaceSource('b', video(4000000)).clips.first,
+      edited.clips.first,
+      reason: 'other clips are untouched',
+    );
+    expect(edited.replaceSource('missing', video(1)), same(edited));
+
+    // An audio showing [1s, 4s] of a 5 s song, relinked or swapped.
+    final withAudio = edited.copyWith(
+      audios: [fakeClip(id: 's', startUs: 1000000, endUs: 4000000)],
+    );
+    Clip song(int durationUs) => fakeClip(
+      id: 'new',
+      sourceUri: 'song',
+      sourceDurationUs: durationUs,
+      name: 'Tema',
+    );
+    final audioCases = <String, (Clip, (int, int))>{
+      'the same song moved keeps the trim': (
+        song(10000000),
+        (1000000, 4000000),
+      ),
+      'another song keeps the length from the same point': (
+        song(20000000),
+        (1000000, 4000000),
+      ),
+    };
+    for (final MapEntry(key: name, value: (source, expected))
+        in audioCases.entries) {
+      final replaced = withAudio.replaceSource('s', source);
+      final audio = replaced.audios.single;
+      expect((audio.startUs, audio.endUs), expected, reason: name);
+      expect(
+        (audio.id, audio.sourceUri, audio.name),
+        ('s', 'song', 'Tema'),
+        reason: '$name: same audio, new file and name',
+      );
+      expect(replaced.clips, withAudio.clips, reason: '$name: clips');
+    }
+  });
+
+  test('speed ramps are clamped and follow splits, trims and speed', () {
+    // 10 s at 2x with 2 s ramps in and out: 6 s on the timeline.
+    final project = Project([fakeClip(id: 'a')])
+        .setSpeed('a', 2)
+        .setSpeedRamps('a', inUs: 2000000, outUs: 2000000);
+    Clip clip(Project p, String id) => p.findClip(id)!;
+    expect(clip(project, 'a').durationUs, 6000000);
+
+    final split = project.splitAt(3000000, newId: () => 'b');
+    final inRampIn = project.splitAt(1000000, newId: () => 'b');
+    final inRampOut = project.splitAt(5000000, newId: () => 'b');
+    final cases = <String, (int actual, int expected)>{
+      // 10 s of source allow 2 * 10 / 3 s of ramp, minus the other ramp.
+      'a ramp too long is clamped': (
+        clip(project.setSpeedRamps('a', inUs: 99000000), 'a').speed.rampInUs,
+        4666666,
+      ),
+      'split: the first part keeps the ramp in': (
+        clip(split, 'a').speed.rampInUs,
+        2000000,
+      ),
+      'split: the first part loses the ramp out': (
+        clip(split, 'a').speed.rampOutUs,
+        0,
+      ),
+      'split: the second part keeps the ramp out': (
+        clip(split, 'b').speed.rampOutUs,
+        2000000,
+      ),
+      'split: the second part loses the ramp in': (
+        clip(split, 'b').speed.rampInUs,
+        0,
+      ),
+      'a trim shrinks ramps that no longer fit': (
+        clip(project.trimEnd('a', 3000000), 'a').speed.rampInUs,
+        1000000,
+      ),
+      'the ramp in governs the body over the general speed': (
+        clip(project.setSpeed('a', 1), 'a').durationUs,
+        6000000,
+      ),
+      'a ramp out speed is kept': (
+        (clip(
+                  project.setSpeedRamps('a', outSpeed: 0.5),
+                  'a',
+                ).speed.rampOutSpeed *
+                100)
+            .round(),
+        50,
+      ),
+      'a new ramp works at 1x and defaults to 2x': (
+        (clip(
+                  Project([fakeClip(id: 'a')])
+                      .setSpeedRamps('a', inUs: 1000000),
+                  'a',
+                ).speed.rampInSpeed *
+                10)
+            .round(),
+        20,
+      ),
+      'a new ramp out also defaults to 2x': (
+        (clip(
+                  Project([fakeClip(id: 'a')])
+                      .setSpeedRamps('a', outUs: 1000000),
+                  'a',
+                ).speed.rampOutSpeed *
+                10)
+            .round(),
+        20,
+      ),
+      'a ramp that would shrink the clip below the minimum is ignored': (
+        Project([fakeClip(id: 'a', endUs: 150000)])
+            .setSpeedRamps('a', inUs: 100000, inSpeed: 4)
+            .clips
+            .first
+            .durationUs,
+        150000,
+      ),
+      'a split keeps the body speed in the second part': (
+        (clip(split, 'b').speed * 10).round(),
+        20,
+      ),
+      // Cut 1 s into the 2 s ramp in (1x to 2x): the first part keeps that
+      // stretch of the curve, ending at 1.5x.
+      'a cut inside the ramp in ends the first part at the speed there': (
+        (clip(inRampIn, 'a').speed.rampInSpeed * 10).round(),
+        15,
+      ),
+      'a cut inside the ramp in keeps its stretch length': (
+        clip(inRampIn, 'a').durationUs,
+        1000000,
+      ),
+      // The second part carries on the ramp from the speed of the cut (1.5x)
+      // to the body (2x), so the total length does not change.
+      'a cut inside the ramp in leaves the rest of it to the second part': (
+        clip(inRampIn, 'b').speed.rampInUs,
+        1000000,
+      ),
+      'a cut inside the ramp in starts the second part at the speed there': (
+        (clip(inRampIn, 'b').speed.rampInStartSpeed * 10).round(),
+        15,
+      ),
+      'a cut inside the ramp in keeps the total length': (
+        ((clip(inRampIn, 'a').durationUs + clip(inRampIn, 'b').durationUs) /
+                1000)
+            .round(),
+        6000,
+      ),
+      // Cut 1 s into the 2 s ramp out (2x to 1x): both parts follow the curve,
+      // so the total length does not change.
+      'a cut inside the ramp out keeps the total length': (
+        ((clip(inRampOut, 'a').durationUs + clip(inRampOut, 'b').durationUs) /
+                1000)
+            .round(),
+        6000,
+      ),
+      'a cut inside the ramp out starts the second part at the speed there': (
+        (clip(inRampOut, 'b').speed * 10).round(),
+        15,
+      ),
+      'a copy keeps the ramps': (
+        clip(project.duplicate('a', newId: () => 'c'), 'c').speed.rampOutUs,
+        2000000,
+      ),
+    };
+    for (final entry in cases.entries) {
+      expect(entry.value.$1, entry.value.$2, reason: entry.key);
+    }
+  });
+}

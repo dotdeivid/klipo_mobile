@@ -2,9 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/failure_messages.dart';
+import '../../core/features/feature_registry.dart';
 import '../../editor/application/editor_controller.dart';
 import '../application/export_controller.dart';
-import '../domain/export_resolution.dart';
 import '../domain/export_failure.dart';
 import '../domain/export_events.dart';
 
@@ -18,14 +18,18 @@ Future<void> showExportDialog(BuildContext context, WidgetRef ref) async {
   final running = await controller.attachToRunning();
   if (!context.mounted) return;
   if (!running) {
-    final picked = await showDialog<List<ExportResolution>>(
-      context: context,
-      builder: (_) => _ResolutionChooser(
-        nativeShortSide: controller.nativeShortSide(project),
-      ),
-    );
-    if (picked == null || !context.mounted) return;
-    controller.start(project, resolutions: picked);
+    // Without a step that asks, the export is one original-size video.
+    final step = ref.read(featureRegistryProvider).exportStep;
+    if (step == null) {
+      controller.start(project);
+    } else {
+      final picked = await step.choose(
+        context,
+        controller.nativeShortSide(project),
+      );
+      if (picked == null || !context.mounted) return;
+      controller.start(project, resolutions: picked);
+    }
   }
   await showDialog<void>(
     context: context,
@@ -33,76 +37,6 @@ Future<void> showExportDialog(BuildContext context, WidgetRef ref) async {
     builder: (_) => const _ExportDialog(),
   );
   controller.dismiss();
-}
-
-class _ResolutionChooser extends StatefulWidget {
-  const _ResolutionChooser({required this.nativeShortSide});
-
-  final Future<int?> nativeShortSide;
-
-  @override
-  State<_ResolutionChooser> createState() => _ResolutionChooserState();
-}
-
-class _ResolutionChooserState extends State<_ResolutionChooser> {
-  final _selected = {ExportResolution.original};
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder<int?>(
-    future: widget.nativeShortSide,
-    builder: (context, snapshot) {
-      final loading = snapshot.connectionState != ConnectionState.done;
-      final native = snapshot.data;
-      final chosen = [
-        for (final r in ExportResolution.values)
-          if (_selected.contains(r) && isResolutionAvailable(r, native)) r,
-      ];
-      return AlertDialog(
-        title: const Text('Exportar'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final resolution in ExportResolution.values)
-              _option(resolution, native, loading),
-            if (chosen.length > 1) ...[
-              const SizedBox(height: 8),
-              const Text('Se exportan una después de la otra.'),
-            ],
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: loading || chosen.isEmpty
-                ? null
-                : () => Navigator.of(context).pop(chosen),
-            child: const Text('Exportar'),
-          ),
-        ],
-      );
-    },
-  );
-
-  Widget _option(ExportResolution resolution, int? native, bool loading) {
-    final available = !loading && isResolutionAvailable(resolution, native);
-    return CheckboxListTile(
-      contentPadding: EdgeInsets.zero,
-      controlAffinity: ListTileControlAffinity.leading,
-      value: available && _selected.contains(resolution),
-      onChanged: available
-          ? (on) => setState(() {
-              on == true
-                  ? _selected.add(resolution)
-                  : _selected.remove(resolution);
-            })
-          : null,
-      title: Text(resolution.label),
-    );
-  }
 }
 
 class _ExportDialog extends ConsumerStatefulWidget {

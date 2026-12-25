@@ -1,11 +1,11 @@
 import 'dart:math' as math;
 
+import '../../../core/features/klipo_feature.dart' show TimelineRowKind;
 import '../../application/editor_controller.dart';
-import '../../domain/overlay_lanes.dart';
-import '../../domain/project.dart';
 import '../../domain/project_edits.dart';
 import '../../domain/speed_curve.dart';
 import 'timeline_constants.dart';
+import 'timeline_layout.dart';
 
 /// State and math of a trim drag on a selected clip's handle.
 class TrimGesture {
@@ -46,14 +46,15 @@ class TrimGesture {
   /// The handle of the selected clip [selectedClipId] under a point at
   /// [localY] (widget space) and [timelineX] (timeline space), if any.
   static TrimEdge? handleAt({
-    required Project project,
+    required TimelineLayout layout,
     required String? selectedClipId,
-    required double pxPerUs,
     required double localY,
     required double timelineX,
   }) {
     final clipId = selectedClipId;
     if (clipId == null) return null;
+    final project = layout.project;
+    final pxPerUs = layout.pxPerUs;
     final double top;
     final double height;
     final double leftPx;
@@ -61,11 +62,11 @@ class TrimGesture {
     final overlayIndex = project.indexOfOverlay(clipId);
     if (overlayIndex >= 0) {
       final overlay = project.overlays[overlayIndex];
-      final rows = OverlayRowLanes.of(project.overlays);
-      final rowTop = isImageOverlay(overlay)
-          ? TimelineMetrics.imageRowTopFor(rows.textLaneCount)
-          : TimelineMetrics.textRowTop;
-      top = TimelineMetrics.overlayLaneTop(rowTop, rows.lanes[overlayIndex]);
+      if (!layout.overlayHasRow(overlayIndex)) return null;
+      top = TimelineMetrics.overlayLaneTop(
+        layout.overlayRowTop(overlayIndex),
+        layout.overlayLanes[overlayIndex],
+      );
       height = TimelineMetrics.overlayLaneHeight;
       leftPx = overlay.startUs * pxPerUs;
       rightPx = overlay.endUs * pxPerUs;
@@ -74,7 +75,8 @@ class TrimGesture {
       if (clip == null) return null;
       final audioIndex = project.indexOfAudio(clipId);
       final audio = audioIndex >= 0;
-      top = audio ? TimelineMetrics.audioTop : TimelineMetrics.stripTop;
+      if (audio && !layout.hasRow(TimelineRowKind.audio)) return null;
+      top = audio ? layout.audioTop : TimelineMetrics.stripTop;
       height = audio
           ? TimelineMetrics.audioHeight
           : TimelineMetrics.stripHeight;

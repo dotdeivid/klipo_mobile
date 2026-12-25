@@ -1,0 +1,52 @@
+// Shared by the text and picture overlay features: a tap on the preview selects
+// the overlay under the finger (and opens a text's editor). Both declare it with
+// the same id, so it runs once. The overlays themselves are drawn by the core
+// (OverlayLayer), so a project's overlays still show with neither feature.
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/features/klipo_feature.dart';
+import '../../editor/application/editor_controller.dart';
+import '../../editor/application/overlay_geometry.dart';
+import '../../editor/application/playback_controller.dart';
+import '../../core/features/feature_registry.dart';
+import '../../editor/domain/overlay.dart';
+
+final overlayPreviewLayer = PreviewLayer(
+  id: 'overlays',
+  order: 10,
+  builder: (context, ref, canvas) => const SizedBox.shrink(),
+  onTap: (context, ref, point, canvas) {
+    final editor = ref.read(editorProvider);
+    final shown = overlaysAt(
+      editor.project.overlays,
+      ref.read(playbackPositionProvider),
+    );
+    for (final overlay in shown.reversed) {
+      if (!overlayBoxOf(overlay, canvas).contains(point, slop: 12)) continue;
+      if (editor.selectedClipId != overlay.id) {
+        ref.read(editorProvider.notifier).toggleSelection(overlay.id);
+      }
+      // A text opens its editor right away, like in other editors, if the
+      // text feature is there to edit it.
+      if (overlay.content is TextContent) {
+        ref
+            .read(featureRegistryProvider)
+            .toolById('edit_text')
+            ?.onPressed(
+              context,
+              ref,
+              EditorToolContext(
+                kind: EditorContext.textOverlay,
+                idle: true,
+                canDelete: true,
+                selectedId: overlay.id,
+                overlay: overlay,
+              ),
+            );
+      }
+      return true;
+    }
+    return false;
+  },
+);

@@ -1,0 +1,88 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:klipo_mobile/projects/data/project_codec.dart';
+
+void main() {
+  test('a v8 project written by the app encodes back to the same JSON', () {
+    Map<String, Object?> clip({
+      required String id,
+      required Map<String, Object?> extra,
+    }) => {
+      'id': id,
+      'sourceUri': 'content://$id',
+      'sourceDurationUs': 10000000,
+      'sourceAspectRatio': 1.5,
+      'startUs': 1000000,
+      'endUs': 9000000,
+      'limitStartUs': 0,
+      'limitEndUs': 10000000,
+      'volume': 0.5,
+      ...extra,
+      'transform': {
+        'scale': 1.25,
+        'rotationDegrees': 90.0,
+        'offsetX': 0.1,
+        'offsetY': -0.2,
+      },
+    };
+    final json = <String, Object?>{
+      'version': 8,
+      'id': 'p',
+      'updatedAt': '2026-01-02T03:04:05.000Z',
+      'canvas': 'portrait9x16',
+      'videoMuted': true,
+      'clips': [
+        clip(
+          id: 'ramped',
+          extra: {
+            'fadeInUs': 500000,
+            'fadeOutUs': 250000,
+            'speed': 1.5,
+            'speedRampInUs': 1000000,
+            'speedRampInSpeed': 2.0,
+            'speedRampInStartSpeed': 1.5,
+            'speedRampOutUs': 800000,
+            'speedRampOutSpeed': 0.5,
+          },
+        ),
+        clip(id: 'plain', extra: {'image': true}),
+      ],
+      'audios': [
+        clip(
+          id: 'song',
+          extra: {'name': 'song.mp3', 'timelineStartUs': 2000000},
+        ),
+      ],
+      'overlays': [
+        {
+          'id': 't',
+          'startUs': 0,
+          'durationUs': 1000000,
+          'centerX': 0.5,
+          'centerY': 0.25,
+          'scale': 1.0,
+          'rotationDegrees': 15.0,
+          'type': 'text',
+          'text': 'Hi',
+          'font': 'sansSerif',
+          'sizeFraction': 0.1,
+          'color': 0xFFFFFFFF,
+          'background': 0xFF000000,
+        },
+        {
+          'id': 'i',
+          'startUs': 500000,
+          'durationUs': 2000000,
+          'centerX': 0.5,
+          'centerY': 0.5,
+          'scale': 2.0,
+          'rotationDegrees': 0.0,
+          'type': 'image',
+          'sourceUri': 'content://sticker',
+          'aspectRatio': 1.0,
+        },
+      ],
+    };
+
+    expect(ProjectCodec.encode(ProjectCodec.decode(json)), json);
+  });
+}

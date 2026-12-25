@@ -136,3 +136,12 @@ abstract interface class SystemTheme {
   /// Remembers the theme for the next start.
   Future<void> setDarkTheme(bool dark);
 }
+
+/// What the app knows about itself, and a way to open a web page.
+abstract interface class AppInfo {
+  /// Version name and build number.
+  Future<({String name, int build})> version();
+
+  /// Opens [url] outside the app; does nothing if nothing can handle it.
+  Future<void> openUrl(String url);
+}
