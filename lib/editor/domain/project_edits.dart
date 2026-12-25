@@ -72,7 +72,7 @@ extension ProjectEdits on Project {
   /// Moves the start of a clip or audio to [startUs] of its source. Inward trims, outward
   /// recovers trimmed media down to the clip's [Clip.limitStartUs].
   Project trimStart(String clipId, int startUs) => _replace(clipId, (clip) {
-    final maxStartUs = clip.endUs - clip.sourceOffset(minClipDurationUs);
+    final maxStartUs = clip.endUs - _minSpanUs(clip);
     if (maxStartUs < clip.limitStartUs) return clip;
     return clip.copyWith(startUs: startUs.clamp(clip.limitStartUs, maxStartUs));
   });
@@ -80,7 +80,7 @@ extension ProjectEdits on Project {
   /// Moves the end of a clip or audio to [endUs] of its source, up to
   /// [Clip.limitEndUs].
   Project trimEnd(String clipId, int endUs) => _replace(clipId, (clip) {
-    final minEndUs = clip.startUs + clip.sourceOffset(minClipDurationUs);
+    final minEndUs = clip.startUs + _minSpanUs(clip);
     if (minEndUs > clip.limitEndUs) return clip;
     return clip.copyWith(endUs: endUs.clamp(minEndUs, clip.limitEndUs));
   });
@@ -211,10 +211,21 @@ extension ProjectEdits on Project {
   }
 }
 
-/// [clip] at [speed], clamped; a picture keeps its own.
-Clip _withSpeed(Clip clip, double speed) => clip.isImage
-    ? clip
-    : clip.copyWith(speed: speed.clamp(minClipSpeed, maxClipSpeed));
+/// Shortest range of its source [clip] may keep: [minClipDurationUs] both
+/// on the timeline and in the source, so any later speed keeps it playable.
+int _minSpanUs(Clip clip) =>
+    math.max(minClipDurationUs, clip.sourceOffset(minClipDurationUs));
+
+/// [clip] at [speed], clamped so it stays at least [minClipDurationUs]
+/// long; a picture keeps its own.
+Clip _withSpeed(Clip clip, double speed) {
+  if (clip.isImage) return clip;
+  final fastest = math.max(
+    1.0,
+    math.min(maxClipSpeed, clip.sourceSpanUs / minClipDurationUs),
+  );
+  return clip.copyWith(speed: speed.clamp(minClipSpeed, fastest));
+}
 
 /// [track] with a copy of the item at [index] right after it.
 List<Clip> _duplicateIn(List<Clip> track, int index, String Function() newId) {
@@ -244,11 +255,13 @@ List<Clip>? _splitTrack(
   if (location == null) return null;
   final clip = track[location.clipIndex];
   final offsetUs = location.offsetUs;
+  final cutUs = clip.startUs + clip.sourceOffset(offsetUs);
   if (offsetUs < minClipDurationUs ||
-      clip.durationUs - offsetUs < minClipDurationUs) {
+      clip.durationUs - offsetUs < minClipDurationUs ||
+      cutUs - clip.startUs < minClipDurationUs ||
+      clip.endUs - cutUs < minClipDurationUs) {
     return null;
   }
-  final cutUs = clip.startUs + clip.sourceOffset(offsetUs);
   // A picture's pieces can still be stretched freely. The fade in stays at
   // the start and the fade out at the end.
   return [

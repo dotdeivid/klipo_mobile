@@ -211,14 +211,15 @@ class PlaybackController extends Notifier<PlaybackViewState> {
     _scheduleSeek();
   }
 
-  /// Offset, inside the expanded [base] clip, of the frame shown for the
-  /// dragged edge of [clip].
+  /// Timeline offset, inside the expanded [base] clip, of the frame shown
+  /// for the dragged edge of [clip]. Edges are in source time, which the
+  /// clip's speed shortens or stretches on the timeline.
   static int _edgeOffsetUs(Clip base, Clip clip, TrimEdge edge) {
     final sourceUs = switch (edge) {
       TrimEdge.start => clip.startUs,
       TrimEdge.end => math.max(clip.startUs, clip.endUs - 1000),
     };
-    return sourceUs - base.limitStartUs;
+    return base.timelineOffset(sourceUs - base.limitStartUs);
   }
 
   /// Loads [plan] at the timeline [positionUs], or at an explicit [location].
@@ -285,7 +286,11 @@ class PlaybackController extends Notifier<PlaybackViewState> {
         state = state.copyWith(textureId: textureId);
       }).then((_) {
         if (!ref.mounted) return;
-        _load(PlaybackPlan.of(ref.read(editorProvider).project), 0);
+        final project = ref.read(editorProvider).project;
+        final plan = PlaybackPlan.of(project);
+        _load(plan, 0);
+        // A saved project may open with its videos muted.
+        if (project.videoMuted) _setVolumes(plan, true);
       });
 
   Future<void> _enqueue(Future<void> Function() action) {

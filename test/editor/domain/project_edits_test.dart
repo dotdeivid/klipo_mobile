@@ -302,6 +302,18 @@ void main() {
       reason: 'source points round trip through the speed',
     );
 
+    // At 0.25x a trim may keep 100 ms of the timeline, but never less than
+    // 100 ms of the source, so a faster speed cannot go below 100 ms either.
+    final short = project
+        .setSpeed('a', 0.25)
+        .trimEnd('a', 0)
+        .setSpeedOfAll(maxClipSpeed);
+    expect(
+      (short.clips.first.sourceSpanUs, short.clips.first.durationUs),
+      (minClipDurationUs, minClipDurationUs),
+      reason: 'a short clip is only sped up while it lasts 100 ms',
+    );
+
     final all = project.setSpeedOfAll(0.5);
     expect(
       [for (final c in all.clips) c.speed],

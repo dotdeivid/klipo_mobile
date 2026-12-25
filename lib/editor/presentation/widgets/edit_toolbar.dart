@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../application/editor_controller.dart';
 import '../../application/playback_controller.dart';
+import '../../application/reorder_controller.dart';
 import '../../domain/project_edits.dart';
 import '../editor_actions.dart';
 import 'fade_sheet.dart';
@@ -17,9 +18,12 @@ class EditToolbar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final editor = ref.read(editorProvider.notifier);
-    final idle = ref.watch(
-      editorProvider.select((s) => s.trim == null && !s.project.isEmpty),
-    );
+    final reordering = ref.watch(reorderingProvider);
+    final idle =
+        !reordering &&
+        ref.watch(
+          editorProvider.select((s) => s.trim == null && !s.project.isEmpty),
+        );
     final selected = ref.watch(editorProvider.select((s) => s.selectedClipId));
     // Pictures have no sound; a silent clip shows the muted speaker.
     final selectedClip = ref.watch(
@@ -27,24 +31,13 @@ class EditToolbar extends ConsumerWidget {
         (s) => selected == null ? null : s.project.findClip(selected),
       ),
     );
-    final canDelete = ref.watch(editorProvider.select((s) => s.canDelete));
-    final canUndo = ref.watch(editorProvider.select((s) => s.canUndo));
-    final canRedo = ref.watch(editorProvider.select((s) => s.canRedo));
+    final canDelete =
+        !reordering && ref.watch(editorProvider.select((s) => s.canDelete));
 
     final split = _ToolButton(
       icon: Icons.content_cut,
       label: 'Dividir',
       onPressed: idle ? () => _split(context, ref) : null,
-    );
-    final undo = _ToolButton(
-      icon: Icons.undo,
-      label: 'Deshacer',
-      onPressed: canUndo ? editor.undo : null,
-    );
-    final redo = _ToolButton(
-      icon: Icons.redo,
-      label: 'Rehacer',
-      onPressed: canRedo ? editor.redo : null,
     );
 
     final tools = selected == null
@@ -65,8 +58,6 @@ class EditToolbar extends ConsumerWidget {
               onPressed: idle ? () => showSpeedSheet(context, ref, null) : null,
             ),
             split,
-            undo,
-            redo,
           ]
         : [
             split,
@@ -112,15 +103,22 @@ class EditToolbar extends ConsumerWidget {
                   ? () => showFadeSheet(context, ref, selected)
                   : null,
             ),
-            undo,
-            redo,
           ];
 
+    // Spread over the width when the tools fit; scrolls on narrow phones.
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: tools,
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: constraints.maxWidth),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: tools,
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -129,13 +127,17 @@ class EditToolbar extends ConsumerWidget {
     await ref.read(playbackProvider.notifier).pause();
     if (!context.mounted) return;
     final int positionUs = ref.read(playbackPositionProvider);
-    final audio = ref.read(editorProvider).audioSelected;
+    final editorState = ref.read(editorProvider);
+    final audio = editorState.audioSelected;
+    final clipSelected = editorState.selectedClipId != null && !audio;
     final done = ref.read(editorProvider.notifier).splitAt(positionUs);
     if (!done) {
       showEditorMessage(
         context,
         audio
             ? 'Mové el cursor dentro del audio para dividirlo.'
+            : clipSelected
+            ? 'Mové el cursor dentro del clip seleccionado para dividirlo.'
             : 'Mové el cursor dentro de un clip para dividirlo.',
       );
     }
