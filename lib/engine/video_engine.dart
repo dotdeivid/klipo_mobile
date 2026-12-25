@@ -169,6 +169,8 @@ class VideoEngine
     int canvasAspectWidth = 0,
     int canvasAspectHeight = 0,
     List<OverlayMessage> overlays = const [],
+    int targetShortSide = 0,
+    String fileName = '',
   }) => _guard(
     () => _api.startExport(
       clips,
@@ -176,6 +178,8 @@ class VideoEngine
       canvasAspectWidth,
       canvasAspectHeight,
       overlays,
+      targetShortSide,
+      fileName,
     ),
   );
 

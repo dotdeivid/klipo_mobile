@@ -123,6 +123,8 @@ class EngineBridge(
         canvasAspectWidth: Long,
         canvasAspectHeight: Long,
         overlays: List<OverlayMessage>,
+        targetShortSide: Long,
+        fileName: String,
     ) {
         preview?.releaseDecoders()
         onExportStarting()
@@ -139,6 +141,8 @@ class EngineBridge(
                     audios.map { it.toEngineClip() },
                     canvas,
                     overlays.map { it.toEngineOverlay() },
+                    targetShortSide.toInt().takeIf { it > 0 },
+                    fileName.takeIf { it.isNotBlank() },
                 ),
             )
         }

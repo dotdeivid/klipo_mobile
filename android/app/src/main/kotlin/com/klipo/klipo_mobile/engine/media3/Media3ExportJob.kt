@@ -51,6 +51,8 @@ internal class Media3ExportJob(
     private val clips: List<EngineClip>,
     private val audios: List<EngineClip>,
     private val canvas: CanvasAspect?,
+    /** Wanted short side of the output in pixels; null keeps the native size. Never upscales. */
+    private val targetShortSide: Int?,
     private val overlays: List<BitmapOverlay>,
     private val sources: Map<String, SourceFormat>,
     private val outputPath: String,
@@ -181,7 +183,7 @@ internal class Media3ExportJob(
             Mode.REENCODE -> {
                 // Pictures have no bitrate of their own; videos set it.
                 val source = mainSources.maxBy { it.videoBitrate }
-                val bitrate = maxOf(source.videoBitrate, MIN_BITRATE)
+                val bitrate = maxOf((source.videoBitrate * pixelRatio).toInt(), MIN_BITRATE)
                 builder
                     .setVideoMimeType(targetVideoMimeType())
                     .setEncoderFactory(
@@ -279,8 +281,29 @@ internal class Media3ExportJob(
         used.filterNot { it.isImage }.ifEmpty { used }
     }
 
-    /** Size of the composed frame, or null when the video is written as is. */
+    /**
+     * Size of the composed frame, or null when the video is written as is. A
+     * [targetShortSide] below the native short side forces a frame of that
+     * size; otherwise this is the native size.
+     */
     private val outputSize: Pair<Int, Int>? by lazy {
+        val native = nativeOutputSize
+        val target = targetShortSide ?: return@lazy native
+        val (width, height) = native ?: mainSources.first().let { it.displayWidth to it.displayHeight }
+        val shortSide = minOf(width, height)
+        if (target >= shortSide) return@lazy native
+        val factor = target.toDouble() / shortSide
+        evenPixels(width * factor) to evenPixels(height * factor)
+    }
+
+    /** Output pixels over native pixels: scales the bitrate of a reduced export. */
+    private val pixelRatio: Double by lazy {
+        val native = nativeOutputSize ?: mainSources.first().let { it.displayWidth to it.displayHeight }
+        val scaled = outputSize ?: return@lazy 1.0
+        (scaled.first.toDouble() * scaled.second / (native.first.toDouble() * native.second)).coerceAtMost(1.0)
+    }
+
+    private val nativeOutputSize: Pair<Int, Int>? by lazy {
         // Pictures are drawn at their reduced size, never their full resolution.
         val needsFrame = canvas != null ||
             clips.any { !it.transform.isIdentity || it.isImage } ||

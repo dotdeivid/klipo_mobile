@@ -92,6 +92,7 @@ class Media3VideoEngine(context: Context) : VideoEngine {
         clips: List<EngineClip>,
         audios: List<EngineClip>,
         canvas: CanvasAspect?,
+        targetShortSide: Int?,
         overlays: List<EngineOverlay>,
         outputPath: String,
         listener: ExportListener,
@@ -100,7 +101,7 @@ class Media3VideoEngine(context: Context) : VideoEngine {
             clips.map { it.sourceUri }.distinct().associateWith { SourceFormat.read(appContext, it) }
         }
         val overlayEffects = withContext(Dispatchers.IO) { ExportOverlays.load(appContext, overlays) }
-        return Media3ExportJob(appContext, clips, audios, canvas, overlayEffects, sources, outputPath, listener).also { it.start() }
+        return Media3ExportJob(appContext, clips, audios, canvas, targetShortSide, overlayEffects, sources, outputPath, listener).also { it.start() }
     }
 
     override fun release() {

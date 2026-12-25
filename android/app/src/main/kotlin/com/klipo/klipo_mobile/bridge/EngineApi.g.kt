@@ -992,8 +992,11 @@ interface EngineApi {
    * The video is fitted, centered and letterboxed in black, into a frame of
    * [canvasAspectWidth]:[canvasAspectHeight]; both 0 keep the video's shape.
    * [overlays] are drawn on top of the composed frame, in list order.
+   * [targetShortSide] scales the output down so its short side has that many
+   * pixels (never up); 0 keeps the native size. [fileName] names the file in
+   * the gallery; empty picks a timestamped name.
    */
-  fun startExport(clips: List<ClipMessage>, audios: List<ClipMessage>, canvasAspectWidth: Long, canvasAspectHeight: Long, overlays: List<OverlayMessage>)
+  fun startExport(clips: List<ClipMessage>, audios: List<ClipMessage>, canvasAspectWidth: Long, canvasAspectHeight: Long, overlays: List<OverlayMessage>, targetShortSide: Long, fileName: String)
   /** Cancels the export; it then fails with `cancelled`. */
   fun cancelExport()
   fun disposePreview()
@@ -1244,8 +1247,10 @@ interface EngineApi {
             val canvasAspectWidthArg = args[2] as Long
             val canvasAspectHeightArg = args[3] as Long
             val overlaysArg = args[4] as List<OverlayMessage>
+            val targetShortSideArg = args[5] as Long
+            val fileNameArg = args[6] as String
             val wrapped: List<Any?> = try {
-              api.startExport(clipsArg, audiosArg, canvasAspectWidthArg, canvasAspectHeightArg, overlaysArg)
+              api.startExport(clipsArg, audiosArg, canvasAspectWidthArg, canvasAspectHeightArg, overlaysArg, targetShortSideArg, fileNameArg)
               listOf(null)
             } catch (exception: Throwable) {
               EngineApiPigeonUtils.wrapError(exception)

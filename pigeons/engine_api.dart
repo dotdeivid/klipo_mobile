@@ -298,12 +298,17 @@ abstract class EngineApi {
   /// The video is fitted, centered and letterboxed in black, into a frame of
   /// [canvasAspectWidth]:[canvasAspectHeight]; both 0 keep the video's shape.
   /// [overlays] are drawn on top of the composed frame, in list order.
+  /// [targetShortSide] scales the output down so its short side has that many
+  /// pixels (never up); 0 keeps the native size. [fileName] names the file in
+  /// the gallery; empty picks a timestamped name.
   void startExport(
     List<ClipMessage> clips,
     List<ClipMessage> audios,
     int canvasAspectWidth,
     int canvasAspectHeight,
     List<OverlayMessage> overlays,
+    int targetShortSide,
+    String fileName,
   );
 
   /// Cancels the export; it then fails with `cancelled`.

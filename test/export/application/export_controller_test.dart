@@ -11,6 +11,7 @@ import 'package:klipo_mobile/engine/engine_providers.dart';
 import 'package:klipo_mobile/editor/domain/overlay.dart';
 import 'package:klipo_mobile/export/application/export_controller.dart';
 import 'package:klipo_mobile/export/application/overlay_renderer.dart';
+import 'package:klipo_mobile/export/domain/export_resolution.dart';
 
 import '../../helpers/clip_faker.dart';
 import '../../helpers/overlay_faker.dart';
@@ -133,6 +134,49 @@ void main() {
             final error = container.read(exportProvider) as ExportError;
             expect(error.failure.kind, EngineFailureKind.noSpace);
           },
+          'runs the resolutions one after another, continuing after a failure':
+              (engine, container) async {
+                await container
+                    .read(exportProvider.notifier)
+                    .start(
+                      Project([fakeClip()]),
+                      resolutions: ExportResolution.values,
+                      now: DateTime(2026, 12, 25, 10, 5, 9),
+                    );
+                // Only the first one is launched until it ends.
+                expect(engine.exportRequests, hasLength(1));
+                var running = container.read(exportProvider) as ExportRunning;
+                expect((running.index, running.total), (0, 3));
+
+                engine.emit(const ExportCompleted('content://a', []));
+                expect(engine.exportRequests, hasLength(2));
+                engine.emit(
+                  ExportFailed(
+                    const EngineFailure(EngineFailureKind.exportFailed),
+                  ),
+                );
+                running = container.read(exportProvider) as ExportRunning;
+                expect(running.resolution, ExportResolution.p720);
+                engine.emit(const ExportCompleted('content://c', []));
+
+                expect(
+                  [
+                    for (final r in engine.exportRequests)
+                      (r.targetShortSide, r.fileName),
+                  ],
+                  [
+                    (0, 'Klipo_20261225_100509.mp4'),
+                    (1080, 'Klipo_20261225_100509_1080p.mp4'),
+                    (720, 'Klipo_20261225_100509_720p.mp4'),
+                  ],
+                );
+                final done = container.read(exportProvider) as ExportDone;
+                expect(done.saved, [
+                  'Klipo_20261225_100509.mp4',
+                  'Klipo_20261225_100509_720p.mp4',
+                ]);
+                expect(done.failed.single.resolution, ExportResolution.p1080);
+              },
           'follows an export already running': (engine, container) async {
             engine.startFailure = const EngineFailure(
               EngineFailureKind.exportBusy,
