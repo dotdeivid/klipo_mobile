@@ -85,7 +85,7 @@ internal data class SourceFormat(
         private fun picture(context: Context, uri: String): SourceFormat {
             val (width, height) = Pictures.displaySize(context, uri)
             val scale = minOf(1.0, Pictures.MAX_LONG_SIDE.toDouble() / maxOf(width, height))
-            fun even(value: Double) = maxOf(2, (Math.round(value / 2) * 2).toInt())
+            fun even(value: Double) = maxOf(2, evenPixels(value))
             return SourceFormat(
                 durationUs = Long.MAX_VALUE,
                 videoMimeType = "image/*",

@@ -1,0 +1,60 @@
+package com.klipo.klipo_mobile.bridge
+
+import com.klipo.klipo_mobile.engine.AudioSource
+import com.klipo.klipo_mobile.engine.ClipTransform
+import com.klipo.klipo_mobile.engine.EngineClip
+import com.klipo.klipo_mobile.engine.ExportWarning
+import com.klipo.klipo_mobile.engine.MediaInfo
+import com.klipo.klipo_mobile.engine.PlaybackState
+import com.klipo.klipo_mobile.engine.VideoGeometry
+
+/** Conversions between the Pigeon messages and the engine models. */
+
+internal fun MediaInfo.toMessage() = MediaInfoMessage(
+    uri = uri,
+    durationUs = durationUs,
+    width = width.toLong(),
+    height = height.toLong(),
+    rotationDegrees = rotationDegrees.toLong(),
+    hasAudio = hasAudio,
+    isImage = isImage,
+)
+
+internal fun AudioSource.toMessage() = AudioSourceMessage(uri = uri, name = name, durationUs = durationUs)
+
+internal fun PlaybackState.toMessage() = PlaybackStateMessage(
+    isPlaying = isPlaying,
+    clipIndex = clipIndex.toLong(),
+    positionInClipUs = positionInClipUs,
+    ended = ended,
+)
+
+internal fun VideoGeometry.toMessage() = VideoSizeMessage(
+    width = width.toLong(),
+    height = height.toLong(),
+    rotationCorrectionDegrees = rotationCorrectionDegrees.toLong(),
+    pixelAspectRatio = pixelAspectRatio.toDouble(),
+)
+
+internal fun ExportWarning.toMessage() = when (this) {
+    is ExportWarning.ResolutionReduced -> ExportWarningMessage("resolution_reduced", outputHeight.toLong())
+    ExportWarning.HdrToSdr -> ExportWarningMessage("hdr_to_sdr")
+}
+
+internal fun ClipMessage.toEngineClip() = EngineClip(
+    sourceUri = sourceUri,
+    sourceDurationUs = sourceDurationUs,
+    startUs = startUs,
+    endUs = endUs,
+    volume = volume.toFloat(),
+    transform = ClipTransform(
+        scale = scale.toFloat(),
+        rotationDegrees = rotationDegrees.toFloat(),
+        offsetX = offsetX.toFloat(),
+        offsetY = offsetY.toFloat(),
+    ),
+    isImage = isImage,
+    fadeInUs = fadeInUs,
+    fadeOutUs = fadeOutUs,
+    speed = speed.toFloat(),
+)

@@ -3,8 +3,6 @@ package com.klipo.klipo_mobile.bridge
 import android.content.Context
 import java.io.File
 import com.klipo.klipo_mobile.engine.CanvasAspect
-import com.klipo.klipo_mobile.engine.ClipTransform
-import com.klipo.klipo_mobile.engine.EngineClip
 import com.klipo.klipo_mobile.engine.ExportWarning
 import com.klipo.klipo_mobile.export.ExportCoordinator
 import com.klipo.klipo_mobile.export.ExportEvents
@@ -41,27 +39,11 @@ class EngineBridge(
     private var lastStartedThumbnailId = -1L
 
     override suspend fun probe(uri: String): MediaInfoMessage {
-        val info = try {
-            engine.probe(uri)
-        } catch (e: EngineException) {
-            throw e.toApiError()
-        }
-        return MediaInfoMessage(
-            uri = info.uri,
-            durationUs = info.durationUs,
-            width = info.width.toLong(),
-            height = info.height.toLong(),
-            rotationDegrees = info.rotationDegrees.toLong(),
-            hasAudio = info.hasAudio,
-            isImage = info.isImage,
-        )
+        return mapErrors { engine.probe(uri) }.toMessage()
     }
 
-    override suspend fun audioLevels(uri: String, stepUs: Long): ByteArray = try {
-        engine.audioLevels(uri, stepUs)
-    } catch (e: EngineException) {
-        throw e.toApiError()
-    }
+    override suspend fun audioLevels(uri: String, stepUs: Long): ByteArray =
+        mapErrors { engine.audioLevels(uri, stepUs) }
 
     override fun createPreview(): Long {
         disposePreview()
@@ -72,12 +54,7 @@ class EngineBridge(
     }
 
     override suspend fun probeAudio(uri: String): AudioSourceMessage {
-        val source = try {
-            engine.probeAudio(uri)
-        } catch (e: EngineException) {
-            throw e.toApiError()
-        }
-        return AudioSourceMessage(uri = source.uri, name = source.name, durationUs = source.durationUs)
+        return mapErrors { engine.probeAudio(uri) }.toMessage()
     }
 
     override fun setClips(
@@ -148,7 +125,7 @@ class EngineBridge(
     ) {
         preview?.releaseDecoders()
         onExportStarting()
-        try {
+        mapErrors {
             val canvas = if (canvasAspectWidth > 0 && canvasAspectHeight > 0) {
                 CanvasAspect(canvasAspectWidth.toInt(), canvasAspectHeight.toInt())
             } else {
@@ -158,8 +135,6 @@ class EngineBridge(
                 context,
                 ExportRequest(clips.map { it.toEngineClip() }, audios.map { it.toEngineClip() }, canvas),
             )
-        } catch (e: EngineException) {
-            throw e.toApiError()
         }
     }
 
@@ -169,16 +144,7 @@ class EngineBridge(
 
     override fun onCompleted(uri: String, warnings: List<ExportWarning>) = send {
         events.onExportCompleted(
-            ExportResultMessage(
-                uri = uri,
-                warnings = warnings.map {
-                    when (it) {
-                        is ExportWarning.ResolutionReduced ->
-                            ExportWarningMessage("resolution_reduced", it.outputHeight.toLong())
-                        ExportWarning.HdrToSdr -> ExportWarningMessage("hdr_to_sdr")
-                    }
-                },
-            ),
+            ExportResultMessage(uri = uri, warnings = warnings.map { it.toMessage() }),
         )
     }
 
@@ -209,45 +175,13 @@ class EngineBridge(
     private fun requirePreview(): VideoPreview =
         preview ?: throw EngineApiError("no_preview", "createPreview() was not called")
 
-    private fun ClipMessage.toEngineClip() = EngineClip(
-        sourceUri = sourceUri,
-        sourceDurationUs = sourceDurationUs,
-        startUs = startUs,
-        endUs = endUs,
-        volume = volume.toFloat(),
-        transform = ClipTransform(
-            scale = scale.toFloat(),
-            rotationDegrees = rotationDegrees.toFloat(),
-            offsetX = offsetX.toFloat(),
-            offsetY = offsetY.toFloat(),
-        ),
-        isImage = isImage,
-        fadeInUs = fadeInUs,
-        fadeOutUs = fadeOutUs,
-        speed = speed.toFloat(),
-    )
-
     private val previewListener = object : PreviewListener {
         override fun onPlaybackState(state: PlaybackState) = send {
-            events.onPlaybackState(
-                PlaybackStateMessage(
-                    isPlaying = state.isPlaying,
-                    clipIndex = state.clipIndex.toLong(),
-                    positionInClipUs = state.positionInClipUs,
-                    ended = state.ended,
-                ),
-            )
+            events.onPlaybackState(state.toMessage())
         }
 
         override fun onVideoGeometry(geometry: VideoGeometry) = send {
-            events.onVideoSize(
-                VideoSizeMessage(
-                    width = geometry.width.toLong(),
-                    height = geometry.height.toLong(),
-                    rotationCorrectionDegrees = geometry.rotationCorrectionDegrees.toLong(),
-                    pixelAspectRatio = geometry.pixelAspectRatio.toDouble(),
-                ),
-            )
+            events.onVideoSize(geometry.toMessage())
         }
 
         override fun onError(error: EngineException) = send {
@@ -267,3 +201,11 @@ class EngineBridge(
 }
 
 internal fun EngineException.toApiError() = EngineApiError(code.wireName, message)
+
+/** Runs [block], reporting an [EngineException] to Dart as an [EngineApiError]. */
+private inline fun <T> mapErrors(block: () -> T): T =
+    try {
+        block()
+    } catch (e: EngineException) {
+        throw e.toApiError()
+    }
