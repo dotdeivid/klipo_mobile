@@ -34,12 +34,15 @@ interface VideoEngine {
      * and centered in a frame of that shape, letterboxed in black; without
      * one, the output keeps the video's shape. Must be called from the main
      * thread. Throws [EngineException] if the sources cannot be read.
-     * [overlays] are drawn over the composed frame, in order.
+     * [overlays] are drawn over the composed frame, in order. A
+     * [targetShortSide] smaller than the output's short side scales the whole
+     * output down to it (never up); null keeps the native size.
      */
     suspend fun startExport(
         clips: List<EngineClip>,
         audios: List<EngineClip>,
         canvas: CanvasAspect?,
+        targetShortSide: Int?,
         overlays: List<EngineOverlay>,
         outputPath: String,
         listener: ExportListener,

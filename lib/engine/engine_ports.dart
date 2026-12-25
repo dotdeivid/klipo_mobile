@@ -106,13 +106,18 @@ abstract interface class ExportEngine {
   /// Starts exporting [clips], with [audios] mixed in, to the gallery; follow
   /// it in [exportEvents]. The video is fitted in a black frame of
   /// [canvasAspectWidth] by [canvasAspectHeight]; both 0 keep its shape.
-  /// [overlays] are drawn over the frame, in order. Frees the preview decoders: reload the preview when it ends.
+  /// [overlays] are drawn over the frame, in order. [targetShortSide] scales
+  /// the output down to that short side in pixels (never up); 0 keeps the
+  /// native size. [fileName] names the saved file; empty picks a timestamped
+  /// name. Frees the preview decoders: reload the preview when it ends.
   Future<void> startExport(
     List<ClipMessage> clips, {
     List<ClipMessage> audios = const [],
     int canvasAspectWidth = 0,
     int canvasAspectHeight = 0,
     List<OverlayMessage> overlays = const [],
+    int targetShortSide = 0,
+    String fileName = '',
   });
 
   /// Stops the export; it then ends with `EngineFailureKind.cancelled`.

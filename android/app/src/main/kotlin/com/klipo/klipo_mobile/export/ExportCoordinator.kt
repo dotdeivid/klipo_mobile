@@ -29,6 +29,10 @@ data class ExportRequest(
     val audios: List<EngineClip>,
     val canvas: CanvasAspect?,
     val overlays: List<EngineOverlay> = emptyList(),
+    /** Wanted short side of the output in pixels; null keeps the native size. */
+    val targetShortSide: Int? = null,
+    /** File name in the gallery; null picks a timestamped "Klipo_" name. */
+    val fileName: String? = null,
 )
 
 object ExportCoordinator {
