@@ -45,6 +45,10 @@ class _SpeedSheetState extends ConsumerState<_SpeedSheet> {
         ? project.commonSpeed ?? 1
         : project.findClip(clipId)?.speed ?? 1;
     final stop = _dragging ?? _nearestStop(speed);
+    // The start effect's speed governs the body of the clip: specific
+    // settings take priority over general ones.
+    final overridden =
+        clipId != null && (project.findClip(clipId)?.speedRampInUs ?? 0) > 0;
 
     return SafeArea(
       child: Padding(
@@ -88,6 +92,11 @@ class _SpeedSheetState extends ConsumerState<_SpeedSheet> {
                 const Icon(Icons.speed),
               ],
             ),
+            if (overridden)
+              Text(
+                'El efecto de velocidad de inicio tiene prioridad sobre esta velocidad',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             Align(
               alignment: Alignment.centerRight,
               child: TextButton(
@@ -109,13 +118,16 @@ class _SpeedSheetState extends ConsumerState<_SpeedSheet> {
         playheadUs: ref.read(playbackPositionProvider),
       );
 
-  static int _nearestStop(double speed) {
-    var best = 0;
-    for (var i = 1; i < speedStops.length; i++) {
-      if ((speedStops[i] - speed).abs() < (speedStops[best] - speed).abs()) {
-        best = i;
-      }
+  static int _nearestStop(double speed) => nearestSpeedStop(speed);
+}
+
+/// Index in [speedStops] of the stop closest to [speed].
+int nearestSpeedStop(double speed) {
+  var best = 0;
+  for (var i = 1; i < speedStops.length; i++) {
+    if ((speedStops[i] - speed).abs() < (speedStops[best] - speed).abs()) {
+      best = i;
     }
-    return best;
   }
+  return best;
 }

@@ -331,6 +331,9 @@ class _TimelineViewState extends ConsumerState<TimelineView>
     final span = _layout.overlaySpan(index);
     final id = span.overlay.id;
     final held = id == _overlayMove.audioId;
+    final leftPx = held ? _overlayMove.startUs * _layout.pxPerUs : span.leftPx;
+    // Past the video's end the overlay is not exported.
+    final cutFromPx = _layout.totalWidthPx - leftPx;
     return Positioned(
       key: ValueKey('overlay-$id'),
       left:
@@ -342,6 +345,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
       child: OverlayChip(
         overlay: span.overlay,
         selected: held || id == _selectedClipId,
+        cutFromPx: cutFromPx < span.widthPx ? cutFromPx : null,
       ),
     );
   }
@@ -988,7 +992,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
       baseEdgeUs: overlay != null
           ? (edge == TrimEdge.start ? overlay.startUs : overlay.endUs)
           : (edge == TrimEdge.start ? clip!.startUs : clip!.endUs),
-      speed: clip?.speed ?? 1,
+      speed: clip?.averageSpeed ?? 1,
     );
     ref.read(editorProvider.notifier).beginTrim(clipId, edge);
   }

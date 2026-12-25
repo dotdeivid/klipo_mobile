@@ -529,4 +529,100 @@ void main() {
       expect(replaced.clips, withAudio.clips, reason: '$name: clips');
     }
   });
+
+  test('speed ramps are clamped and follow splits, trims and speed', () {
+    // 10 s at 2x with 2 s ramps in and out: 6 s on the timeline.
+    final project = Project([fakeClip(id: 'a')])
+        .setSpeed('a', 2)
+        .setSpeedRamps('a', inUs: 2000000, outUs: 2000000);
+    Clip clip(Project p, String id) => p.findClip(id)!;
+    expect(clip(project, 'a').durationUs, 6000000);
+
+    final split = project.splitAt(3000000, newId: () => 'b');
+    final inRampIn = project.splitAt(1000000, newId: () => 'b');
+    final inRampOut = project.splitAt(5000000, newId: () => 'b');
+    final cases = <String, (int actual, int expected)>{
+      // 10 s of source allow 2 * 10 / 3 s of ramp, minus the other ramp.
+      'a ramp too long is clamped': (
+        clip(project.setSpeedRamps('a', inUs: 99000000), 'a').speedRampInUs,
+        4666666,
+      ),
+      'split: the first part keeps the ramp in': (
+        clip(split, 'a').speedRampInUs,
+        2000000,
+      ),
+      'split: the first part loses the ramp out': (
+        clip(split, 'a').speedRampOutUs,
+        0,
+      ),
+      'split: the second part keeps the ramp out': (
+        clip(split, 'b').speedRampOutUs,
+        2000000,
+      ),
+      'split: the second part loses the ramp in': (
+        clip(split, 'b').speedRampInUs,
+        0,
+      ),
+      'a trim shrinks ramps that no longer fit': (
+        clip(project.trimEnd('a', 3000000), 'a').speedRampInUs,
+        1000000,
+      ),
+      'the ramp in governs the body over the general speed': (
+        clip(project.setSpeed('a', 1), 'a').durationUs,
+        6000000,
+      ),
+      'a ramp out speed is kept': (
+        (clip(
+                  project.setSpeedRamps('a', outSpeed: 0.5),
+                  'a',
+                ).speedRampOutSpeed *
+                100)
+            .round(),
+        50,
+      ),
+      'a new ramp works at 1x and defaults to 2x': (
+        (clip(
+                  Project([fakeClip(id: 'a')])
+                      .setSpeedRamps('a', inUs: 1000000),
+                  'a',
+                ).speedRampInSpeed *
+                10)
+            .round(),
+        20,
+      ),
+      'a split keeps the body speed in the second part': (
+        (clip(split, 'b').speed * 10).round(),
+        20,
+      ),
+      // Cut 1 s into the 2 s ramp in (1x to 2x): the first part keeps that
+      // stretch of the curve, ending at 1.5x.
+      'a cut inside the ramp in ends the first part at the speed there': (
+        (clip(inRampIn, 'a').speedRampInSpeed * 10).round(),
+        15,
+      ),
+      'a cut inside the ramp in keeps its stretch length': (
+        clip(inRampIn, 'a').durationUs,
+        1000000,
+      ),
+      // Cut 1 s into the 2 s ramp out (2x to 1x): both parts follow the curve,
+      // so the total length does not change.
+      'a cut inside the ramp out keeps the total length': (
+        ((clip(inRampOut, 'a').durationUs + clip(inRampOut, 'b').durationUs) /
+                1000)
+            .round(),
+        6000,
+      ),
+      'a cut inside the ramp out starts the second part at the speed there': (
+        (clip(inRampOut, 'b').speed * 10).round(),
+        15,
+      ),
+      'a copy keeps the ramps': (
+        clip(project.duplicate('a', newId: () => 'c'), 'c').speedRampOutUs,
+        2000000,
+      ),
+    };
+    for (final entry in cases.entries) {
+      expect(entry.value.$1, entry.value.$2, reason: entry.key);
+    }
+  });
 }

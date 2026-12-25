@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/overlay.dart' as domain;
@@ -9,11 +11,21 @@ import 'timeline_overlays.dart';
 /// An overlay in the overlay row: a small preview of what it shows and its
 /// text, on a colored bar; when [selected], its frame and trim handles. Must
 /// be a direct child of a positioned box as wide as the overlay lasts.
+/// [cutFromPx] is only set when the video ends inside the chip.
 class OverlayChip extends StatelessWidget {
-  const OverlayChip({required this.overlay, required this.selected, super.key});
+  const OverlayChip({
+    required this.overlay,
+    required this.selected,
+    this.cutFromPx,
+    super.key,
+  });
 
   final domain.Overlay overlay;
   final bool selected;
+
+  /// Where, relative to the chip, the video ends: what lies past it is dimmed
+  /// because it is not exported.
+  final double? cutFromPx;
 
   @override
   Widget build(BuildContext context) {
@@ -80,6 +92,14 @@ class OverlayChip extends StatelessWidget {
             ),
           ),
         ),
+        if (cutFromPx case final cut?)
+          Positioned(
+            left: math.max(0, cut),
+            top: 0,
+            bottom: 0,
+            right: 0,
+            child: const CutShade(),
+          ),
         if (selected) ...[
           const Positioned.fill(child: SelectionFrame()),
           const Positioned(

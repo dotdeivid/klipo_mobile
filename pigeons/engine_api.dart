@@ -71,6 +71,10 @@ class ClipMessage {
     required this.fadeOutUs,
     required this.speed,
     required this.timelineStartUs,
+    this.speedRampInUs = 0,
+    this.speedRampInSpeed = 1,
+    this.speedRampOutUs = 0,
+    this.speedRampOutSpeed = 1,
   });
 
   String sourceUri;
@@ -101,6 +105,17 @@ class ClipMessage {
   /// Playback speed: 2 plays twice as fast, so the clip lasts half as long.
   /// Fades are in timeline time, after the speed.
   double speed;
+
+  /// Progressive speed: over [speedRampInUs] of timeline at the start the
+  /// speed goes linearly from 1x to [speedRampInSpeed], which then is the
+  /// speed of the body of the item instead of [speed]; over the last
+  /// [speedRampOutUs] it goes from the body speed to [speedRampOutSpeed]. 0
+  /// means no ramp. Preview and export play them as steps of at most 100 ms
+  /// of timeline at the midpoint speed.
+  int speedRampInUs;
+  double speedRampInSpeed;
+  int speedRampOutUs;
+  double speedRampOutSpeed;
 
   /// Where the item starts on the timeline. Audios use it to leave silent
   /// gaps; for video clips, which play back to back, it is informational.

@@ -1,7 +1,5 @@
 package com.klipo.klipo_mobile.engine
 
-import kotlin.math.roundToLong
-
 /**
  * Technical description of a source video or picture. Times are in
  * microseconds; a picture has no duration (0) and is already upright.
@@ -40,14 +38,26 @@ data class EngineClip(
     val fadeOutUs: Long = 0,
     /** Playback speed: 2 plays twice as fast, so the clip lasts half as long. */
     val speed: Float = 1f,
+    /**
+     * Progressive speed: 1x to [speedRampInSpeed] over [speedRampInUs] of timeline at the start
+     * (that speed then governs the body instead of [speed]), and from the body speed to
+     * [speedRampOutSpeed] over the last [speedRampOutUs]. 0 means no ramp.
+     */
+    val speedRampInUs: Long = 0,
+    val speedRampInSpeed: Float = 1f,
+    val speedRampOutUs: Long = 0,
+    val speedRampOutSpeed: Float = 1f,
     /** Where the item starts on the timeline; audios use it to leave silent gaps. */
     val timelineStartUs: Long = 0,
 ) {
     /** Length of the clip's range of its source. */
     val sourceSpanUs get() = endUs - startUs
 
-    /** Length of the clip on the timeline, after its [speed]. */
-    val durationUs get() = if (speed == 1f) sourceSpanUs else (sourceSpanUs / speed.toDouble()).roundToLong()
+    /** How the speed varies along the clip. */
+    val curve get() = SpeedCurve(sourceSpanUs, speed, speedRampInUs, speedRampInSpeed, speedRampOutUs, speedRampOutSpeed)
+
+    /** Length of the clip on the timeline, after its [speed] and its ramps. */
+    val durationUs get() = curve.durationUs
     val hasFades get() = fadeInUs > 0 || fadeOutUs > 0
 }
 

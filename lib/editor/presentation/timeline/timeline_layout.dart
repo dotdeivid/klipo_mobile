@@ -167,8 +167,17 @@ class TimelineLayout {
 
   double get totalWidthPx => project.durationUs * pxPerUs;
 
-  /// How far the timeline scrolls: to the end of the video or of the audios.
-  double get scrollWidthPx => project.timelineEndUs * pxPerUs;
+  /// How far the timeline scrolls: to the end of the video, the audios or the
+  /// overlays, whichever is furthest.
+  double get scrollWidthPx {
+    // Rows stretch to the furthest content, overlays included, so an overlay
+    // past the video's end still sits inside its row.
+    var endUs = project.timelineEndUs;
+    for (final overlay in project.overlays) {
+      if (overlay.endUs > endUs) endUs = overlay.endUs;
+    }
+    return endUs * pxPerUs;
+  }
 
   /// Where the audio row ends; it may pass the video's end.
   double get audiosWidthPx => project.audiosDurationUs * pxPerUs;
@@ -229,7 +238,7 @@ class TimelineLayout {
         // The right edge stays; the left edge follows the handle.
         final fromUs = math.min(base.startUs, edited.startUs);
         final leftPx =
-            baseLeftPx + (fromUs - base.startUs) * pxPerUs / base.speed;
+            baseLeftPx + (fromUs - base.startUs) * pxPerUs / base.averageSpeed;
         return _span(
           edited,
           fromUs,
@@ -269,7 +278,7 @@ class TimelineLayout {
     int? activeToUs,
   }) {
     // Source time is drawn shorter on a faster clip.
-    final sourcePxPerUs = pxPerUs / clip.speed;
+    final sourcePxPerUs = pxPerUs / clip.averageSpeed;
     return ClipSpan(
       clip: clip,
       fromUs: fromUs,
@@ -286,7 +295,9 @@ class TimelineLayout {
               still: clip.isImage,
               sourcePxPerUs: sourcePxPerUs,
               // Tiles of about the same width at any speed.
-              step: clip.speed == 1 ? stepUs : _stepFor(stepUs * clip.speed),
+              step: clip.averageSpeed == 1
+                  ? stepUs
+                  : _stepFor(stepUs * clip.averageSpeed),
             )
           : const [],
     );
