@@ -60,8 +60,20 @@ internal class FrameGrabber(
         }
     }
 
-    private fun sourceFor(uri: String): Source = synchronized(sources) {
-        sources[uri] ?: open(uri).also { sources[uri] = it }
+    private fun sourceFor(uri: String): Source {
+        synchronized(sources) { sources[uri]?.let { return it } }
+        // Opening reads the file, which can be slow: thumbnails of other
+        // sources keep coming meanwhile.
+        val opened = open(uri)
+        synchronized(sources) {
+            // Opened at the same time by another thumbnail: keep one.
+            sources[uri]?.let {
+                releaseLater(opened)
+                return it
+            }
+            sources[uri] = opened
+            return opened
+        }
     }
 
     private fun open(uri: String): Source {
