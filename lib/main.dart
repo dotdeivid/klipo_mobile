@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app/app.dart';
 import 'export/application/overlay_renderer.dart';
+import 'settings/application/editor_layout_controller.dart';
 import 'settings/application/theme_mode_controller.dart';
 
 Future<void> main() async {
@@ -18,6 +19,7 @@ Future<void> main() async {
     ],
   );
   await container.read(themeModeProvider.notifier).restore();
+  await container.read(editorSideLayoutProvider.notifier).restore();
   runApp(
     UncontrolledProviderScope(container: container, child: const KlipoApp()),
   );

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/failure_messages.dart';
 import '../../export/presentation/export_dialog.dart';
+import '../../settings/application/editor_layout_controller.dart';
 import '../application/editor_controller.dart';
 import '../application/playback_controller.dart';
 import '../application/reorder_controller.dart';
@@ -58,6 +59,11 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
         ..showSnackBar(SnackBar(content: Text(failureMessage(failure))));
     });
 
+    final size = MediaQuery.sizeOf(context);
+    // A tablet held sideways: room for the tools beside the video.
+    final wide = size.shortestSide >= 600 && size.width > size.height;
+    final side = ref.watch(editorSideLayoutProvider);
+
     return PopScope(
       // Going back to home saves the project.
       onPopInvokedWithResult: (didPop, _) {
@@ -65,6 +71,22 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
+          titleSpacing: 0,
+          // Tablets in landscape can move the tools beside the video.
+          title: wide
+              ? IconButton(
+                  tooltip: side
+                      ? 'Herramientas debajo'
+                      : 'Herramientas al costado',
+                  icon: Icon(
+                    side
+                        ? Icons.view_agenda_outlined
+                        : Icons.view_sidebar_outlined,
+                  ),
+                  onPressed: () =>
+                      ref.read(editorSideLayoutProvider.notifier).toggle(),
+                )
+              : null,
           actions: [
             Padding(
               padding: const EdgeInsets.only(right: 12),
@@ -83,16 +105,44 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
             ),
           ],
         ),
-        body: const SafeArea(
+        body: SafeArea(
           top: false,
-          child: Column(
-            children: [
-              Expanded(child: PreviewView()),
-              TransportBar(),
-              TimelineView(),
-              EditToolbar(),
-            ],
-          ),
+          child: wide && side
+              ? const Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        children: [
+                          Expanded(child: PreviewView()),
+                          TransportBar(),
+                        ],
+                      ),
+                    ),
+                    VerticalDivider(width: 1),
+                    Expanded(
+                      child: Column(
+                        children: [
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.bottomCenter,
+                              child: TimelineView(),
+                            ),
+                          ),
+                          EditToolbar(),
+                        ],
+                      ),
+                    ),
+                  ],
+                )
+              : const Column(
+                  children: [
+                    Expanded(child: PreviewView()),
+                    TransportBar(),
+                    TimelineView(),
+                    EditToolbar(),
+                  ],
+                ),
         ),
       ),
     );
