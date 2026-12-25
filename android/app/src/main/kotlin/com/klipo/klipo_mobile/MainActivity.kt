@@ -1,5 +1,57 @@
 package com.klipo.klipo_mobile
 
-import io.flutter.embedding.android.FlutterActivity
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.result.contract.ActivityResultContracts
+import com.klipo.klipo_mobile.bridge.EngineApi
+import com.klipo.klipo_mobile.bridge.EngineBridge
+import com.klipo.klipo_mobile.bridge.EngineEventsApi
+import com.klipo.klipo_mobile.bridge.PickerBridge
+import com.klipo.klipo_mobile.bridge.VideoPickerApi
+import com.klipo.klipo_mobile.export.ExportCoordinator
+import com.klipo.klipo_mobile.picker.VideoPicker
+import io.flutter.embedding.android.FlutterFragmentActivity
+import io.flutter.embedding.engine.FlutterEngine
 
-class MainActivity : FlutterActivity()
+class MainActivity : FlutterFragmentActivity() {
+    // Activity result launchers must be registered before the activity starts.
+    private val videoPicker = VideoPicker(this)
+
+    // Only shows the export progress; exporting works without it.
+    private val notificationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    private var engineBridge: EngineBridge? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        val bridge = EngineBridge(
+            context = applicationContext,
+            engine = EngineHolder.get(this),
+            textures = flutterEngine.renderer,
+            events = EngineEventsApi(messenger),
+            onExportStarting = ::askForNotifications,
+        )
+        engineBridge = bridge
+        ExportCoordinator.events = bridge
+        EngineApi.setUp(messenger, bridge)
+        VideoPickerApi.setUp(messenger, PickerBridge(videoPicker))
+    }
+
+    private fun askForNotifications() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return
+        notificationPermission.launch(permission)
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        EngineApi.setUp(messenger, null)
+        VideoPickerApi.setUp(messenger, null)
+        engineBridge?.dispose()
+        engineBridge = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+}

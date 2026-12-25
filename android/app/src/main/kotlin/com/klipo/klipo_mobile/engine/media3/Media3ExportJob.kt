@@ -1,0 +1,239 @@
+package com.klipo.klipo_mobile.engine.media3
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import androidx.annotation.OptIn
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.DefaultEncoderFactory
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.ProgressHolder
+import androidx.media3.transformer.TransformationRequest
+import androidx.media3.transformer.Transformer
+import androidx.media3.transformer.VideoEncoderSettings
+import com.klipo.klipo_mobile.engine.EngineClip
+import com.klipo.klipo_mobile.engine.EngineErrorCode
+import com.klipo.klipo_mobile.engine.EngineException
+import com.klipo.klipo_mobile.engine.ExportJob
+import com.klipo.klipo_mobile.engine.ExportListener
+import com.klipo.klipo_mobile.engine.ExportWarning
+
+/**
+ * Writes the clips with Transformer, choosing the lightest way that keeps the
+ * cuts exact:
+ * - one untouched clip: copy the streams (no re-encoding);
+ * - one trimmed clip from an MP4: copy and trim with an MP4 edit list;
+ * - anything else: re-encode once, on hardware, at no less than the source
+ *   bitrate, in H.265 when the source is H.265.
+ * When a lighter way fails, the next one is tried. HDR is kept when the
+ * device can, otherwise Transformer converts it to SDR.
+ */
+@OptIn(UnstableApi::class)
+internal class Media3ExportJob(
+    private val context: Context,
+    private val clips: List<EngineClip>,
+    private val sources: Map<String, SourceFormat>,
+    private val outputPath: String,
+    private val listener: ExportListener,
+) : ExportJob, Transformer.Listener {
+
+    private enum class Mode { COPY, EDIT_LIST_TRIM, REENCODE }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val modes = chooseModes()
+    private var modeIndex = 0
+    private var transformer: Transformer? = null
+    private val warnings = linkedSetOf<ExportWarning>()
+    private val progress = ProgressHolder()
+    private var finished = false
+
+    private val progressPoller = object : Runnable {
+        override fun run() {
+            val current = transformer ?: return
+            if (current.getProgress(progress) == Transformer.PROGRESS_STATE_AVAILABLE) {
+                listener.onProgress(progress.progress)
+            }
+            handler.postDelayed(this, PROGRESS_INTERVAL_MS)
+        }
+    }
+
+    fun start() {
+        startMode()
+        handler.post(progressPoller)
+    }
+
+    override fun cancel() {
+        if (finished) return
+        finished = true
+        handler.removeCallbacksAndMessages(null)
+        transformer?.cancel()
+        transformer = null
+    }
+
+    override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+        finish { listener.onCompleted(warnings.toList()) }
+    }
+
+    override fun onError(
+        composition: Composition,
+        exportResult: ExportResult,
+        exportException: ExportException,
+    ) {
+        Log.w(TAG, "Export failed (${modes[modeIndex]})", exportException)
+        if (!finished && canRetry(exportException)) {
+            // Start the next way outside Transformer's callback.
+            handler.post { nextModeOrFail(exportException) }
+        } else {
+            finish { listener.onFailed(exportException.toEngineException()) }
+        }
+    }
+
+    override fun onFallbackApplied(
+        composition: Composition,
+        originalTransformationRequest: TransformationRequest,
+        fallbackTransformationRequest: TransformationRequest,
+    ) {
+        if (fallbackTransformationRequest.outputHeight != originalTransformationRequest.outputHeight) {
+            warnings += ExportWarning.ResolutionReduced(fallbackTransformationRequest.outputHeight)
+        }
+        if (fallbackTransformationRequest.hdrMode != originalTransformationRequest.hdrMode) {
+            warnings += ExportWarning.HdrToSdr
+        }
+    }
+
+    private fun chooseModes(): List<Mode> {
+        val clip = clips.singleOrNull() ?: return listOf(Mode.REENCODE)
+        val source = sources.getValue(clip.sourceUri)
+        return when {
+            clip.startUs == 0L && clip.endUs >= source.durationUs -> listOf(Mode.COPY, Mode.REENCODE)
+            source.isMp4 -> listOf(Mode.EDIT_LIST_TRIM, Mode.REENCODE)
+            else -> listOf(Mode.REENCODE)
+        }
+    }
+
+    private fun startMode() {
+        if (finished) return
+        val mode = modes[modeIndex]
+        val newTransformer = buildTransformer(mode)
+        transformer = newTransformer
+        try {
+            newTransformer.start(buildComposition(mode), outputPath)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Export could not start (${modes[modeIndex]})", e)
+            // Invalid configuration for this way (e.g. edit list not applicable).
+            nextModeOrFail(e)
+        }
+    }
+
+    private fun nextModeOrFail(cause: Exception) {
+        if (finished) return
+        if (modeIndex < modes.lastIndex) {
+            modeIndex++
+            startMode()
+        } else {
+            val error = (cause as? ExportException)?.toEngineException()
+                ?: EngineException(EngineErrorCode.EXPORT_FAILED, cause.message ?: "Export failed", cause)
+            finish { listener.onFailed(error) }
+        }
+    }
+
+    private fun canRetry(exception: ExportException): Boolean =
+        modeIndex < modes.lastIndex &&
+            exception.errorCode !in NON_RETRIABLE_ERRORS &&
+            !exception.isOutOfSpace()
+
+    private fun buildTransformer(mode: Mode): Transformer {
+        val builder = Transformer.Builder(context)
+            .setLooper(Looper.getMainLooper())
+            .addListener(this)
+        when (mode) {
+            Mode.COPY -> Unit
+            Mode.EDIT_LIST_TRIM -> builder.experimentalSetMp4EditListTrimEnabled(true)
+            Mode.REENCODE -> {
+                val source = sources.values.maxBy { it.videoBitrate }
+                val bitrate = maxOf(source.videoBitrate, MIN_BITRATE)
+                builder
+                    .setVideoMimeType(targetVideoMimeType())
+                    .setEncoderFactory(
+                        DefaultEncoderFactory.Builder(context)
+                            .setRequestedVideoEncoderSettings(
+                                VideoEncoderSettings.Builder().setBitrate(bitrate).build(),
+                            )
+                            // Picks the closest supported resolution; reported
+                            // through onFallbackApplied.
+                            .setEnableFallback(true)
+                            .build(),
+                    )
+            }
+        }
+        return builder.build()
+    }
+
+    /** H.265 when any source is H.265 (or Dolby Vision on top of it). */
+    private fun targetVideoMimeType(): String {
+        val hevc = sources.values.any {
+            it.videoMimeType == MimeTypes.VIDEO_H265 || it.videoMimeType == MimeTypes.VIDEO_DOLBY_VISION
+        }
+        return if (hevc) MimeTypes.VIDEO_H265 else MimeTypes.VIDEO_H264
+    }
+
+    private fun buildComposition(mode: Mode): Composition {
+        val items = clips.map { clip ->
+            val mediaItem = MediaItem.Builder().setUri(clip.sourceUri)
+            if (mode != Mode.COPY) {
+                mediaItem.setClippingConfiguration(
+                    MediaItem.ClippingConfiguration.Builder()
+                        .setStartPositionUs(clip.startUs)
+                        .setEndPositionUs(clip.endUs)
+                        .build(),
+                )
+            }
+            EditedMediaItem.Builder(mediaItem.build()).build()
+        }
+        return Composition.Builder(EditedMediaItemSequence.Builder(items).build())
+            .setHdrMode(Composition.HDR_MODE_KEEP_HDR)
+            .build()
+    }
+
+    private inline fun finish(report: () -> Unit) {
+        if (finished) return
+        finished = true
+        handler.removeCallbacksAndMessages(null)
+        transformer = null
+        report()
+    }
+
+    private fun ExportException.toEngineException(): EngineException {
+        val code = when {
+            errorCode == ExportException.ERROR_CODE_IO_NO_PERMISSION ||
+                errorCode == ExportException.ERROR_CODE_IO_FILE_NOT_FOUND -> EngineErrorCode.PERMISSION_LOST
+            errorCode == ExportException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ||
+                errorCode == ExportException.ERROR_CODE_ENCODING_FORMAT_UNSUPPORTED -> EngineErrorCode.UNSUPPORTED_FILE
+            isOutOfSpace() -> EngineErrorCode.NO_SPACE
+            else -> EngineErrorCode.EXPORT_FAILED
+        }
+        return EngineException(code, message ?: errorCodeName, this)
+    }
+
+    private fun Throwable.isOutOfSpace(): Boolean =
+        generateSequence(this) { it.cause }.any { it.message?.contains("ENOSPC") == true }
+
+    private companion object {
+        const val TAG = "Media3ExportJob"
+        const val PROGRESS_INTERVAL_MS = 250L
+        const val MIN_BITRATE = 1_000_000
+
+        /** Failures that another way of writing would not fix. */
+        val NON_RETRIABLE_ERRORS = setOf(
+            ExportException.ERROR_CODE_IO_NO_PERMISSION,
+            ExportException.ERROR_CODE_IO_FILE_NOT_FOUND,
+        )
+    }
+}

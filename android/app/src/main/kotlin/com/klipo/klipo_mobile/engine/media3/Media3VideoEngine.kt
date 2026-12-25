@@ -1,0 +1,84 @@
+package com.klipo.klipo_mobile.engine.media3
+
+import android.content.Context
+import android.graphics.Bitmap
+import com.klipo.klipo_mobile.engine.EngineClip
+import com.klipo.klipo_mobile.engine.ExportJob
+import com.klipo.klipo_mobile.engine.ExportListener
+import com.klipo.klipo_mobile.engine.MediaInfo
+import com.klipo.klipo_mobile.engine.PreviewListener
+import com.klipo.klipo_mobile.engine.PreviewSurface
+import com.klipo.klipo_mobile.engine.VideoEngine
+import com.klipo.klipo_mobile.engine.VideoPreview
+import com.klipo.klipo_mobile.engine.thumbnails.ThumbnailCache
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.File
+
+/** [VideoEngine] backed by Jetpack Media3. */
+class Media3VideoEngine(context: Context) : VideoEngine {
+    private val appContext = context.applicationContext
+    private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    // Few parallel extractions: decoders are a scarce hardware resource.
+    private val thumbnailDispatcher = Dispatchers.IO.limitedParallelism(2)
+    private val frameGrabber = FrameGrabber(appContext, backgroundScope)
+    private val thumbnailCache = ThumbnailCache(File(appContext.cacheDir, "thumbnails"))
+
+    init {
+        backgroundScope.launch { thumbnailCache.trimDisk() }
+    }
+
+    override suspend fun probe(uri: String): MediaInfo =
+        withContext(Dispatchers.IO) { MediaProber.probe(appContext, uri) }
+
+    override fun createPreview(surface: PreviewSurface, listener: PreviewListener): VideoPreview =
+        Media3Preview(appContext, surface, listener)
+
+    override suspend fun thumbnail(
+        uri: String,
+        timeUs: Long,
+        minShortEdgePx: Int,
+        exact: Boolean,
+    ): ByteArray = withContext(thumbnailDispatcher) {
+        val key = "$uri|$timeUs|$minShortEdgePx|$exact"
+        thumbnailCache.get(key)?.let { return@withContext it }
+        val bitmap = frameGrabber.grab(uri, timeUs, minShortEdgePx, exact)
+        try {
+            ensureActive()
+            val bytes = ByteArrayOutputStream().use { out ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
+                out.toByteArray()
+            }
+            thumbnailCache.put(key, bytes)
+            bytes
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    override suspend fun startExport(
+        clips: List<EngineClip>,
+        outputPath: String,
+        listener: ExportListener,
+    ): ExportJob {
+        val sources = withContext(Dispatchers.IO) {
+            clips.map { it.sourceUri }.distinct().associateWith { SourceFormat.read(appContext, it) }
+        }
+        return Media3ExportJob(appContext, clips, sources, outputPath, listener).also { it.start() }
+    }
+
+    override fun release() {
+        // backgroundScope stays alive: it runs the pending retriever releases.
+        frameGrabber.release()
+    }
+
+    private companion object {
+        const val JPEG_QUALITY = 75
+    }
+}

@@ -1,0 +1,74 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../app/failure_messages.dart';
+import '../../export/presentation/export_dialog.dart';
+import '../application/playback_controller.dart';
+import 'timeline/timeline_view.dart';
+import 'widgets/edit_toolbar.dart';
+import 'widgets/preview_view.dart';
+import 'widgets/transport_bar.dart';
+
+class EditorScreen extends ConsumerStatefulWidget {
+  const EditorScreen({super.key});
+
+  @override
+  ConsumerState<EditorScreen> createState() => _EditorScreenState();
+}
+
+class _EditorScreenState extends ConsumerState<EditorScreen> {
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    // Stop playback when the app leaves the foreground.
+    _lifecycle = AppLifecycleListener(
+      onHide: () => ref.read(playbackProvider.notifier).pause(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(playbackProvider.select((state) => state.failure), (_, failure) {
+      if (failure == null) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(failureMessage(failure))));
+    });
+
+    return Scaffold(
+      appBar: AppBar(
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: FilledButton(
+              onPressed: () {
+                ref.read(playbackProvider.notifier).pause();
+                showExportDialog(context, ref);
+              },
+              child: const Text('Exportar'),
+            ),
+          ),
+        ],
+      ),
+      body: const SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            Expanded(child: PreviewView()),
+            TransportBar(),
+            TimelineView(),
+            EditToolbar(),
+          ],
+        ),
+      ),
+    );
+  }
+}
