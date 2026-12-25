@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../../application/editor_controller.dart';
+import '../../domain/overlay_lanes.dart';
 import '../../domain/project.dart';
 import '../../domain/project_edits.dart';
 import 'timeline_constants.dart';
@@ -44,24 +45,41 @@ class TrimGesture {
   }) {
     final clipId = selectedClipId;
     if (clipId == null) return null;
-    final clip = project.findClip(clipId);
-    if (clip == null) return null;
-    final audioIndex = project.indexOfAudio(clipId);
-    final audio = audioIndex >= 0;
-    final top = audio ? TimelineMetrics.audioTop : TimelineMetrics.stripTop;
-    final height = audio
-        ? TimelineMetrics.audioHeight
-        : TimelineMetrics.stripHeight;
+    final double top;
+    final double height;
+    final double leftPx;
+    final double rightPx;
+    final overlayIndex = project.indexOfOverlay(clipId);
+    if (overlayIndex >= 0) {
+      final overlay = project.overlays[overlayIndex];
+      final rows = OverlayRowLanes.of(project.overlays);
+      final rowTop = isImageOverlay(overlay)
+          ? TimelineMetrics.imageRowTopFor(rows.textLaneCount)
+          : TimelineMetrics.textRowTop;
+      top = TimelineMetrics.overlayLaneTop(rowTop, rows.lanes[overlayIndex]);
+      height = TimelineMetrics.overlayLaneHeight;
+      leftPx = overlay.startUs * pxPerUs;
+      rightPx = overlay.endUs * pxPerUs;
+    } else {
+      final clip = project.findClip(clipId);
+      if (clip == null) return null;
+      final audioIndex = project.indexOfAudio(clipId);
+      final audio = audioIndex >= 0;
+      top = audio ? TimelineMetrics.audioTop : TimelineMetrics.stripTop;
+      height = audio
+          ? TimelineMetrics.audioHeight
+          : TimelineMetrics.stripHeight;
+      final startUs = audio
+          ? project.audioStartUs(audioIndex)
+          : project.clipStartUs(project.indexOfClip(clipId));
+      leftPx = startUs * pxPerUs;
+      rightPx = leftPx + clip.durationUs * pxPerUs;
+    }
     // The rows are close: vertically, the slop must not reach the other row.
     const rowSlopPx = TimelineMetrics.handleRowSlopPx;
     if (localY < top - rowSlopPx || localY > top + height + rowSlopPx) {
       return null;
     }
-    final startUs = audio
-        ? project.audioStartUs(audioIndex)
-        : project.clipStartUs(project.indexOfClip(clipId));
-    final leftPx = startUs * pxPerUs;
-    final rightPx = leftPx + clip.durationUs * pxPerUs;
     const center = TimelineMetrics.handleWidthPx / 2;
     final toStart = (timelineX - (leftPx + center)).abs();
     final toEnd = (timelineX - (rightPx - center)).abs();

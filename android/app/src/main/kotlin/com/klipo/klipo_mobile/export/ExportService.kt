@@ -98,7 +98,7 @@ class ExportService : Service() {
                 discardOutput()
                 return
             }
-            job = engine.startExport(clips, request.audios, request.canvas, target.path, Listener(target))
+            job = engine.startExport(clips, request.audios, request.canvas, request.overlays, target.path, Listener(target))
         } catch (e: EngineException) {
             fail(e)
         } catch (e: IOException) {

@@ -9,6 +9,7 @@ export 'generated/engine_api.g.dart'
         AudioSourceMessage,
         ClipMessage,
         MediaInfoMessage,
+        OverlayMessage,
         PlaybackStateMessage,
         VideoSizeMessage;
 
@@ -105,12 +106,13 @@ abstract interface class ExportEngine {
   /// Starts exporting [clips], with [audios] mixed in, to the gallery; follow
   /// it in [exportEvents]. The video is fitted in a black frame of
   /// [canvasAspectWidth] by [canvasAspectHeight]; both 0 keep its shape.
-  /// Frees the preview decoders: reload the preview when it ends.
+  /// [overlays] are drawn over the frame, in order. Frees the preview decoders: reload the preview when it ends.
   Future<void> startExport(
     List<ClipMessage> clips, {
     List<ClipMessage> audios = const [],
     int canvasAspectWidth = 0,
     int canvasAspectHeight = 0,
+    List<OverlayMessage> overlays = const [],
   });
 
   /// Stops the export; it then ends with `EngineFailureKind.cancelled`.

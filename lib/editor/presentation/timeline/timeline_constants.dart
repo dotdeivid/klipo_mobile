@@ -5,8 +5,34 @@ abstract final class TimelineMetrics {
   static const stripHeight = 56.0;
   static const stripTop = rulerHeight + 8;
   static const audioHeight = 40.0;
-  static const audioTop = stripTop + stripHeight + 8;
-  static const height = audioTop + audioHeight + 8;
+
+  /// Gap between rows.
+  static const rowGapPx = 8.0;
+
+  /// Rows, top to bottom: strip, audio, text, picture. All are always shown,
+  /// empty ones as a placeholder stretched along the timeline.
+  static const audioTop = stripTop + stripHeight + rowGapPx;
+  static const textRowTop = audioTop + audioHeight + rowGapPx;
+  static const overlayLaneHeight = 26.0;
+  static const overlayLaneGapPx = 3.0;
+
+  /// Height of an overlay row with [lanes] lanes; an empty row is one lane.
+  static double overlayRowHeight(int lanes) {
+    final count = lanes < 1 ? 1 : lanes;
+    return count * overlayLaneHeight + (count - 1) * overlayLaneGapPx;
+  }
+
+  /// Top of the picture row under a text row of [textLanes] lanes.
+  static double imageRowTopFor(int textLanes) =>
+      textRowTop + overlayRowHeight(textLanes) + rowGapPx;
+
+  /// Top of lane [lane] of a row starting at [rowTop].
+  static double overlayLaneTop(double rowTop, int lane) =>
+      rowTop + lane * (overlayLaneHeight + overlayLaneGapPx);
+
+  /// Height of the whole timeline.
+  static double heightFor(int textLanes, int imageLanes) =>
+      imageRowTopFor(textLanes) + overlayRowHeight(imageLanes) + rowGapPx;
 
   // Strip and buttons.
   static const addButtonGapPx = 10.0;
@@ -75,6 +101,9 @@ abstract final class TimelineMetrics {
 
   // Alpha values.
   static const audioLandingAlpha = 0.15;
+
+  /// Background of a row that already holds items.
+  static const rowBackgroundAlpha = 0.4;
   static const rulerDotAlpha = 0.6;
   static const fadeShadeAlpha = 0.45;
   static const cutShadeAlpha = 0.65;

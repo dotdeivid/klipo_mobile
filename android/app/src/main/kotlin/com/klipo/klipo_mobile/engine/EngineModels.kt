@@ -69,6 +69,24 @@ data class ClipTransform(
     }
 }
 
+/**
+ * A text (a PNG file at [source]) or a picture ([isImage], a content URI at
+ * [source]) drawn over the exported frame from [startUs] for [durationUs].
+ * Placement in an output frame of W x H pixels: [widthFraction] * W pixels
+ * wide (height keeps the bitmap's ratio), centered at ([centerX] * W,
+ * [centerY] * H) from the top left, rotated [rotationDegrees] clockwise.
+ */
+data class EngineOverlay(
+    val isImage: Boolean,
+    val startUs: Long,
+    val durationUs: Long,
+    val centerX: Float,
+    val centerY: Float,
+    val widthFraction: Float,
+    val rotationDegrees: Float,
+    val source: String,
+)
+
 data class PlaybackState(
     val isPlaying: Boolean,
     val clipIndex: Int,

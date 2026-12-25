@@ -430,6 +430,89 @@ data class ClipMessage (
 }
 
 /**
+ * A text or picture drawn over the exported video, in canvas coordinates.
+ *
+ * Mapping to the output frame of W x H pixels (the canvas): the overlay's
+ * bitmap is drawn [widthFraction] * W pixels wide (the height keeps the
+ * bitmap's aspect ratio), its center at ([centerX] * W, [centerY] * H) from
+ * the top left, rotated [rotationDegrees] clockwise around its center. It is
+ * visible from [startUs] to [startUs] + [durationUs] of the timeline.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class OverlayMessage (
+  /**
+   * False: [source] is the path of a transparent PNG rendered by Flutter (a
+   * text). True: [source] is the content URI of a picture to decode.
+   */
+  val isImage: Boolean,
+  val startUs: Long,
+  val durationUs: Long,
+  val centerX: Double,
+  val centerY: Double,
+  /**
+   * Final displayed width (scale included) as a fraction of the canvas
+   * width.
+   */
+  val widthFraction: Double,
+  val rotationDegrees: Double,
+  val source: String
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): OverlayMessage {
+      val isImage = pigeonVar_list[0] as Boolean
+      val startUs = pigeonVar_list[1] as Long
+      val durationUs = pigeonVar_list[2] as Long
+      val centerX = pigeonVar_list[3] as Double
+      val centerY = pigeonVar_list[4] as Double
+      val widthFraction = pigeonVar_list[5] as Double
+      val rotationDegrees = pigeonVar_list[6] as Double
+      val source = pigeonVar_list[7] as String
+      return OverlayMessage(isImage, startUs, durationUs, centerX, centerY, widthFraction, rotationDegrees, source)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      isImage,
+      startUs,
+      durationUs,
+      centerX,
+      centerY,
+      widthFraction,
+      rotationDegrees,
+      source,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as OverlayMessage
+    return EngineApiPigeonUtils.deepEquals(this.isImage, other.isImage) && EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.durationUs, other.durationUs) && EngineApiPigeonUtils.deepEquals(this.centerX, other.centerX) && EngineApiPigeonUtils.deepEquals(this.centerY, other.centerY) && EngineApiPigeonUtils.deepEquals(this.widthFraction, other.widthFraction) && EngineApiPigeonUtils.deepEquals(this.rotationDegrees, other.rotationDegrees) && EngineApiPigeonUtils.deepEquals(this.source, other.source)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.isImage)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.startUs)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.durationUs)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.centerX)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.centerY)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.widthFraction)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.rotationDegrees)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.source)
+    return result
+  }
+  override fun toString(): String {
+    return "OverlayMessage(isImage=$isImage, startUs=$startUs, durationUs=$durationUs, centerX=$centerX, centerY=$centerY, widthFraction=$widthFraction, rotationDegrees=$rotationDegrees, source=$source)"
+  }
+}
+
+/**
  * Size of the video as it must be displayed (already rotated).
  * [rotationCorrectionDegrees] is the clockwise rotation the UI still has to
  * apply to the texture because the native surface did not apply it.
@@ -644,20 +727,25 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
       }
       132.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          VideoSizeMessage.fromList(it)
+          OverlayMessage.fromList(it)
         }
       }
       133.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          PlaybackStateMessage.fromList(it)
+          VideoSizeMessage.fromList(it)
         }
       }
       134.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportWarningMessage.fromList(it)
+          PlaybackStateMessage.fromList(it)
         }
       }
       135.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          ExportWarningMessage.fromList(it)
+        }
+      }
+      136.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           ExportResultMessage.fromList(it)
         }
@@ -679,20 +767,24 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
         stream.write(131)
         writeValue(stream, value.toList())
       }
-      is VideoSizeMessage -> {
+      is OverlayMessage -> {
         stream.write(132)
         writeValue(stream, value.toList())
       }
-      is PlaybackStateMessage -> {
+      is VideoSizeMessage -> {
         stream.write(133)
         writeValue(stream, value.toList())
       }
-      is ExportWarningMessage -> {
+      is PlaybackStateMessage -> {
         stream.write(134)
         writeValue(stream, value.toList())
       }
-      is ExportResultMessage -> {
+      is ExportWarningMessage -> {
         stream.write(135)
+        writeValue(stream, value.toList())
+      }
+      is ExportResultMessage -> {
+        stream.write(136)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -875,8 +967,9 @@ interface EngineApi {
    *
    * The video is fitted, centered and letterboxed in black, into a frame of
    * [canvasAspectWidth]:[canvasAspectHeight]; both 0 keep the video's shape.
+   * [overlays] are drawn on top of the composed frame, in list order.
    */
-  fun startExport(clips: List<ClipMessage>, audios: List<ClipMessage>, canvasAspectWidth: Long, canvasAspectHeight: Long)
+  fun startExport(clips: List<ClipMessage>, audios: List<ClipMessage>, canvasAspectWidth: Long, canvasAspectHeight: Long, overlays: List<OverlayMessage>)
   /** Cancels the export; it then fails with `cancelled`. */
   fun cancelExport()
   fun disposePreview()
@@ -1126,8 +1219,9 @@ interface EngineApi {
             val audiosArg = args[1] as List<ClipMessage>
             val canvasAspectWidthArg = args[2] as Long
             val canvasAspectHeightArg = args[3] as Long
+            val overlaysArg = args[4] as List<OverlayMessage>
             val wrapped: List<Any?> = try {
-              api.startExport(clipsArg, audiosArg, canvasAspectWidthArg, canvasAspectHeightArg)
+              api.startExport(clipsArg, audiosArg, canvasAspectWidthArg, canvasAspectHeightArg, overlaysArg)
               listOf(null)
             } catch (exception: Throwable) {
               EngineApiPigeonUtils.wrapError(exception)

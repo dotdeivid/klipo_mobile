@@ -122,6 +122,7 @@ class EngineBridge(
         audios: List<ClipMessage>,
         canvasAspectWidth: Long,
         canvasAspectHeight: Long,
+        overlays: List<OverlayMessage>,
     ) {
         preview?.releaseDecoders()
         onExportStarting()
@@ -133,7 +134,12 @@ class EngineBridge(
             }
             ExportCoordinator.start(
                 context,
-                ExportRequest(clips.map { it.toEngineClip() }, audios.map { it.toEngineClip() }, canvas),
+                ExportRequest(
+                    clips.map { it.toEngineClip() },
+                    audios.map { it.toEngineClip() },
+                    canvas,
+                    overlays.map { it.toEngineOverlay() },
+                ),
             )
         }
     }

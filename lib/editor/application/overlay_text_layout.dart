@@ -1,0 +1,84 @@
+import 'package:flutter/rendering.dart';
+
+import '../domain/overlay.dart';
+
+/// How a text overlay is laid out and painted. The preview and the PNG the
+/// export renders both use it, so they match: every measure is a multiple of
+/// [fontSize], which makes the result independent of the resolution it is
+/// drawn at (the PNG at a 1080 px short side, the preview at screen size).
+class OverlayTextLayout {
+  OverlayTextLayout(this.content, {required this.fontSize}) {
+    final hasBackground = content.background != null;
+    paddingX = fontSize * (hasBackground ? 0.4 : 0.1);
+    paddingY = fontSize * (hasBackground ? 0.2 : 0.05);
+    cornerRadius = fontSize * 0.25;
+    _painter = TextPainter(
+      text: TextSpan(
+        text: content.text,
+        style: TextStyle(
+          fontSize: fontSize,
+          fontFamily: content.font.family,
+          color: Color(content.color),
+        ),
+      ),
+      textAlign: TextAlign.center,
+      textDirection: TextDirection.ltr,
+    )..layout();
+    size = Size(_painter.width + 2 * paddingX, _painter.height + 2 * paddingY);
+  }
+
+  final TextContent content;
+  final double fontSize;
+  late final double paddingX;
+  late final double paddingY;
+  late final double cornerRadius;
+  late final TextPainter _painter;
+
+  /// Box of the text with its padding (the PNG is this, rounded up).
+  late final Size size;
+
+  /// Draws the text, over its background box when there is one, with the
+  /// box's top left at the canvas origin.
+  void paint(Canvas canvas) {
+    final background = content.background;
+    if (background != null) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Offset.zero & size,
+          Radius.circular(cornerRadius),
+        ),
+        Paint()..color = Color(background),
+      );
+    }
+    _painter.paint(canvas, Offset(paddingX, paddingY));
+  }
+
+  void dispose() => _painter.dispose();
+
+  /// Size of the box of [content] at [fontSize], without keeping a layout.
+  static Size measure(TextContent content, double fontSize) {
+    final layout = OverlayTextLayout(content, fontSize: fontSize);
+    final size = layout.size;
+    layout.dispose();
+    return size;
+  }
+}
+
+/// Paints a text overlay at [fontSize] into its box.
+class OverlayTextPainter extends CustomPainter {
+  const OverlayTextPainter(this.content, this.fontSize);
+
+  final TextContent content;
+  final double fontSize;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final layout = OverlayTextLayout(content, fontSize: fontSize);
+    layout.paint(canvas);
+    layout.dispose();
+  }
+
+  @override
+  bool shouldRepaint(OverlayTextPainter old) =>
+      old.content != content || old.fontSize != fontSize;
+}

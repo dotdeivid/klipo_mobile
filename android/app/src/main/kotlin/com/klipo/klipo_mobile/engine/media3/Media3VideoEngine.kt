@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import com.klipo.klipo_mobile.engine.CanvasAspect
 import com.klipo.klipo_mobile.engine.AudioSource
 import com.klipo.klipo_mobile.engine.EngineClip
+import com.klipo.klipo_mobile.engine.EngineOverlay
 import com.klipo.klipo_mobile.engine.ExportJob
 import com.klipo.klipo_mobile.engine.ExportListener
 import com.klipo.klipo_mobile.engine.MediaInfo
@@ -91,13 +92,15 @@ class Media3VideoEngine(context: Context) : VideoEngine {
         clips: List<EngineClip>,
         audios: List<EngineClip>,
         canvas: CanvasAspect?,
+        overlays: List<EngineOverlay>,
         outputPath: String,
         listener: ExportListener,
     ): ExportJob {
         val sources = withContext(Dispatchers.IO) {
             clips.map { it.sourceUri }.distinct().associateWith { SourceFormat.read(appContext, it) }
         }
-        return Media3ExportJob(appContext, clips, audios, canvas, sources, outputPath, listener).also { it.start() }
+        val overlayEffects = withContext(Dispatchers.IO) { ExportOverlays.load(appContext, overlays) }
+        return Media3ExportJob(appContext, clips, audios, canvas, overlayEffects, sources, outputPath, listener).also { it.start() }
     }
 
     override fun release() {

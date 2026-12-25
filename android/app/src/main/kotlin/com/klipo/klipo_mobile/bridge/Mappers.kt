@@ -3,6 +3,7 @@ package com.klipo.klipo_mobile.bridge
 import com.klipo.klipo_mobile.engine.AudioSource
 import com.klipo.klipo_mobile.engine.ClipTransform
 import com.klipo.klipo_mobile.engine.EngineClip
+import com.klipo.klipo_mobile.engine.EngineOverlay
 import com.klipo.klipo_mobile.engine.ExportWarning
 import com.klipo.klipo_mobile.engine.MediaInfo
 import com.klipo.klipo_mobile.engine.PlaybackState
@@ -58,4 +59,15 @@ internal fun ClipMessage.toEngineClip() = EngineClip(
     fadeOutUs = fadeOutUs,
     speed = speed.toFloat(),
     timelineStartUs = timelineStartUs,
+)
+
+internal fun OverlayMessage.toEngineOverlay() = EngineOverlay(
+    isImage = isImage,
+    startUs = startUs,
+    durationUs = durationUs,
+    centerX = centerX.toFloat(),
+    centerY = centerY.toFloat(),
+    widthFraction = widthFraction.toFloat(),
+    rotationDegrees = rotationDegrees.toFloat(),
+    source = source,
 )

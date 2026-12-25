@@ -101,8 +101,10 @@ class PlaybackController extends Notifier<PlaybackViewState> {
   void _onEditorChanged(EditorState? previous, EditorState next) {
     final previousTrim = previous?.trim;
     final trim = next.trim;
-    if (trim != null && trim.base.isAudio(trim.clipId)) {
-      // An audio has no frames to show: the player reloads when it ends.
+    if (trim != null &&
+        (trim.base.isAudio(trim.clipId) || trim.base.isOverlay(trim.clipId))) {
+      // Audios and overlays have no frames to show: the player keeps its
+      // playlist while they are trimmed.
       return;
     }
     if (previousTrim == null && trim != null) {

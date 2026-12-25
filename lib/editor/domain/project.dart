@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'canvas_format.dart';
 import 'clip.dart';
+import 'overlay.dart';
 
 /// Where a timeline position falls: a clip index and an offset inside it.
 class ClipLocation {
@@ -28,33 +29,44 @@ class ClipLocation {
 /// [audios] sit on one row at their [Clip.timelineStartUs], sorted by start
 /// and never overlapping, with silent gaps between them; they are mixed with
 /// the videos' sound and cut where the video ends.
+/// [overlays] (texts and pictures) are drawn over the video in list order;
+/// they may overlap in time, and like the audios they are cut where the video
+/// ends: they never lengthen the project.
 class Project {
   Project([
     List<Clip> clips = const [],
     this.canvas = CanvasFormat.original,
     this.videoMuted = false,
     List<Clip> audios = const [],
+    List<Overlay> overlays = const [],
   ]) : clips = List.unmodifiable(clips),
-       audios = List.unmodifiable(audios);
+       audios = List.unmodifiable(audios),
+       overlays = List.unmodifiable(overlays);
 
   final List<Clip> clips;
   final CanvasFormat canvas;
   final bool videoMuted;
   final List<Clip> audios;
+  final List<Overlay> overlays;
 
   Project copyWith({
     List<Clip>? clips,
     CanvasFormat? canvas,
     bool? videoMuted,
     List<Clip>? audios,
+    List<Overlay>? overlays,
   }) => Project(
     clips ?? this.clips,
     canvas ?? this.canvas,
     videoMuted ?? this.videoMuted,
     audios ?? this.audios,
+    overlays ?? this.overlays,
   );
 
   bool get isEmpty => clips.isEmpty;
+
+  /// [overlays] in paint and export order: pictures under texts.
+  List<Overlay> get overlaysInDrawOrder => inDrawOrder(overlays);
 
   /// Width / height of the frame: the canvas's, or the first video's for
   /// [CanvasFormat.original].
@@ -84,7 +96,8 @@ class Project {
         other.canvas != canvas ||
         other.videoMuted != videoMuted ||
         other.clips.length != clips.length ||
-        other.audios.length != audios.length) {
+        other.audios.length != audios.length ||
+        other.overlays.length != overlays.length) {
       return false;
     }
     for (var i = 0; i < clips.length; i++) {
@@ -92,6 +105,9 @@ class Project {
     }
     for (var i = 0; i < audios.length; i++) {
       if (other.audios[i] != audios[i]) return false;
+    }
+    for (var i = 0; i < overlays.length; i++) {
+      if (other.overlays[i] != overlays[i]) return false;
     }
     return true;
   }
@@ -102,6 +118,7 @@ class Project {
     videoMuted,
     Object.hashAll(clips),
     Object.hashAll(audios),
+    Object.hashAll(overlays),
   );
 }
 

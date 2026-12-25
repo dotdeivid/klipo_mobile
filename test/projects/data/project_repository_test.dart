@@ -9,6 +9,7 @@ import 'package:klipo_mobile/projects/data/project_repository.dart';
 import 'package:klipo_mobile/projects/domain/saved_project.dart';
 
 import '../../helpers/clip_faker.dart';
+import '../../helpers/overlay_faker.dart';
 
 void main() {
   test('repository keeps projects newest first and skips bad files', () async {
@@ -43,7 +44,34 @@ void main() {
             .setVolume('m', 0.5)
             .setFades('m', fadeOutUs: 2000000)
             // A gap before the audio: its start is saved.
-            .moveAudio('m', 3000000);
+            .moveAudio('m', 3000000)
+            .copyWith(
+              overlays: [
+                fakeOverlay(
+                  id: 't',
+                  content: const TextContent(
+                    text: 'Hola 👋',
+                    font: OverlayFont.serif,
+                    sizeFraction: 0.1,
+                    color: 0xFFFF0000,
+                    background: 0x80000000,
+                  ),
+                  placement: const OverlayPlacement(
+                    centerX: 0.25,
+                    centerY: 0.75,
+                    scale: 1.5,
+                    rotationDegrees: -20,
+                  ),
+                ),
+                fakeOverlay(
+                  id: 's',
+                  content: const ImageContent(
+                    sourceUri: 'content://sticker',
+                    aspectRatio: 0.8,
+                  ),
+                ),
+              ],
+            );
     await repository.save(
       SavedProject(id: 'old', updatedAt: DateTime(2026, 1, 1), project: edited),
     );
@@ -105,8 +133,19 @@ void main() {
       reason: 'ranges, transforms, sound, pictures, fades, speed',
     );
     expect(restored.audios, edited.audios);
-    expect(restored.audios.single.timelineStartUs, 3000000);
-    expect(restored.videoMuted, isTrue);
+    expect(restored.overlays, edited.overlays, reason: 'version 6 overlays');
+    expect(listed.last.project.overlays, isEmpty, reason: 'version 4: none');
+    final clean = await Directory.systemTemp.createTemp('klipo_uris');
+    addTearDown(() => clean.delete(recursive: true));
+    final cleanRepository = ProjectRepository(() async => clean);
+    await cleanRepository.save(
+      SavedProject(id: 'p', updatedAt: DateTime(2026), project: edited),
+    );
+    expect(
+      await cleanRepository.sourceUris(),
+      containsAll(['content://sticker', 'content://p', 'content://m']),
+      reason: 'picture overlays keep their read grant',
+    );
     final v1 = listed[2].project;
     expect(
       (v1.videoMuted, v1.clips.single.volume, v1.audios.length),

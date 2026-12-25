@@ -8,6 +8,8 @@ import '../application/editor_controller.dart';
 import '../application/playback_controller.dart';
 import '../application/video_import.dart';
 import '../domain/clip.dart';
+import '../domain/overlay.dart';
+import 'widgets/text_overlay_sheet.dart';
 
 /// Picks videos and adds them at the end of the timeline.
 Future<void> addVideos(BuildContext context, WidgetRef ref) async {
@@ -105,6 +107,59 @@ Future<List<Clip>?> _pickAudios(BuildContext context, WidgetRef ref) async {
     );
     return null;
   }
+}
+
+/// Asks for a text and adds it, centered, at the playhead.
+Future<void> addTextOverlay(BuildContext context, WidgetRef ref) async {
+  await ref.read(playbackProvider.notifier).pause();
+  if (!context.mounted) return;
+  final content = await showTextOverlaySheet(context);
+  if (content == null) return;
+  ref
+      .read(editorProvider.notifier)
+      .addOverlay(content, startUs: ref.read(playbackPositionProvider));
+}
+
+/// Picks a picture and adds it, centered, at the playhead.
+Future<void> addImageOverlay(BuildContext context, WidgetRef ref) async {
+  await ref.read(playbackProvider.notifier).pause();
+  try {
+    final imported = await ref.read(videoImporterProvider).pickOne();
+    if (imported == null || imported.clips.isEmpty) return;
+    final picture = imported.clips.first;
+    if (!picture.isImage) {
+      if (!context.mounted) return;
+      showEditorMessage(context, 'Elegí una imagen, no un video.');
+      return;
+    }
+    ref
+        .read(editorProvider.notifier)
+        .addOverlay(
+          ImageContent(
+            sourceUri: picture.sourceUri,
+            aspectRatio: picture.sourceAspectRatio,
+          ),
+          startUs: ref.read(playbackPositionProvider),
+        );
+  } on EngineFailure catch (failure) {
+    if (!context.mounted) return;
+    showEditorMessage(context, failureMessage(failure));
+  }
+}
+
+/// Reopens the text sheet on the selected text and applies the change as one
+/// history step.
+Future<void> editSelectedText(BuildContext context, WidgetRef ref) async {
+  final overlay = ref.read(editorProvider).selectedOverlay;
+  final content = overlay?.content;
+  if (overlay == null || content is! TextContent) return;
+  await ref.read(playbackProvider.notifier).pause();
+  if (!context.mounted) return;
+  final edited = await showTextOverlaySheet(context, initial: content);
+  if (edited == null) return;
+  ref
+      .read(editorProvider.notifier)
+      .updateOverlay(overlay.id, (o) => o.copyWith(content: edited));
 }
 
 /// Replaces the current snack bar with [message].

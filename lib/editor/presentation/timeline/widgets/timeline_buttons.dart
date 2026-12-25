@@ -35,35 +35,58 @@ class VideoMuteButton extends StatelessWidget {
   }
 }
 
-/// Shown in the empty audio row, where the first audio will start.
-class AddAudioButton extends StatelessWidget {
-  const AddAudioButton({required this.onPressed, super.key});
+/// Background of the audio, text and picture rows. It spans the timeline
+/// even when the row is [empty], where it shows an icon and [label] at the
+/// start and tapping it adds the first item (the timeline handles the tap).
+class TimelineRowPlaceholder extends StatelessWidget {
+  const TimelineRowPlaceholder({
+    required this.icon,
+    required this.label,
+    required this.empty,
+    required this.showLabel,
+    super.key,
+  });
 
-  final VoidCallback? onPressed;
+  final IconData icon;
+  final String label;
+  final bool empty;
+
+  /// Whether the start of the row is inside this (windowed) box.
+  final bool showLabel;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: scheme.surfaceContainerHighest,
-      borderRadius: BorderRadius.circular(TimelineMetrics.clipRadiusPx),
-      child: InkWell(
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(TimelineMetrics.clipRadiusPx),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.add, size: 18, color: scheme.onSurfaceVariant),
-              const SizedBox(width: 6),
-              Text(
-                'Agregar audio',
-                style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-              ),
-            ],
+    return IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHighest.withValues(
+            alpha: empty ? 1 : TimelineMetrics.rowBackgroundAlpha,
           ),
+          borderRadius: BorderRadius.circular(TimelineMetrics.clipRadiusPx),
         ),
+        child: empty && showLabel
+            ? Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(icon, size: 18, color: scheme.onSurfaceVariant),
+                      const SizedBox(width: 6),
+                      Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : null,
       ),
     );
   }
