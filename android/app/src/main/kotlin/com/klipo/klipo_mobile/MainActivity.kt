@@ -13,9 +13,14 @@ import com.klipo.klipo_mobile.bridge.AppVersionMessage
 import com.klipo.klipo_mobile.bridge.EngineApi
 import com.klipo.klipo_mobile.bridge.EngineBridge
 import com.klipo.klipo_mobile.bridge.EngineEventsApi
+import com.klipo.klipo_mobile.bridge.MediaPermissionApi
+import com.klipo.klipo_mobile.bridge.MediaPermissionBridge
 import com.klipo.klipo_mobile.bridge.PickerBridge
 import com.klipo.klipo_mobile.bridge.VideoPickerApi
 import com.klipo.klipo_mobile.export.ExportCoordinator
+import com.klipo.klipo_mobile.gallery.GalleryApi
+import com.klipo.klipo_mobile.gallery.GalleryBridge
+import com.klipo.klipo_mobile.picker.MediaPermission
 import com.klipo.klipo_mobile.picker.MediaPicker
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -23,6 +28,7 @@ import io.flutter.embedding.engine.FlutterEngine
 class MainActivity : FlutterFragmentActivity() {
     // Activity result launchers must be registered before the activity starts.
     private val mediaPicker = MediaPicker(this)
+    private val mediaPermission = MediaPermission(this)
 
     // Only shows the export progress; exporting works without it.
     private val notificationPermission =
@@ -43,6 +49,8 @@ class MainActivity : FlutterFragmentActivity() {
         ExportCoordinator.events = bridge
         EngineApi.setUp(messenger, bridge)
         VideoPickerApi.setUp(messenger, PickerBridge(mediaPicker))
+        MediaPermissionApi.setUp(messenger, MediaPermissionBridge(mediaPermission))
+        GalleryApi.setUp(messenger, GalleryBridge(applicationContext))
         AppSettingsApi.setUp(messenger, object : AppSettingsApi {
             override fun setDarkTheme(dark: Boolean) = applyNightMode(dark)
             override fun appVersion(): AppVersionMessage = readAppVersion()
@@ -84,6 +92,8 @@ class MainActivity : FlutterFragmentActivity() {
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         EngineApi.setUp(messenger, null)
         VideoPickerApi.setUp(messenger, null)
+        MediaPermissionApi.setUp(messenger, null)
+        GalleryApi.setUp(messenger, null)
         AppSettingsApi.setUp(messenger, null)
         engineBridge?.dispose()
         engineBridge = null

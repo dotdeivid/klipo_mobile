@@ -199,6 +199,23 @@ class EngineApiError (
   val details: Any? = null
 ) : RuntimeException()
 
+/** How much of the device's photos and videos the app may read. */
+enum class MediaAccessMessage(val raw: Int) {
+  /** All of them. */
+  FULL(0),
+  /** Only the ones the user chose (Android 14 partial access). */
+  PARTIAL(1),
+  DENIED(2);
+
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): MediaAccessMessage? {
+      return pigeonValues.getOrNull(raw)
+    }
+  }
+}
+
 /**
  * Technical description of a source video or picture. Times are in
  * microseconds.
@@ -953,61 +970,66 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
   override fun readValueOfType(type: Byte, buffer: ByteBuffer): Any? {
     return when (type) {
       129.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          MediaInfoMessage.fromList(it)
+        (readValue(buffer) as Long?)?.let {
+          MediaAccessMessage.ofRaw(it.toInt())
         }
       }
       130.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          AudioSourceMessage.fromList(it)
+          MediaInfoMessage.fromList(it)
         }
       }
       131.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          SpeedStepMessage.fromList(it)
+          AudioSourceMessage.fromList(it)
         }
       }
       132.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ClipMessage.fromList(it)
+          SpeedStepMessage.fromList(it)
         }
       }
       133.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          OverlayMessage.fromList(it)
+          ClipMessage.fromList(it)
         }
       }
       134.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          VideoSizeMessage.fromList(it)
+          OverlayMessage.fromList(it)
         }
       }
       135.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          PlaybackStateMessage.fromList(it)
+          VideoSizeMessage.fromList(it)
         }
       }
       136.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportWarningMessage.fromList(it)
+          PlaybackStateMessage.fromList(it)
         }
       }
       137.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportResultMessage.fromList(it)
+          ExportWarningMessage.fromList(it)
         }
       }
       138.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportTargetMessage.fromList(it)
+          ExportResultMessage.fromList(it)
         }
       }
       139.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportStatusMessage.fromList(it)
+          ExportTargetMessage.fromList(it)
         }
       }
       140.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          ExportStatusMessage.fromList(it)
+        }
+      }
+      141.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           AppVersionMessage.fromList(it)
         }
@@ -1017,52 +1039,56 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
   }
   override fun writeValue(stream: ByteArrayOutputStream, value: Any?)   {
     when (value) {
-      is MediaInfoMessage -> {
+      is MediaAccessMessage -> {
         stream.write(129)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw.toLong())
       }
-      is AudioSourceMessage -> {
+      is MediaInfoMessage -> {
         stream.write(130)
         writeValue(stream, value.toList())
       }
-      is SpeedStepMessage -> {
+      is AudioSourceMessage -> {
         stream.write(131)
         writeValue(stream, value.toList())
       }
-      is ClipMessage -> {
+      is SpeedStepMessage -> {
         stream.write(132)
         writeValue(stream, value.toList())
       }
-      is OverlayMessage -> {
+      is ClipMessage -> {
         stream.write(133)
         writeValue(stream, value.toList())
       }
-      is VideoSizeMessage -> {
+      is OverlayMessage -> {
         stream.write(134)
         writeValue(stream, value.toList())
       }
-      is PlaybackStateMessage -> {
+      is VideoSizeMessage -> {
         stream.write(135)
         writeValue(stream, value.toList())
       }
-      is ExportWarningMessage -> {
+      is PlaybackStateMessage -> {
         stream.write(136)
         writeValue(stream, value.toList())
       }
-      is ExportResultMessage -> {
+      is ExportWarningMessage -> {
         stream.write(137)
         writeValue(stream, value.toList())
       }
-      is ExportTargetMessage -> {
+      is ExportResultMessage -> {
         stream.write(138)
         writeValue(stream, value.toList())
       }
-      is ExportStatusMessage -> {
+      is ExportTargetMessage -> {
         stream.write(139)
         writeValue(stream, value.toList())
       }
-      is AppVersionMessage -> {
+      is ExportStatusMessage -> {
         stream.write(140)
+        writeValue(stream, value.toList())
+      }
+      is AppVersionMessage -> {
+        stream.write(141)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -1819,6 +1845,60 @@ interface AppSettingsApi {
               EngineApiPigeonUtils.wrapError(exception)
             }
             reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+    }
+  }
+}
+/** Generated interface from Pigeon that represents a handler of messages from Flutter. */
+interface MediaPermissionApi {
+  /** What the app may read now, without asking. */
+  fun status(): MediaAccessMessage
+  /**
+   * Shows the system permission dialog and returns the result. Returns the
+   * current status without a dialog when Android no longer shows it.
+   */
+  suspend fun request(): MediaAccessMessage
+
+  companion object {
+    /** The codec used by MediaPermissionApi. */
+    val codec: MessageCodec<Any?> by lazy {
+      EngineApiPigeonCodec()
+    }
+    /** Sets up an instance of `MediaPermissionApi` to handle messages through the `binaryMessenger`. */
+    @JvmOverloads
+    fun setUp(binaryMessenger: BinaryMessenger, api: MediaPermissionApi?, messageChannelSuffix: String = "") {
+      val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.MediaPermissionApi.status$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              listOf(api.status())
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.MediaPermissionApi.request$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.request())
+              } catch (exception: Throwable) {
+                EngineApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
           }
         } else {
           channel.setMessageHandler(null)

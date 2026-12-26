@@ -111,6 +111,16 @@ int _deepHash(Object? value) {
   return value.hashCode;
 }
 
+/// How much of the device's photos and videos the app may read.
+enum MediaAccessMessage {
+  /// All of them.
+  full,
+
+  /// Only the ones the user chose (Android 14 partial access).
+  partial,
+  denied,
+}
+
 /// Technical description of a source video or picture. Times are in
 /// microseconds.
 class MediaInfoMessage {
@@ -979,41 +989,44 @@ class _PigeonCodec extends StandardMessageCodec {
     if (value is int) {
       buffer.putUint8(4);
       buffer.putInt64(value);
-    } else if (value is MediaInfoMessage) {
+    } else if (value is MediaAccessMessage) {
       buffer.putUint8(129);
-      writeValue(buffer, value.encode());
-    } else if (value is AudioSourceMessage) {
+      writeValue(buffer, value.index);
+    } else if (value is MediaInfoMessage) {
       buffer.putUint8(130);
       writeValue(buffer, value.encode());
-    } else if (value is SpeedStepMessage) {
+    } else if (value is AudioSourceMessage) {
       buffer.putUint8(131);
       writeValue(buffer, value.encode());
-    } else if (value is ClipMessage) {
+    } else if (value is SpeedStepMessage) {
       buffer.putUint8(132);
       writeValue(buffer, value.encode());
-    } else if (value is OverlayMessage) {
+    } else if (value is ClipMessage) {
       buffer.putUint8(133);
       writeValue(buffer, value.encode());
-    } else if (value is VideoSizeMessage) {
+    } else if (value is OverlayMessage) {
       buffer.putUint8(134);
       writeValue(buffer, value.encode());
-    } else if (value is PlaybackStateMessage) {
+    } else if (value is VideoSizeMessage) {
       buffer.putUint8(135);
       writeValue(buffer, value.encode());
-    } else if (value is ExportWarningMessage) {
+    } else if (value is PlaybackStateMessage) {
       buffer.putUint8(136);
       writeValue(buffer, value.encode());
-    } else if (value is ExportResultMessage) {
+    } else if (value is ExportWarningMessage) {
       buffer.putUint8(137);
       writeValue(buffer, value.encode());
-    } else if (value is ExportTargetMessage) {
+    } else if (value is ExportResultMessage) {
       buffer.putUint8(138);
       writeValue(buffer, value.encode());
-    } else if (value is ExportStatusMessage) {
+    } else if (value is ExportTargetMessage) {
       buffer.putUint8(139);
       writeValue(buffer, value.encode());
-    } else if (value is AppVersionMessage) {
+    } else if (value is ExportStatusMessage) {
       buffer.putUint8(140);
+      writeValue(buffer, value.encode());
+    } else if (value is AppVersionMessage) {
+      buffer.putUint8(141);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -1024,28 +1037,31 @@ class _PigeonCodec extends StandardMessageCodec {
   Object? readValueOfType(int type, ReadBuffer buffer) {
     switch (type) {
       case 129:
-        return MediaInfoMessage.decode(readValue(buffer)!);
+        final value = readValue(buffer) as int?;
+        return value == null ? null : MediaAccessMessage.values[value];
       case 130:
-        return AudioSourceMessage.decode(readValue(buffer)!);
+        return MediaInfoMessage.decode(readValue(buffer)!);
       case 131:
-        return SpeedStepMessage.decode(readValue(buffer)!);
+        return AudioSourceMessage.decode(readValue(buffer)!);
       case 132:
-        return ClipMessage.decode(readValue(buffer)!);
+        return SpeedStepMessage.decode(readValue(buffer)!);
       case 133:
-        return OverlayMessage.decode(readValue(buffer)!);
+        return ClipMessage.decode(readValue(buffer)!);
       case 134:
-        return VideoSizeMessage.decode(readValue(buffer)!);
+        return OverlayMessage.decode(readValue(buffer)!);
       case 135:
-        return PlaybackStateMessage.decode(readValue(buffer)!);
+        return VideoSizeMessage.decode(readValue(buffer)!);
       case 136:
-        return ExportWarningMessage.decode(readValue(buffer)!);
+        return PlaybackStateMessage.decode(readValue(buffer)!);
       case 137:
-        return ExportResultMessage.decode(readValue(buffer)!);
+        return ExportWarningMessage.decode(readValue(buffer)!);
       case 138:
-        return ExportTargetMessage.decode(readValue(buffer)!);
+        return ExportResultMessage.decode(readValue(buffer)!);
       case 139:
-        return ExportStatusMessage.decode(readValue(buffer)!);
+        return ExportTargetMessage.decode(readValue(buffer)!);
       case 140:
+        return ExportStatusMessage.decode(readValue(buffer)!);
+      case 141:
         return AppVersionMessage.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
@@ -1857,5 +1873,62 @@ class AppSettingsApi {
       pigeonVar_channelName,
       isNullValid: true,
     );
+  }
+}
+
+class MediaPermissionApi {
+  /// Constructor for [MediaPermissionApi]. The [binaryMessenger] named argument is
+  /// available for dependency injection. If it is left null, the default
+  /// BinaryMessenger will be used which routes to the host platform.
+  MediaPermissionApi({
+    BinaryMessenger? binaryMessenger,
+    String messageChannelSuffix = '',
+  }) : pigeonVar_binaryMessenger = binaryMessenger,
+       pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty
+           ? '.$messageChannelSuffix'
+           : '';
+
+  final BinaryMessenger? pigeonVar_binaryMessenger;
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  final String pigeonVar_messageChannelSuffix;
+
+  /// What the app may read now, without asking.
+  Future<MediaAccessMessage> status() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.MediaPermissionApi.status$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as MediaAccessMessage;
+  }
+
+  /// Shows the system permission dialog and returns the result. Returns the
+  /// current status without a dialog when Android no longer shows it.
+  Future<MediaAccessMessage> request() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.MediaPermissionApi.request$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as MediaAccessMessage;
   }
 }
