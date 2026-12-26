@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:klipo_mobile/editor/domain/clip_transition.dart';
 import 'package:klipo_mobile/projects/data/project_codec.dart';
 
 void main() {
@@ -93,6 +94,21 @@ void main() {
     };
 
     expect(ProjectCodec.encode(ProjectCodec.decode(json)), json);
+
+    // Every transition type survives a round trip.
+    for (final type in TransitionType.values) {
+      final clips = (jsonDecode(jsonEncode(json)) as Map)['clips'] as List;
+      (clips[1] as Map)['transition'] = {
+        'type': type.name,
+        'durationUs': 700000,
+      };
+      final typed = {...json, 'clips': clips};
+      expect(ProjectCodec.encode(ProjectCodec.decode(typed)), typed);
+      expect(
+        ProjectCodec.decode(typed).project.clips[1].transition?.type,
+        type,
+      );
+    }
 
     // A transition type from a newer version reads as none.
     final clips = (jsonDecode(jsonEncode(json)) as Map)['clips'] as List;

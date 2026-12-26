@@ -131,6 +131,7 @@ class PlaybackController extends Notifier<PlaybackViewState> {
         // playhead and change the volumes.
         if (!plan.sameFiltersAs(_requestedPlan)) _setFilters(plan);
         if (!plan.sameFadesAs(_requestedPlan)) _setFades(plan);
+        if (!plan.sameSpansAs(_requestedPlan)) _setSpans(plan);
         if (!plan.sameItemsAs(_requestedPlan) || muted != _requestedMuted) {
           _setVolumes(plan, muted);
         }
@@ -238,6 +239,21 @@ class PlaybackController extends Notifier<PlaybackViewState> {
       return _engine.setFades(
         [for (final item in plan.items) item.fades.inUs],
         [for (final item in plan.items) item.fades.outUs],
+      );
+    });
+  }
+
+  /// Applies the zoom and blur of [plan] at the ends of its clips, whose
+  /// ranges are the loaded ones, without reloading.
+  void _setSpans(PlaybackPlan plan) {
+    _requestedPlan = plan;
+    _enqueue(() {
+      _loadedPlan = plan;
+      return _engine.setTransitionSpans(
+        [for (final item in plan.items) item.spans.zoom.inUs],
+        [for (final item in plan.items) item.spans.zoom.outUs],
+        [for (final item in plan.items) item.spans.blur.inUs],
+        [for (final item in plan.items) item.spans.blur.outUs],
       );
     });
   }

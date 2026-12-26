@@ -19,6 +19,13 @@ Future<void> showTransitionSheet(
   );
 }
 
+/// The transitions on offer, with their names.
+const _types = [
+  (TransitionType.fadeBlack, 'Fade to black'),
+  (TransitionType.zoom, 'Zoom'),
+  (TransitionType.blur, 'Blur'),
+];
+
 /// Step of the duration slider.
 const _stepUs = 100000;
 
@@ -71,18 +78,22 @@ class _TransitionSheetState extends ConsumerState<_TransitionSheet> {
                       editor.setTransition(widget.clipId, null);
                     },
                   ),
-                  ChoiceChip(
-                    label: const Text('Fundido a negro'),
-                    selected: transition?.type == TransitionType.fadeBlack,
-                    onSelected: limitUs < minTransitionUs
-                        ? null
-                        : (_) => editor.setTransition(
-                            widget.clipId,
-                            ClipTransition.fadeBlack(
-                              transition?.durationUs ?? _defaultFor(limitUs),
+                  for (final (type, label) in _types)
+                    ChoiceChip(
+                      label: Text(label),
+                      selected: transition?.type == type,
+                      onSelected: limitUs < minTransitionUs
+                          ? null
+                          : (_) => editor.setTransition(
+                              widget.clipId,
+                              ClipTransition(
+                                type: type,
+                                durationUs:
+                                    transition?.durationUs ??
+                                    _defaultFor(limitUs),
+                              ),
                             ),
-                          ),
-                  ),
+                    ),
                 ],
               ),
               if (limitUs < minTransitionUs)

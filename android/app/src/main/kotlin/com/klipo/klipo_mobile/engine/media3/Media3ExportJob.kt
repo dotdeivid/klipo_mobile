@@ -224,6 +224,8 @@ internal class Media3ExportJob(
                 clip.lutEffect(context),
                 canvasPresentation,
                 placement(clip.transform),
+                clip.zoomEffect(starts[index]),
+                clip.blurEffect(starts[index]),
                 clip.fadeEffect(starts[index]),
             )
             // Re-encoding mixes the sound, in stereo.

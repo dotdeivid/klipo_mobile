@@ -26,6 +26,8 @@ internal fun buildPreviewComposition(
     clipGain: (Int) -> Float,
     audioGain: (Int) -> Float,
     clipFade: (Int) -> FadeSource,
+    clipZoom: (Int) -> FadeSource,
+    clipBlur: (Int) -> FadeSource,
     lutEffect: (Int) -> Effect? = { null },
 ): Composition {
     val items = clips.mapIndexed { index, clip ->
@@ -39,7 +41,14 @@ internal fun buildPreviewComposition(
                         },
                     ),
                     // The filter goes first: it colors the clip's own frames, not the canvas around them.
-                    listOfNotNull(lutEffect(index), presentation, FadeToBlack(clipFade(index), starts[index])),
+                    listOfNotNull(
+                        lutEffect(index),
+                        presentation,
+                        // Always present, idle until a transition gives them a span.
+                        ZoomTransition(clipZoom(index), starts[index]),
+                        BlurTransition(clipBlur(index), starts[index]),
+                        FadeToBlack(clipFade(index), starts[index]),
+                    ),
                 ),
             )
             .build()

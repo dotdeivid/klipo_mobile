@@ -1,9 +1,9 @@
 // Optional feature module: the transition between two video clips (a fade
-// to black), set from a button the timeline draws at each junction.
+// to black, a zoom or a blur), set from a button the timeline draws at each junction.
 //
 // The core carries the transition on the outgoing clip and plays it as
-// fades (see Clip.transition and ProjectQueries.effectiveFadesAt): the
-// outgoing clip closes to black and the next one opens from black. This
+// fades (see Clip.transition and ProjectQueries.effectiveFadesAt) or as
+// zoom and blur spans (ProjectQueries.transitionSpansAt). This
 // module only provides the button and its panel. To remove it: delete this
 // folder and its entry in lib/main.dart; projects keep their transitions and
 // play them, but they can no longer be edited.

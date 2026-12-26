@@ -815,4 +815,54 @@ void main() {
       ], reason: 'move');
     },
   );
+
+  test('zoom and blur transitions play as spans, not fades, and apply live', () {
+    final project = Project([
+      fakeClip(id: 'a'),
+      fakeClip(id: 'b'),
+      fakeClip(id: 'c'),
+    ]);
+    // transition on "a", then (zoom, blur) spans of clips a, b, c as (in, out).
+    final cases =
+        <String, (ClipTransition, List<(int, int)>, List<(int, int)>)>{
+          'zoom': (
+            const ClipTransition.zoom(1000000),
+            [(0, 500000), (500000, 0), (0, 0)],
+            [(0, 0), (0, 0), (0, 0)],
+          ),
+          'blur': (
+            const ClipTransition.blur(600000),
+            [(0, 0), (0, 0), (0, 0)],
+            [(0, 300000), (300000, 0), (0, 0)],
+          ),
+          'fade to black stays a fade': (
+            const ClipTransition.fadeBlack(1000000),
+            [(0, 0), (0, 0), (0, 0)],
+            [(0, 0), (0, 0), (0, 0)],
+          ),
+        };
+    for (final MapEntry(key: name, value: (transition, zoom, blur))
+        in cases.entries) {
+      final edited = project.setTransition('a', transition);
+      (int, int) pair(ClipFades f) => (f.inUs, f.outUs);
+      final spans = edited.transitionSpans;
+      expect(spans.map((s) => pair(s.zoom)), zoom, reason: name);
+      expect(spans.map((s) => pair(s.blur)), blur, reason: name);
+      expect(
+        pair(edited.effectiveFadesAt(0)),
+        transition.type == TransitionType.fadeBlack ? (0, 500000) : (0, 0),
+        reason: '$name: fades',
+      );
+      // Spans reach the engine message and change without a reload.
+      final plan = PlaybackPlan.of(edited);
+      final base = PlaybackPlan.of(project);
+      expect(plan.sameRangesAs(base), isTrue, reason: name);
+      expect(
+        plan.sameSpansAs(base),
+        transition.type == TransitionType.fadeBlack,
+      );
+      final message = PlaybackPlan.forExport(edited).items[0].toMessage();
+      expect((message.zoomOutUs, message.blurOutUs), (zoom[0].$2, blur[0].$2));
+    }
+  });
 }
