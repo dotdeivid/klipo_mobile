@@ -24,6 +24,13 @@ class SettingsStore {
   Future<void> writeEditorSideLayout(bool side) =>
       _write('editorLayout', side ? 'side' : 'bottom');
 
+  /// A yes/no preference of a feature; [key] is its own, [defaultValue] when
+  /// unset or unreadable.
+  Future<bool> readFlag(String key, {bool defaultValue = false}) async =>
+      (await _read())[key] as bool? ?? defaultValue;
+
+  Future<void> writeFlag(String key, bool value) => _write(key, value);
+
   Future<Map<String, Object?>> _read() async {
     try {
       final file = await _file();

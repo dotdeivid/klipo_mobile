@@ -423,3 +423,24 @@ abstract class AppSettingsApi {
   /// Opens [url] in the browser; does nothing when no app can handle it.
   void openUrl(String url);
 }
+
+/// How much of the device's photos and videos the app may read.
+enum MediaAccessMessage {
+  /// All of them.
+  full,
+
+  /// Only the ones the user chose (Android 14 partial access).
+  partial,
+  denied,
+}
+
+@HostApi()
+abstract class MediaPermissionApi {
+  /// What the app may read now, without asking.
+  MediaAccessMessage status();
+
+  /// Shows the system permission dialog and returns the result. Returns the
+  /// current status without a dialog when Android no longer shows it.
+  @async
+  MediaAccessMessage request();
+}

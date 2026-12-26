@@ -1,16 +1,34 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/media_picker/media_access.dart';
+import '../core/media_picker/media_selector.dart';
 import '../home/presentation/home_screen.dart';
 import '../settings/application/theme_mode_controller.dart';
 import 'theme.dart';
 
-class KlipoApp extends ConsumerWidget {
+class KlipoApp extends ConsumerStatefulWidget {
   const KlipoApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<KlipoApp> createState() => _KlipoAppState();
+}
+
+class _KlipoAppState extends ConsumerState<KlipoApp> {
+  @override
+  void initState() {
+    super.initState();
+    // Once, at the first launch: the media permission is asked right after
+    // the first frame and never again.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => ref.read(mediaAccessGateProvider).askOnce(),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: klipoNavigatorKey,
       title: 'Klipo',
       debugShowCheckedModeBanner: false,
       theme: klipoTheme,

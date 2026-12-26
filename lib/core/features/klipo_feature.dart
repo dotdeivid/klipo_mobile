@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../editor/domain/clip.dart';
 import '../../editor/domain/overlay.dart' as model;
 import '../../export/domain/export_resolution.dart';
+import '../media_picker/media_selector.dart';
 
 /// What the editor has selected, as far as the tools care.
 enum EditorContext { idle, video, audio, textOverlay, imageOverlay }
@@ -238,6 +239,7 @@ class KlipoFeature {
     this.timelineRows = const [],
     this.previewLayers = const [],
     this.junctionActions = const [],
+    this.mediaPickers = const [],
     this.init,
   });
 
@@ -251,6 +253,7 @@ class KlipoFeature {
   final List<TimelineRow> timelineRows;
   final List<PreviewLayer> previewLayers;
   final List<JunctionAction> junctionActions;
+  final List<MediaPickerOverride> mediaPickers;
 
   /// Runs once at startup, before the first frame (e.g. restore a setting).
   final Future<void> Function(ProviderContainer container)? init;

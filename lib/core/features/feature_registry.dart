@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../media_picker/media_selector.dart';
 import 'klipo_feature.dart';
 
 /// The enabled features and their contributions, in registration order.
@@ -45,6 +46,11 @@ class FeatureRegistry {
   /// one (the first registered wins).
   JunctionAction? get junctionAction =>
       _all((f) => f.junctionActions).firstOrNull;
+
+  /// The replacement of the system media picker, if a feature provides one
+  /// (the first registered wins).
+  MediaPickerOverride? get mediaPickerOverride =>
+      _all((f) => f.mediaPickers).firstOrNull;
 
   /// Layers over the preview; one per id, the first registered wins.
   List<PreviewLayer> get previewLayers {
