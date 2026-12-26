@@ -41,7 +41,7 @@ final audioFeature = KlipoFeature(
 Future<void> addAudio(BuildContext context, WidgetRef ref) async {
   await ref.read(playbackProvider.notifier).pause();
   if (!context.mounted) return;
-  final audios = await pickAudios(context, ref);
+  final audios = await pickAudios(context, ref, extraSources: true);
   if (audios == null) return;
   ref.read(editorProvider.notifier).appendAudios(audios);
 }

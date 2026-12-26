@@ -23,6 +23,7 @@ import 'features/speed/speed.dart';
 import 'features/text_overlay/text_overlay.dart';
 import 'features/theme_toggle/theme_toggle.dart';
 import 'features/transitions/transitions.dart';
+import 'features/voiceover/voiceover.dart';
 import 'features/volume/volume.dart';
 import 'settings/application/theme_mode_controller.dart';
 
@@ -33,6 +34,7 @@ Future<void> main() async {
   // pass --dart-define=KLIPO_DISABLED_FEATURES=id1,id2 to turn them off.
   final features = enabledFeatures([
     audioFeature,
+    voiceoverFeature,
     textOverlayFeature,
     imageOverlayFeature,
     speedFeature,

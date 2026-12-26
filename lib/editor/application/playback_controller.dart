@@ -67,6 +67,8 @@ class PlaybackController extends Notifier<PlaybackViewState> {
   Future<void> togglePlay() =>
       state.isPlaying ? pause() : _enqueue(_engine.play);
 
+  Future<void> play() => _enqueue(_engine.play);
+
   Future<void> pause() => _enqueue(_engine.pause);
 
   /// Prepares the preview again at the current position, e.g. after an
@@ -205,6 +207,19 @@ class PlaybackController extends Notifier<PlaybackViewState> {
     if (plan.sameRangesAs(_requestedPlan)) {
       _setVolumes(plan, project.videoMuted);
     }
+  }
+
+  /// Silences the whole preview (video and audios) without editing the
+  /// project, e.g. while the microphone records. [restoreVolume] undoes it.
+  void silencePreview() {
+    final plan = _requestedPlan;
+    _enqueue(
+      () => _engine.setVolumes(
+        [for (final _ in plan.items) 0.0],
+        audioVolumes: [for (final _ in plan.audioItems) 0.0],
+        muted: true,
+      ),
+    );
   }
 
   void _setVolumes(PlaybackPlan plan, bool muted) {

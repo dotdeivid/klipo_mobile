@@ -6,8 +6,9 @@ import java.io.File
 import java.util.UUID
 
 /**
- * Still frames saved for freeze-frame clips, as JPEG files in one private
- * directory. A frame lives as long as a saved project references it.
+ * Private files of one directory that saved projects reference: freeze-frame
+ * JPEGs, and (another instance) voice-over recordings. A file lives as long
+ * as a saved project references it.
  */
 class FrameStore(private val directory: File) {
     /** Writes [bitmap] as a high-quality JPEG and returns its file:// URI. */

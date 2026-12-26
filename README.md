@@ -47,7 +47,7 @@ android/app/src/main/kotlin/com/klipo/klipo_mobile/
 
 Optional pieces of the app live in `lib/features/<name>/` and plug into the
 core through `KlipoFeature` contributions (`lib/core/features/`): editor tools
-(toolbar buttons and side-panel shortcuts), transport actions, editor app-bar
+(toolbar buttons and side-panel shortcuts), audio-panel sources, transport actions, editor app-bar
 actions, home actions, export steps, and (types only for now) timeline rows,
 preview layers and overlay renderers. The core never imports `lib/features/`.
 
@@ -58,7 +58,7 @@ preview layers and overlay renderers. The core never imports `lib/features/`.
 - **Turn some off at build time**:
   `flutter run --dart-define=KLIPO_DISABLED_FEATURES=speed,effects`
   (ids: audio, text_overlay, image_overlay, speed, effects, volume, canvas,
-  replace, duplicate, freeze, fullscreen, layout_toggle, theme_toggle,
+  voiceover, replace, duplicate, freeze, fullscreen, layout_toggle, theme_toggle,
   export_resolutions, filters, transitions, gallery). Project data of a disabled feature is kept; only its
   editing UI disappears.
 

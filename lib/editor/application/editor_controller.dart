@@ -463,6 +463,15 @@ class EditorController extends Notifier<EditorState> {
     );
   }
 
+  /// Adds [audio] at [startUs] of the timeline (see [AudioEdits.addAudioAt]).
+  /// One history step. Does nothing while a trim is in progress.
+  void addAudioAt(Clip audio, int startUs) {
+    if (state.trim != null) return;
+    state = EditorState(
+      history: state.history.commit(state.project.addAudioAt(audio, startUs)),
+    );
+  }
+
   void undo() {
     if (state.canUndo) _moveTo(state.history.undo());
   }
