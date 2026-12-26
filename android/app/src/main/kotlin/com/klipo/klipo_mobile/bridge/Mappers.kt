@@ -1,6 +1,7 @@
 package com.klipo.klipo_mobile.bridge
 
 import com.klipo.klipo_mobile.engine.AudioSource
+import com.klipo.klipo_mobile.engine.ColorAdjust
 import com.klipo.klipo_mobile.engine.ClipTransform
 import com.klipo.klipo_mobile.engine.EngineClip
 import com.klipo.klipo_mobile.engine.EngineOverlay
@@ -72,6 +73,15 @@ internal fun ClipMessage.toEngineClip() = EngineClip(
     durationUs = durationUs,
     maxSpeed = maxSpeed.toFloat(),
     lutAsset = lutAsset,
+    adjust = adjust?.toColorAdjust() ?: ColorAdjust.NEUTRAL,
+)
+
+internal fun AdjustMessage.toColorAdjust() = ColorAdjust(
+    brightness = brightness.toInt(),
+    contrast = contrast.toInt(),
+    saturation = saturation.toInt(),
+    temperature = temperature.toInt(),
+    vignette = vignette.toInt(),
 )
 
 internal fun OverlayMessage.toEngineOverlay() = EngineOverlay(

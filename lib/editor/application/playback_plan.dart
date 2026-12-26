@@ -86,7 +86,7 @@ class PlaybackPlan {
       _sameLists(audioItems, other.audioItems, (a, b) => a == b);
 
   /// Whether both plans play the same ranges, whatever their volumes,
-  /// filters and clip fades: then those can be applied without loading the
+  /// filters, adjustments and clip fades: then those can be applied without loading the
   /// player again. The fades of audios are part of their range.
   bool sameRangesAs(PlaybackPlan other) =>
       _sameLists(items, other.items, _sameRange) &&
@@ -119,6 +119,10 @@ class PlaybackPlan {
   /// Whether both plans draw the same color filters, item by item.
   bool sameFiltersAs(PlaybackPlan other) =>
       _sameLists(items, other.items, (a, b) => a.filter == b.filter);
+
+  /// Whether both plans adjust the colors the same way, item by item.
+  bool sameAdjustsAs(PlaybackPlan other) =>
+      _sameLists(items, other.items, (a, b) => a.adjust == b.adjust);
 
   static bool _sameLists(
     List<PlaybackItem> a,
@@ -167,6 +171,7 @@ class PlaybackPlan {
           last.endUs == clip.startUs &&
           last.bodySpeed == clip.speed.bodySpeed &&
           last.filter == clip.filter &&
+          last.adjust == clip.adjust &&
           last.volume == volume &&
           (!withTransforms || last.transform == clip.transform)) {
         items.last = last.cutAt(
@@ -190,6 +195,7 @@ class PlaybackPlan {
             fades: clip.fades,
             speed: clip.speed,
             filter: clip.filter,
+            adjust: clip.adjust,
             spans: clipSpans,
           ),
         );

@@ -56,6 +56,21 @@ extension ClipEffectEdits on Project {
     return this;
   }
 
+  /// Sets the color adjustments of video clip or picture [clipId].
+  Project setAdjust(String clipId, ClipAdjust adjust) {
+    if (indexOfClip(clipId) < 0) return this;
+    return replaceItem(clipId, (clip) => clip.copyWith(adjust: adjust));
+  }
+
+  /// Sets the color adjustments of every video clip and picture.
+  Project setAdjustOfAll(ClipAdjust adjust) {
+    final edited = [for (final clip in clips) clip.copyWith(adjust: adjust)];
+    for (var i = 0; i < clips.length; i++) {
+      if (edited[i] != clips[i]) return copyWith(clips: edited);
+    }
+    return this;
+  }
+
   /// Sets the transition of video clip [clipId] into the next one; null
   /// removes it. Its duration is clamped to [minTransitionUs] up to what
   /// [ProjectQueries.transitionLimitAt] allows; where none fits (the last

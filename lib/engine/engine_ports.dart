@@ -6,6 +6,7 @@ import 'generated/engine_api.g.dart';
 
 export 'generated/engine_api.g.dart'
     show
+        AdjustMessage,
         AudioSourceMessage,
         ClipMessage,
         ExportQualityMessage,
@@ -53,6 +54,9 @@ abstract interface class PlaybackEngine {
 
   /// Changes the color filter (LUT asset or null) of each loaded clip, live.
   Future<void> setFilters(List<String?> lutAssets);
+
+  /// Changes the color adjustments of each loaded clip, live.
+  Future<void> setAdjusts(List<AdjustMessage> adjusts);
 
   /// Changes the fades (microseconds from and to black) of each loaded clip,
   /// live.

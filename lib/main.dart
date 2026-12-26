@@ -7,6 +7,7 @@ import 'app/app.dart';
 import 'core/features/feature_flags.dart';
 import 'core/features/feature_registry.dart';
 import 'features/about/about_feature.dart';
+import 'features/adjust/adjust.dart';
 import 'features/audio/audio.dart';
 import 'features/canvas/canvas.dart';
 import 'features/duplicate/duplicate.dart';
@@ -40,6 +41,7 @@ Future<void> main() async {
     speedFeature,
     effectsFeature,
     filtersFeature,
+    adjustFeature,
     transitionsFeature,
     volumeFeature,
     canvasFeature,

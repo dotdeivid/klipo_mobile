@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../export/domain/export_failure.dart';
 import '../../engine/engine_providers.dart';
+import '../domain/clip_adjust.dart';
 import '../domain/project.dart';
 import '../domain/project_edits.dart';
 import 'editor_controller.dart';
@@ -132,6 +133,7 @@ class PlaybackController extends Notifier<PlaybackViewState> {
         // the sound changed): keep the player as is, at most move the
         // playhead and change the volumes.
         if (!plan.sameFiltersAs(_requestedPlan)) _setFilters(plan);
+        if (!plan.sameAdjustsAs(_requestedPlan)) _setAdjusts(plan);
         if (!plan.sameFadesAs(_requestedPlan)) _setFades(plan);
         if (!plan.sameSpansAs(_requestedPlan)) _setSpans(plan);
         if (!plan.sameItemsAs(_requestedPlan) || muted != _requestedMuted) {
@@ -200,6 +202,31 @@ class PlaybackController extends Notifier<PlaybackViewState> {
     }
   }
 
+  /// Plays clip [clipId] (every clip when null) with [adjust] without editing
+  /// the project, so the sliders of the color adjustments are seen while
+  /// dragged. [restoreAdjust] undoes it.
+  void previewAdjust(String? clipId, ClipAdjust adjust) {
+    final project = ref.read(editorProvider).project;
+    final edited = clipId == null
+        ? project.setAdjustOfAll(adjust)
+        : project.setAdjust(clipId, adjust);
+    final plan = PlaybackPlan.of(edited);
+    // Only the adjustments change: the playlist being played stays.
+    if (plan.sameRangesAs(_requestedPlan) &&
+        !plan.sameAdjustsAs(_requestedPlan)) {
+      _setAdjusts(plan);
+    }
+  }
+
+  /// Plays with the adjustments the project has, undoing [previewAdjust].
+  void restoreAdjust() {
+    final plan = PlaybackPlan.of(ref.read(editorProvider).project);
+    if (plan.sameRangesAs(_requestedPlan) &&
+        !plan.sameAdjustsAs(_requestedPlan)) {
+      _setAdjusts(plan);
+    }
+  }
+
   /// Plays with the volumes the project has, undoing [previewVolume].
   void restoreVolume() {
     final project = ref.read(editorProvider).project;
@@ -242,6 +269,18 @@ class PlaybackController extends Notifier<PlaybackViewState> {
     _enqueue(() {
       _loadedPlan = plan;
       return _engine.setFilters([for (final item in plan.items) item.lutAsset]);
+    });
+  }
+
+  /// Applies the color adjustments of [plan], whose ranges are the loaded
+  /// ones, without reloading.
+  void _setAdjusts(PlaybackPlan plan) {
+    _requestedPlan = plan;
+    _enqueue(() {
+      _loadedPlan = plan;
+      return _engine.setAdjusts([
+        for (final item in plan.items) item.adjustMessage,
+      ]);
     });
   }
 

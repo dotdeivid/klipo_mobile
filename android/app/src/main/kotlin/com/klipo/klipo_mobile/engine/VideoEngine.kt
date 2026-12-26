@@ -105,6 +105,12 @@ interface VideoPreview {
     fun setFilters(lutAssets: List<String?>)
 
     /**
+     * Changes the color adjustments of each clip of the last [setClips]
+     * without interrupting playback.
+     */
+    fun setAdjusts(adjusts: List<ColorAdjust>)
+
+    /**
      * Changes the fade in and out (microseconds) of each clip of the last
      * [setClips] without interrupting playback.
      */

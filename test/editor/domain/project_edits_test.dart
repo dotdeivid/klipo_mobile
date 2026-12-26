@@ -693,6 +693,52 @@ void main() {
   );
 
   test(
+    'adjustments are set per clip or for all and follow split and duplicate',
+    () {
+      final project = Project([fakeClip(id: 'a'), fakeClip(id: 'b')]);
+      const warm = ClipAdjust(brightness: 20, temperature: 40, vignette: 30);
+      List<ClipAdjust> adjusts(Project p) => [
+        for (final c in p.clips) c.adjust,
+      ];
+
+      final one = project.setAdjust('a', warm);
+      expect(adjusts(one), [warm, ClipAdjust.neutral]);
+      expect(adjusts(one.setAdjust('a', ClipAdjust.neutral)), [
+        ClipAdjust.neutral,
+        ClipAdjust.neutral,
+      ]);
+      expect(adjusts(project.setAdjustOfAll(warm)), [warm, warm]);
+      expect(project.setAdjustOfAll(ClipAdjust.neutral), project);
+      expect(project.setAdjust('missing', warm), project);
+      expect(warm.copyWith(contrast: 900, vignette: -4).contrast, 100);
+      expect(warm.copyWith(vignette: -4).vignette, 0);
+
+      final split = one.splitAt(4000000, newId: () => 'a2');
+      expect(adjusts(split), [warm, warm, ClipAdjust.neutral]);
+      expect(adjusts(one.duplicate('a', newId: () => 'a3')), [
+        warm,
+        warm,
+        ClipAdjust.neutral,
+      ]);
+
+      // Parts of a split keep playing as one item only with the same
+      // adjustments; each item sends its own to the engine.
+      expect(PlaybackPlan.of(split).items, hasLength(2));
+      final differing = split.setAdjust('a2', const ClipAdjust(contrast: -10));
+      final plan = PlaybackPlan.of(differing);
+      expect(plan.items, hasLength(3));
+      expect(plan.items[1].toMessage().adjust?.contrast, -10);
+      expect(plan.items[0].toMessage().adjust?.vignette, 30);
+      // Only the adjustments differ: the player needs no reload.
+      final tweaked = PlaybackPlan.of(
+        differing.setAdjust('a2', const ClipAdjust(contrast: 5)),
+      );
+      expect(plan.sameRangesAs(tweaked), isTrue);
+      expect(plan.sameAdjustsAs(tweaked), isFalse);
+    },
+  );
+
+  test(
     'a fade-to-black transition is clamped, plays as fades and follows edits',
     () {
       // "a" and "b" are 10 s each, "short" is 1 s, "c" closes the strip.

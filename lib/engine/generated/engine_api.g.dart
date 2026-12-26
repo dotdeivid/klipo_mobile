@@ -348,6 +348,7 @@ class ClipMessage {
     required this.speedSteps,
     required this.timelineStartUs,
     this.lutAsset,
+    this.adjust,
   });
 
   String sourceUri;
@@ -415,6 +416,9 @@ class ClipMessage {
   /// null for no filter. Only video clips and pictures carry one.
   String? lutAsset;
 
+  /// Color adjustments drawn after the filter; null means none.
+  AdjustMessage? adjust;
+
   List<Object?> _toList() {
     return <Object?>[
       sourceUri,
@@ -439,6 +443,7 @@ class ClipMessage {
       speedSteps,
       timelineStartUs,
       lutAsset,
+      adjust,
     ];
   }
 
@@ -471,6 +476,7 @@ class ClipMessage {
       speedSteps: (result[19]! as List<Object?>).cast<SpeedStepMessage>(),
       timelineStartUs: result[20]! as int,
       lutAsset: result[21] as String?,
+      adjust: result[22] as AdjustMessage?,
     );
   }
 
@@ -504,7 +510,8 @@ class ClipMessage {
         _deepEquals(maxSpeed, other.maxSpeed) &&
         _deepEquals(speedSteps, other.speedSteps) &&
         _deepEquals(timelineStartUs, other.timelineStartUs) &&
-        _deepEquals(lutAsset, other.lutAsset);
+        _deepEquals(lutAsset, other.lutAsset) &&
+        _deepEquals(adjust, other.adjust);
   }
 
   @override
@@ -513,7 +520,74 @@ class ClipMessage {
 
   @override
   String toString() {
-    return 'ClipMessage(sourceUri: $sourceUri, sourceDurationUs: $sourceDurationUs, startUs: $startUs, endUs: $endUs, volume: $volume, scale: $scale, rotationDegrees: $rotationDegrees, offsetX: $offsetX, offsetY: $offsetY, isImage: $isImage, fadeInUs: $fadeInUs, fadeOutUs: $fadeOutUs, zoomInUs: $zoomInUs, zoomOutUs: $zoomOutUs, blurInUs: $blurInUs, blurOutUs: $blurOutUs, speed: $speed, durationUs: $durationUs, maxSpeed: $maxSpeed, speedSteps: $speedSteps, timelineStartUs: $timelineStartUs, lutAsset: $lutAsset)';
+    return 'ClipMessage(sourceUri: $sourceUri, sourceDurationUs: $sourceDurationUs, startUs: $startUs, endUs: $endUs, volume: $volume, scale: $scale, rotationDegrees: $rotationDegrees, offsetX: $offsetX, offsetY: $offsetY, isImage: $isImage, fadeInUs: $fadeInUs, fadeOutUs: $fadeOutUs, zoomInUs: $zoomInUs, zoomOutUs: $zoomOutUs, blurInUs: $blurInUs, blurOutUs: $blurOutUs, speed: $speed, durationUs: $durationUs, maxSpeed: $maxSpeed, speedSteps: $speedSteps, timelineStartUs: $timelineStartUs, lutAsset: $lutAsset, adjust: $adjust)';
+  }
+}
+
+/// Color adjustments of a clip, as set by the user: [brightness], [contrast],
+/// [saturation] and [temperature] go from -100 to 100 (0 changes nothing),
+/// [vignette] from 0 to 100.
+class AdjustMessage {
+  AdjustMessage({
+    required this.brightness,
+    required this.contrast,
+    required this.saturation,
+    required this.temperature,
+    required this.vignette,
+  });
+
+  int brightness;
+
+  int contrast;
+
+  int saturation;
+
+  int temperature;
+
+  int vignette;
+
+  List<Object?> _toList() {
+    return <Object?>[brightness, contrast, saturation, temperature, vignette];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static AdjustMessage decode(Object result) {
+    result as List<Object?>;
+    return AdjustMessage(
+      brightness: result[0]! as int,
+      contrast: result[1]! as int,
+      saturation: result[2]! as int,
+      temperature: result[3]! as int,
+      vignette: result[4]! as int,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! AdjustMessage || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(brightness, other.brightness) &&
+        _deepEquals(contrast, other.contrast) &&
+        _deepEquals(saturation, other.saturation) &&
+        _deepEquals(temperature, other.temperature) &&
+        _deepEquals(vignette, other.vignette);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'AdjustMessage(brightness: $brightness, contrast: $contrast, saturation: $saturation, temperature: $temperature, vignette: $vignette)';
   }
 }
 
@@ -1060,29 +1134,32 @@ class _PigeonCodec extends StandardMessageCodec {
     } else if (value is ClipMessage) {
       buffer.putUint8(134);
       writeValue(buffer, value.encode());
-    } else if (value is OverlayMessage) {
+    } else if (value is AdjustMessage) {
       buffer.putUint8(135);
       writeValue(buffer, value.encode());
-    } else if (value is VideoSizeMessage) {
+    } else if (value is OverlayMessage) {
       buffer.putUint8(136);
       writeValue(buffer, value.encode());
-    } else if (value is PlaybackStateMessage) {
+    } else if (value is VideoSizeMessage) {
       buffer.putUint8(137);
       writeValue(buffer, value.encode());
-    } else if (value is ExportWarningMessage) {
+    } else if (value is PlaybackStateMessage) {
       buffer.putUint8(138);
       writeValue(buffer, value.encode());
-    } else if (value is ExportResultMessage) {
+    } else if (value is ExportWarningMessage) {
       buffer.putUint8(139);
       writeValue(buffer, value.encode());
-    } else if (value is ExportTargetMessage) {
+    } else if (value is ExportResultMessage) {
       buffer.putUint8(140);
       writeValue(buffer, value.encode());
-    } else if (value is ExportStatusMessage) {
+    } else if (value is ExportTargetMessage) {
       buffer.putUint8(141);
       writeValue(buffer, value.encode());
-    } else if (value is AppVersionMessage) {
+    } else if (value is ExportStatusMessage) {
       buffer.putUint8(142);
+      writeValue(buffer, value.encode());
+    } else if (value is AppVersionMessage) {
+      buffer.putUint8(143);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -1107,20 +1184,22 @@ class _PigeonCodec extends StandardMessageCodec {
       case 134:
         return ClipMessage.decode(readValue(buffer)!);
       case 135:
-        return OverlayMessage.decode(readValue(buffer)!);
+        return AdjustMessage.decode(readValue(buffer)!);
       case 136:
-        return VideoSizeMessage.decode(readValue(buffer)!);
+        return OverlayMessage.decode(readValue(buffer)!);
       case 137:
-        return PlaybackStateMessage.decode(readValue(buffer)!);
+        return VideoSizeMessage.decode(readValue(buffer)!);
       case 138:
-        return ExportWarningMessage.decode(readValue(buffer)!);
+        return PlaybackStateMessage.decode(readValue(buffer)!);
       case 139:
-        return ExportResultMessage.decode(readValue(buffer)!);
+        return ExportWarningMessage.decode(readValue(buffer)!);
       case 140:
-        return ExportTargetMessage.decode(readValue(buffer)!);
+        return ExportResultMessage.decode(readValue(buffer)!);
       case 141:
-        return ExportStatusMessage.decode(readValue(buffer)!);
+        return ExportTargetMessage.decode(readValue(buffer)!);
       case 142:
+        return ExportStatusMessage.decode(readValue(buffer)!);
+      case 143:
         return AppVersionMessage.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
@@ -1514,6 +1593,27 @@ class EngineApi {
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
       <Object?>[lutAssets],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
+  /// Changes the color adjustments of each clip of the last [setClips]
+  /// without loading them again: [adjusts] has one entry per clip.
+  Future<void> setAdjusts(List<AdjustMessage> adjusts) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.setAdjusts$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[adjusts],
     );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(

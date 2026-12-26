@@ -71,6 +71,28 @@ void main() {
     );
   });
 
+  test('setAdjust is one undo step for one clip or for all', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final editor = container.read(editorProvider.notifier);
+    final original = Project([fakeClip(id: 'a'), fakeClip(id: 'b')]);
+    editor.open(original);
+    List<ClipAdjust> adjusts() => [
+      for (final c in container.read(editorProvider).project.clips) c.adjust,
+    ];
+    const first = ClipAdjust(brightness: 10);
+    const second = ClipAdjust(saturation: -50, vignette: 60);
+
+    editor.setAdjust('a', first);
+    expect(adjusts(), [first, ClipAdjust.neutral]);
+    editor.setAdjust(null, second);
+    expect(adjusts(), [second, second]);
+    editor.undo();
+    expect(adjusts(), [first, ClipAdjust.neutral]);
+    editor.undo();
+    expect(container.read(editorProvider).project, original);
+  });
+
   test('freezeFrame holds the frame at a source point as a 3 s picture', () {
     const frame = 'file:///frames/f.jpg';
     // "a" shows [2s, 8s] of its source at 2x (3 s on the timeline), with a
@@ -78,6 +100,7 @@ void main() {
     final a = fakeClip(id: 'a', startUs: 2000000, endUs: 8000000).copyWith(
       speed: const ClipSpeed(base: 2),
       filter: 'warm',
+      adjust: const ClipAdjust(contrast: 25),
       transform: const ClipTransform(scale: 1.5),
       transition: const ClipTransition.fadeBlack(500000),
     );
@@ -110,6 +133,7 @@ void main() {
       expect(still.sourceUri, frame, reason: name);
       expect(still.durationUs, defaultImageDurationUs, reason: name);
       expect(still.filter, 'warm', reason: name);
+      expect(still.adjust, const ClipAdjust(contrast: 25), reason: name);
       expect(still.transform, const ClipTransform(scale: 1.5), reason: name);
       expect(
         [for (final c in clips) c.transition != null],
