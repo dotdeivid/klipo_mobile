@@ -3,6 +3,7 @@ package com.klipo.klipo_mobile.export
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
+import com.klipo.klipo_mobile.engine.ExportOptions
 import com.klipo.klipo_mobile.engine.OutputFrame
 import com.klipo.klipo_mobile.engine.EngineClip
 import com.klipo.klipo_mobile.engine.EngineErrorCode
@@ -34,6 +35,8 @@ data class ExportTarget(
     val targetShortSide: Int? = null,
     /** The frame to write, computed by Dart; null writes the video as is. */
     val frame: OutputFrame? = null,
+    /** Frame rate and quality of the output. */
+    val options: ExportOptions = ExportOptions(),
     /** File name in the gallery; null picks a timestamped "Klipo_" name. */
     val fileName: String? = null,
 )

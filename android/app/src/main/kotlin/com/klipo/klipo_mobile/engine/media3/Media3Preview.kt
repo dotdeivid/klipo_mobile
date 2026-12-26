@@ -16,6 +16,7 @@ import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Effects
+import com.klipo.klipo_mobile.engine.ColorAdjust
 import com.klipo.klipo_mobile.engine.EngineClip
 import com.klipo.klipo_mobile.engine.EngineErrorCode
 import com.klipo.klipo_mobile.engine.EngineException
@@ -112,9 +113,24 @@ internal class Media3Preview(
     @Volatile
     private var filters: Array<String?> = emptyArray()
 
+    /** Color adjustments of each clip, read live by their effects on every frame. */
+    @Volatile
+    private var adjusts: Array<ColorAdjust> = emptyArray()
+
     /** Fade in and out of each clip, in microseconds, read live by its fade effect and processor. */
     @Volatile
     private var fades = Fades(LongArray(0), LongArray(0))
+
+    /** Zoom and blur of each clip's transitions, read live by their effects on every frame. */
+    @Volatile
+    private var spans = Spans(LongArray(0), LongArray(0), LongArray(0), LongArray(0))
+
+    private class Spans(val zoomIns: LongArray, val zoomOuts: LongArray, val blurIns: LongArray, val blurOuts: LongArray) {
+        fun zoomInUs(index: Int) = zoomIns.getOrElse(index) { 0L }
+        fun zoomOutUs(index: Int) = zoomOuts.getOrElse(index) { 0L }
+        fun blurInUs(index: Int) = blurIns.getOrElse(index) { 0L }
+        fun blurOutUs(index: Int) = blurOuts.getOrElse(index) { 0L }
+    }
 
     private class Fades(val ins: LongArray, val outs: LongArray) {
         fun inUs(index: Int) = ins.getOrElse(index) { 0L }
@@ -150,9 +166,16 @@ internal class Media3Preview(
             gains.muted,
         )
         filters = Array(clips.size) { clips[it].lutAsset }
+        adjusts = Array(clips.size) { clips[it].adjust }
         fades = Fades(
             LongArray(clips.size) { clips[it].fadeInUs },
             LongArray(clips.size) { clips[it].fadeOutUs },
+        )
+        spans = Spans(
+            LongArray(clips.size) { clips[it].zoomInUs },
+            LongArray(clips.size) { clips[it].zoomOutUs },
+            LongArray(clips.size) { clips[it].blurInUs },
+            LongArray(clips.size) { clips[it].blurOutUs },
         )
         val starts = timelineStarts(clips)
         timeline.starts = starts
@@ -177,9 +200,19 @@ internal class Media3Preview(
             presentation,
             clipGain = { gains.clip(it) },
             audioGain = { gains.audio(it) },
+            // Read [spans] on every frame, not once: setTransitionSpans replaces it.
+            clipZoom = { index -> FadeSource(clips[index].durationUs, { spans.zoomInUs(index) }, { spans.zoomOutUs(index) }) },
+            clipBlur = { index -> FadeSource(clips[index].durationUs, { spans.blurInUs(index) }, { spans.blurOutUs(index) }) },
             clipFade = { index -> FadeSource(clips[index].durationUs, { fades.inUs(index) }, { fades.outUs(index) }) },
             // Every clip gets a live filter, so choosing one never reloads.
             lutEffect = { index -> LiveColorLut(context) { filters.getOrNull(index) } },
+            // Same for the adjustments: both read the current array on every frame.
+            adjustEffects = { index ->
+                listOf(
+                    RgbAdjust { adjusts.getOrElse(index) { ColorAdjust.NEUTRAL } },
+                    Vignette { adjusts.getOrNull(index)?.vignette ?: 0 },
+                )
+            },
         )
         this.composition = composition
         start(composition, timeline.globalMs(clipIndex, positionInClipUs))
@@ -305,8 +338,24 @@ internal class Media3Preview(
         redrawPaused()
     }
 
+    override fun setAdjusts(adjusts: List<ColorAdjust>) {
+        this.adjusts = adjusts.toTypedArray()
+        scrubber.setAdjusts(scrubIndices.indices.filter { scrubIndices[it] >= 0 }.map { adjusts.getOrNull(it) ?: ColorAdjust.NEUTRAL })
+        redrawPaused()
+    }
+
     override fun setFades(fadeInsUs: List<Long>, fadeOutsUs: List<Long>) {
         fades = Fades(fadeInsUs.toLongArray(), fadeOutsUs.toLongArray())
+        redrawPaused()
+    }
+
+    override fun setTransitionSpans(
+        zoomInsUs: List<Long>,
+        zoomOutsUs: List<Long>,
+        blurInsUs: List<Long>,
+        blurOutsUs: List<Long>,
+    ) {
+        spans = Spans(zoomInsUs.toLongArray(), zoomOutsUs.toLongArray(), blurInsUs.toLongArray(), blurOutsUs.toLongArray())
         redrawPaused()
     }
 
@@ -315,13 +364,9 @@ internal class Media3Preview(
      * ignores a seek to the millisecond it is at: seeking 1 ms away draws
      * the same frame again, with what changed live (a filter, a fade).
      */
+    /** Redraws the paused frame so a change to a live value (filter, adjustment, fade) shows. */
     private fun redrawPaused() {
-        if (!playWhenReady && !scrubbing) {
-            slot?.exec {
-                val positionMs = player.currentPosition
-                player.seekTo(if (positionMs > 0) positionMs - 1 else positionMs + 1)
-            }
-        }
+        if (!playWhenReady && !scrubbing) slot?.exec { redraw() }
     }
 
     override fun releaseDecoders() {

@@ -42,6 +42,10 @@ class FeatureRegistry {
   List<TimelineRow> get timelineRows =>
       _sorted(_all((f) => f.timelineRows), (a) => a.order);
 
+  /// Extra sources of the audio panel, in order.
+  List<AudioSourceOption> get audioSources =>
+      _sorted(_all((f) => f.audioSources), (a) => a.order);
+
   /// The button of the junctions between video clips, if a feature provides
   /// one (the first registered wins).
   JunctionAction? get junctionAction =>

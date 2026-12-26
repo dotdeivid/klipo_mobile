@@ -26,8 +26,8 @@ internal object ExportStorage {
      * estimated at its source's bytes per second over its length on the
      * timeline (speed included), pictures at the picture bitrate, plus the
      * mixed sound and 20% for re-encoding; a reduced output ([pixelRatio],
-     * output pixels over native pixels) scales the video bytes, as the encoder
-     * does with the bitrate. The cache directory is checked only when a
+     * output pixels over native pixels) and the quality level ([qualityScale])
+     * scale the video bytes, as the encoder does with the bitrate. The cache directory is checked only when a
      * temporary copy is made ([copies] above one). Computed in doubles: large
      * files times long durations would overflow a Long.
      */
@@ -38,6 +38,7 @@ internal object ExportStorage {
         sourceDurationsUs: Map<String, Long>,
         copies: Int,
         pixelRatio: Double = 1.0,
+        qualityScale: Double = 1.0,
     ): Boolean {
         val videoBytes = clips.sumOf { clip ->
             if (clip.isImage) return@sumOf PICTURE_BYTES_PER_US * clip.durationUs
@@ -45,7 +46,7 @@ internal object ExportStorage {
             val sourceDurationUs = sourceDurationsUs[clip.sourceUri] ?: 0L
             if (sourceDurationUs <= 0) sourceBytes else sourceBytes / sourceDurationUs * clip.durationUs
         }
-        val needed = neededBytes(videoBytes, if (audios.isEmpty()) 0L else clips.sumOf { it.durationUs }, pixelRatio, copies)
+        val needed = neededBytes(videoBytes, if (audios.isEmpty()) 0L else clips.sumOf { it.durationUs }, pixelRatio, copies, qualityScale)
         val volumes = if (copies > 1) {
             listOf(context.cacheDir, Environment.getExternalStorageDirectory())
         } else {
@@ -58,9 +59,9 @@ internal object ExportStorage {
      * Bytes to reserve: video (scaled by [pixelRatio]) plus mixed sound over [soundDurationUs] (0 without sound),
      * 20% for re-encoding, times [copies], plus a safety margin.
      */
-    internal fun neededBytes(videoBytes: Double, soundDurationUs: Long, pixelRatio: Double, copies: Int): Double {
+    internal fun neededBytes(videoBytes: Double, soundDurationUs: Long, pixelRatio: Double, copies: Int, qualityScale: Double = 1.0): Double {
         val soundBytes = AUDIO_BYTES_PER_US * soundDurationUs
-        return (videoBytes * pixelRatio.coerceIn(0.0, 1.0) + soundBytes) * 1.2 * copies + SAFETY_MARGIN_BYTES
+        return (videoBytes * pixelRatio.coerceIn(0.0, 1.0) * qualityScale + soundBytes) * 1.2 * copies + SAFETY_MARGIN_BYTES
     }
 
     private fun sizeOf(context: Context, uri: String): Long =

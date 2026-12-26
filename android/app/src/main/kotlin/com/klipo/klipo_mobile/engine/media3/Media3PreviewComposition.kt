@@ -26,7 +26,10 @@ internal fun buildPreviewComposition(
     clipGain: (Int) -> Float,
     audioGain: (Int) -> Float,
     clipFade: (Int) -> FadeSource,
+    clipZoom: (Int) -> FadeSource,
+    clipBlur: (Int) -> FadeSource,
     lutEffect: (Int) -> Effect? = { null },
+    adjustEffects: (Int) -> List<Effect> = { emptyList() },
 ): Composition {
     val items = clips.mapIndexed { index, clip ->
         clip.editedItem(declareDuration = true)
@@ -38,8 +41,15 @@ internal fun buildPreviewComposition(
                             clipGain(index)
                         },
                     ),
-                    // The filter goes first: it colors the clip's own frames, not the canvas around them.
-                    listOfNotNull(lutEffect(index), presentation, FadeToBlack(clipFade(index), starts[index])),
+                    // The filter and the adjustments (on top of it) go first: they color the
+                    // clip's own frames, not the canvas around them.
+                    listOfNotNull(lutEffect(index)) + adjustEffects(index) + listOfNotNull(
+                        presentation,
+                        // Always present, idle until a transition gives them a span.
+                        ZoomTransition(clipZoom(index), starts[index]),
+                        BlurTransition(clipBlur(index), starts[index]),
+                        FadeToBlack(clipFade(index), starts[index]),
+                    ),
                 ),
             )
             .build()

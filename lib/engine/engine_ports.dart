@@ -6,8 +6,10 @@ import 'generated/engine_api.g.dart';
 
 export 'generated/engine_api.g.dart'
     show
+        AdjustMessage,
         AudioSourceMessage,
         ClipMessage,
+        ExportQualityMessage,
         ExportStatusMessage,
         ExportTargetMessage,
         MediaInfoMessage,
@@ -53,9 +55,21 @@ abstract interface class PlaybackEngine {
   /// Changes the color filter (LUT asset or null) of each loaded clip, live.
   Future<void> setFilters(List<String?> lutAssets);
 
+  /// Changes the color adjustments of each loaded clip, live.
+  Future<void> setAdjusts(List<AdjustMessage> adjusts);
+
   /// Changes the fades (microseconds from and to black) of each loaded clip,
   /// live.
   Future<void> setFades(List<int> fadeInsUs, List<int> fadeOutsUs);
+
+  /// Changes the zoom and blur at the ends of each clip without reloading:
+  /// one duration per clip in each list, 0 for none.
+  Future<void> setTransitionSpans(
+    List<int> zoomInsUs,
+    List<int> zoomOutsUs,
+    List<int> blurInsUs,
+    List<int> blurOutsUs,
+  );
 
   Future<void> disposePreview();
 }
@@ -112,6 +126,15 @@ abstract interface class ThumbnailSource {
 abstract interface class ExportEngine {
   Stream<ExportEvent> get exportEvents;
 
+  /// Estimated video bitrate in bits per second of an export of [clips] at
+  /// [frameRate] and the output [pixelRatio], for the low, recommended and
+  /// high levels. Fails like any engine call.
+  Future<List<int>> estimateBitrates(
+    List<ClipMessage> clips, {
+    required double pixelRatio,
+    required int frameRate,
+  });
+
   /// Starts exporting [clips], with [audios] mixed in, to the gallery, one
   /// output per entry of [targets] in a single background session; follow it
   /// in [exportEvents] (one completed/failed event per target, in order). The
@@ -136,6 +159,18 @@ abstract interface class ExportEngine {
 abstract interface class ProjectStorage {
   /// Private directory where projects are saved.
   Future<String> projectsDirectory();
+
+  /// Deletes the saved still frames (see [FrameSaver]) whose file:// URI is
+  /// not in [usedUris].
+  Future<void> deleteUnusedFrames(Set<String> usedUris);
+}
+
+/// Saves single frames of a video as pictures.
+abstract interface class FrameSaver {
+  /// Saves the exact frame of [uri] at [sourceUs] of its source, upright and
+  /// at full resolution, in the app's private storage. Returns its file://
+  /// URI.
+  Future<String> extractFrame(String uri, int sourceUs);
 }
 
 /// The system-level theme the splash screen is drawn with.

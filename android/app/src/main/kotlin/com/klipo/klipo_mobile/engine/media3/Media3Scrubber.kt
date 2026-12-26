@@ -12,6 +12,7 @@ import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.video.VideoFrameMetadataListener
+import com.klipo.klipo_mobile.engine.ColorAdjust
 import com.klipo.klipo_mobile.engine.EngineClip
 import com.klipo.klipo_mobile.engine.SpeedCurve
 import com.klipo.klipo_mobile.engine.VideoGeometry
@@ -25,7 +26,7 @@ import com.klipo.klipo_mobile.engine.VideoGeometry
  * the rotation the UI must apply. Fast drags go to key frames, which decode
  * at once; slow ones to exact frames.
  *
- * Clips with a color filter get it through the player's effect pipeline,
+ * Clips with a color filter or adjustments get them through the player's effect pipeline,
  * set up only when some clip has one (it costs a GL pass per frame); the
  * filter is switched when the drag moves to another clip. That pipeline
  * draws like the composition does: upright frames fitted in the canvas, at
@@ -47,8 +48,8 @@ internal class Media3Scrubber(
     private var clips = emptyList<EngineClip>()
     /** Whether the built player has the effect pipeline set up. */
     private var withEffects = false
-    /** The LUT asset the player currently applies; "" for none. */
-    private var appliedLut: String? = null
+    /** The filter and adjustments the player currently applies; "" for none. */
+    private var appliedLook: String? = null
     private var canvas = Size(1, 1)
     private var presentation: Presentation? = null
     private var lastTargetUs = -1L
@@ -84,8 +85,8 @@ internal class Media3Scrubber(
             player?.let { if (withEffects) sendOutputResolution(it) }
         }
         // The effect pipeline can only be set up before prepare: rebuild on change.
-        if (player != null && withEffects != clips.any { it.lutAsset != null }) release()
-        appliedLut = null
+        if (player != null && withEffects != clips.any { it.hasLook }) release()
+        appliedLook = null
         items = clips.map { clip ->
             MediaItem.Builder()
                 .setUri(clip.sourceUri)
@@ -108,8 +109,16 @@ internal class Media3Scrubber(
     fun setFilters(lutAssets: List<String?>) {
         clips = clips.mapIndexed { i, clip -> clip.copy(lutAsset = lutAssets.getOrNull(i)) }
         // The effect pipeline can only be set up before prepare: rebuild on change.
-        if (player != null && withEffects != clips.any { it.lutAsset != null }) release()
-        appliedLut = null
+        if (player != null && withEffects != clips.any { it.hasLook }) release()
+        appliedLook = null
+    }
+
+    /** Changes the color adjustments of each clip of the last [setClips]. */
+    fun setAdjusts(adjusts: List<ColorAdjust>) {
+        clips = clips.mapIndexed { i, clip -> clip.copy(adjust = adjusts.getOrElse(i) { ColorAdjust.NEUTRAL }) }
+        // The effect pipeline can only be set up before prepare: rebuild on change.
+        if (player != null && withEffects != clips.any { it.hasLook }) release()
+        appliedLook = null
     }
 
     /** Takes [surface] and shows the frame at [positionInClipUs] (timeline time) of [clipIndex]. */
@@ -153,10 +162,10 @@ internal class Media3Scrubber(
     private fun applyFilterOf(index: Int) {
         if (!withEffects) return
         val clip = clips.getOrNull(index) ?: return
-        val lut = clip.lutAsset ?: ""
-        if (lut == appliedLut) return
-        appliedLut = lut
-        player?.setVideoEffects(listOfNotNull(clip.lutEffect(context), presentation))
+        val look = "${clip.lutAsset}|${clip.adjust}"
+        if (look == appliedLook) return
+        appliedLook = look
+        player?.setVideoEffects(listOfNotNull(clip.lutEffect(context)) + clip.adjustEffects() + listOfNotNull(presentation))
     }
 
     private fun sendOutputResolution(player: ExoPlayer) {
@@ -170,8 +179,8 @@ internal class Media3Scrubber(
     }
 
     private fun build(): ExoPlayer = ExoPlayer.Builder(context).build().apply {
-        withEffects = clips.any { it.lutAsset != null }
-        appliedLut = null
+        withEffects = clips.any { it.hasLook }
+        appliedLook = null
         if (withEffects) setVideoEffects(listOfNotNull(presentation))
         trackSelectionParameters = trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)

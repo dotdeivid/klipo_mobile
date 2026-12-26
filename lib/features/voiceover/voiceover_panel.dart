@@ -1,0 +1,256 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../editor/application/editor_controller.dart';
+import '../../editor/application/playback_controller.dart';
+import '../../editor/presentation/widgets/editor_panel.dart';
+import 'voiceover_ports.dart';
+import 'voiceover_session.dart';
+
+/// Opens the recording panel over the editor (the preview stays visible).
+Future<void> showVoiceoverPanel(BuildContext context, WidgetRef ref) async {
+  await ref.read(playbackProvider.notifier).pause();
+  if (!context.mounted) return;
+  await showEditorPanel<void>(
+    context,
+    builder: (context) => const _VoiceoverPanel(),
+  );
+}
+
+/// The editor's preview as the [VoiceoverSession] sees it.
+class EditorVoiceoverPlayback implements VoiceoverPlayback {
+  EditorVoiceoverPlayback(this._ref) {
+    _subscription = _ref.listenManual(
+      playbackProvider.select((state) => state.isPlaying),
+      (previous, next) {
+        if (previous == true && !next) _stopped.add(null);
+      },
+    );
+  }
+
+  /// Longest wait for the player to start moving.
+  static const _startTimeout = Duration(seconds: 2);
+
+  final WidgetRef _ref;
+  final _stopped = StreamController<void>.broadcast(sync: true);
+  late final ProviderSubscription<bool> _subscription;
+
+  PlaybackController get _controller => _ref.read(playbackProvider.notifier);
+
+  @override
+  int get positionUs => _ref.read(playbackPositionProvider);
+
+  @override
+  int get videoEndUs => _ref.read(editorProvider).project.durationUs;
+
+  @override
+  Stream<void> get stopped => _stopped.stream;
+
+  @override
+  Future<void> pause() => _controller.pause();
+
+  @override
+  Future<void> play() async {
+    final fromUs = positionUs;
+    final moved = Completer<void>();
+    final subscription = _ref.listenManual(playbackPositionProvider, (_, us) {
+      if (us != fromUs && !moved.isCompleted) moved.complete();
+    });
+    try {
+      await _controller.play();
+      await moved.future.timeout(_startTimeout, onTimeout: () {});
+    } finally {
+      subscription.close();
+    }
+  }
+
+  @override
+  void silence() => _controller.silencePreview();
+
+  @override
+  void restoreSound() => _controller.restoreVolume();
+
+  void dispose() {
+    _subscription.close();
+    _stopped.close();
+  }
+}
+
+class _VoiceoverPanel extends ConsumerStatefulWidget {
+  const _VoiceoverPanel();
+
+  @override
+  ConsumerState<_VoiceoverPanel> createState() => _VoiceoverPanelState();
+}
+
+class _VoiceoverPanelState extends ConsumerState<_VoiceoverPanel> {
+  late final EditorVoiceoverPlayback _playback;
+  late final VoiceoverSession _session;
+
+  @override
+  void initState() {
+    super.initState();
+    final native = ref.read(nativeVoiceoverProvider);
+    _playback = EditorVoiceoverPlayback(ref);
+    _session = VoiceoverSession(
+      permission: native,
+      recorder: native,
+      playback: _playback,
+      audioNames: () =>
+          ref.read(editorProvider).project.audios.map((a) => a.name),
+      onRecorded: (clip, startUs) =>
+          ref.read(editorProvider.notifier).addAudioAt(clip, startUs),
+    )..addListener(_onChanged);
+  }
+
+  void _onChanged() {
+    if (_session.value.phase == VoiceoverPhase.done && mounted) {
+      Navigator.of(context).maybePop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _session
+      ..removeListener(_onChanged)
+      ..dispose();
+    _playback.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        child: ValueListenableBuilder<VoiceoverState>(
+          valueListenable: _session,
+          builder: (context, state, _) => _Body(
+            state: state,
+            startUs: _session.startUs,
+            onStart: _session.start,
+            onStop: _session.stop,
+            onCancel: () async {
+              await _session.cancel();
+            },
+            onOpenSettings: _session.openSettings,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Body extends StatelessWidget {
+  const _Body({
+    required this.state,
+    required this.startUs,
+    required this.onStart,
+    required this.onStop,
+    required this.onCancel,
+    required this.onOpenSettings,
+  });
+
+  final VoiceoverState state;
+  final int startUs;
+  final VoidCallback onStart;
+  final VoidCallback onStop;
+  final VoidCallback onCancel;
+  final VoidCallback onOpenSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final recording = state.phase == VoiceoverPhase.recording;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text('Voz en off', style: theme.textTheme.titleMedium),
+        const SizedBox(height: 16),
+        SizedBox(
+          height: 88,
+          child: Center(
+            child: switch (state.phase) {
+              VoiceoverPhase.counting => Text(
+                '${state.countdown}',
+                style: theme.textTheme.displayMedium,
+              ),
+              VoiceoverPhase.recording => _Elapsed(startUs: startUs),
+              VoiceoverPhase.saving => const CircularProgressIndicator(),
+              _ => IconButton.filled(
+                tooltip: 'Grabar',
+                iconSize: 40,
+                style: IconButton.styleFrom(
+                  minimumSize: const Size(80, 80),
+                  backgroundColor: scheme.error,
+                  foregroundColor: scheme.onError,
+                ),
+                icon: const Icon(Icons.mic),
+                onPressed: onStart,
+              ),
+            },
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (state.message != null) ...[
+          Text(
+            state.message!,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(color: scheme.error),
+          ),
+          if (state.canOpenSettings)
+            TextButton(
+              onPressed: onOpenSettings,
+              child: const Text('Abrir ajustes'),
+            ),
+        ] else if (state.phase == VoiceoverPhase.idle)
+          Text(
+            'Se reproduce el video desde el cursor mientras grabás. '
+            'Usá auriculares para evitar el eco.',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall,
+          ),
+        if (recording)
+          FilledButton.icon(
+            onPressed: onStop,
+            icon: const Icon(Icons.stop),
+            label: const Text('Detener'),
+          ),
+        if (state.phase == VoiceoverPhase.counting || recording)
+          TextButton(onPressed: onCancel, child: const Text('Cancelar')),
+      ],
+    );
+  }
+}
+
+/// Time recorded so far: how far the preview has played from where it began.
+class _Elapsed extends ConsumerWidget {
+  const _Elapsed({required this.startUs});
+
+  final int startUs;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final us = (ref.watch(playbackPositionProvider) - startUs).clamp(
+      0,
+      1 << 60,
+    );
+    final seconds = us ~/ 1000000;
+    final text =
+        '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          Icons.fiber_manual_record,
+          color: Theme.of(context).colorScheme.error,
+        ),
+        const SizedBox(width: 8),
+        Text(text, style: Theme.of(context).textTheme.displaySmall),
+      ],
+    );
+  }
+}

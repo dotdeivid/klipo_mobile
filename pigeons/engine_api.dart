@@ -78,12 +78,17 @@ class ClipMessage {
     required this.isImage,
     required this.fadeInUs,
     required this.fadeOutUs,
+    required this.zoomInUs,
+    required this.zoomOutUs,
+    required this.blurInUs,
+    required this.blurOutUs,
     required this.speed,
     required this.durationUs,
     required this.maxSpeed,
     required this.speedSteps,
     required this.timelineStartUs,
     this.lutAsset,
+    this.adjust,
   });
 
   String sourceUri;
@@ -111,6 +116,13 @@ class ClipMessage {
   int fadeInUs;
   int fadeOutUs;
 
+  /// Zoom and blur of the clip's transitions at its start and end, in
+  /// timeline time; 0 means none.
+  int zoomInUs;
+  int zoomOutUs;
+  int blurInUs;
+  int blurOutUs;
+
   /// Playback speed: 2 plays twice as fast, so the clip lasts half as long.
   /// Fades are in timeline time, after the speed.
   double speed;
@@ -134,6 +146,28 @@ class ClipMessage {
   /// Flutter asset path of the color filter's LUT image (an N x N^2 PNG), or
   /// null for no filter. Only video clips and pictures carry one.
   String? lutAsset;
+
+  /// Color adjustments drawn after the filter; null means none.
+  AdjustMessage? adjust;
+}
+
+/// Color adjustments of a clip, as set by the user: [brightness], [contrast],
+/// [saturation] and [temperature] go from -100 to 100 (0 changes nothing),
+/// [vignette] from 0 to 100.
+class AdjustMessage {
+  AdjustMessage({
+    required this.brightness,
+    required this.contrast,
+    required this.saturation,
+    required this.temperature,
+    required this.vignette,
+  });
+
+  int brightness;
+  int contrast;
+  int saturation;
+  int temperature;
+  int vignette;
 }
 
 /// A text or picture drawn over the exported video, in canvas coordinates.
@@ -246,11 +280,25 @@ abstract class VideoPickerApi {
   void keepReadAccessOnly(List<String> uris);
 }
 
+/// Video bitrate level of an export, relative to the recommended one.
+enum ExportQualityMessage {
+  /// About half of the recommended bitrate.
+  low,
+
+  /// The bitrate of the source scaled to the output size.
+  recommended,
+
+  /// About one and a half times the recommended bitrate.
+  high,
+}
+
 /// One output of an export batch.
 class ExportTargetMessage {
   ExportTargetMessage({
     required this.targetShortSide,
     required this.fileName,
+    this.frameRate = 30,
+    this.quality = ExportQualityMessage.recommended,
     this.outputWidth = 0,
     this.outputHeight = 0,
     this.pixelRatio = 1,
@@ -268,6 +316,13 @@ class ExportTargetMessage {
   /// Output pixels over native pixels (at most 1): scales the bitrate and
   /// the space the export needs.
   double pixelRatio;
+
+  /// Highest frame rate of the output, 30 or 60: faster sources are reduced,
+  /// slower ones keep their own rate.
+  int frameRate;
+
+  /// Bitrate level of the output.
+  ExportQualityMessage quality;
 
   /// Name in the gallery; empty picks a timestamped name.
   String fileName;
@@ -304,6 +359,17 @@ abstract class EngineApi {
   @async
   Uint8List audioLevels(String uri, int stepUs);
 
+  /// Estimated video bitrate in bits per second of an export of [clips] at
+  /// [frameRate] (30 or 60) and the output [pixelRatio], for the low,
+  /// recommended and high levels: the export's own rule, averaged by clip
+  /// duration.
+  @async
+  List<int> estimateBitrates(
+    List<ClipMessage> clips,
+    double pixelRatio,
+    int frameRate,
+  );
+
   /// Creates the preview player and returns the Flutter texture id.
   int createPreview();
 
@@ -336,10 +402,25 @@ abstract class EngineApi {
   /// loading them again: [lutAssets] has one LUT asset (or null) per clip.
   void setFilters(List<String?> lutAssets);
 
+  /// Changes the color adjustments of each clip of the last [setClips]
+  /// without loading them again: [adjusts] has one entry per clip.
+  void setAdjusts(List<AdjustMessage> adjusts);
+
   /// Changes the fades of each clip of the last [setClips] without loading
   /// them again: [fadeInsUs] and [fadeOutsUs] have one value per clip, the
   /// time it takes to come from and to black.
   void setFades(List<int> fadeInsUs, List<int> fadeOutsUs);
+
+  /// Changes the zoom and blur transitions at the ends of each clip of the
+  /// last [setClips] without loading them again: each list has one duration
+  /// per clip (how long the effect lasts at the clip's start or end), 0 for
+  /// none.
+  void setTransitionSpans(
+    List<int> zoomInsUs,
+    List<int> zoomOutsUs,
+    List<int> blurInsUs,
+    List<int> blurOutsUs,
+  );
 
   /// Returns a JPEG thumbnail of the frame at [timeUs] of the source video,
   /// with its short edge at least [minShortEdgePx]. When [exact] is false the
@@ -386,6 +467,18 @@ abstract class EngineApi {
 
   /// Private directory where projects are saved; created if missing.
   String projectsDirectory();
+
+  /// Saves the frame of video [uri] at [sourceUs] of its source as a
+  /// full-resolution, upright JPEG in the app's private `frames` directory and
+  /// returns its file:// URI. The frame is the exact one at that time.
+  @async
+  String extractFrame(String uri, int sourceUs);
+
+  /// Deletes the saved frames whose file:// URI is not in [usedUris] (the
+  /// ones no project references). Recent frames are kept: they may belong to
+  /// a project not saved yet.
+  @async
+  void deleteUnusedFrames(List<String> usedUris);
 }
 
 @FlutterApi()

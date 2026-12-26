@@ -693,6 +693,52 @@ void main() {
   );
 
   test(
+    'adjustments are set per clip or for all and follow split and duplicate',
+    () {
+      final project = Project([fakeClip(id: 'a'), fakeClip(id: 'b')]);
+      const warm = ClipAdjust(brightness: 20, temperature: 40, vignette: 30);
+      List<ClipAdjust> adjusts(Project p) => [
+        for (final c in p.clips) c.adjust,
+      ];
+
+      final one = project.setAdjust('a', warm);
+      expect(adjusts(one), [warm, ClipAdjust.neutral]);
+      expect(adjusts(one.setAdjust('a', ClipAdjust.neutral)), [
+        ClipAdjust.neutral,
+        ClipAdjust.neutral,
+      ]);
+      expect(adjusts(project.setAdjustOfAll(warm)), [warm, warm]);
+      expect(project.setAdjustOfAll(ClipAdjust.neutral), project);
+      expect(project.setAdjust('missing', warm), project);
+      expect(warm.copyWith(contrast: 900, vignette: -4).contrast, 100);
+      expect(warm.copyWith(vignette: -4).vignette, 0);
+
+      final split = one.splitAt(4000000, newId: () => 'a2');
+      expect(adjusts(split), [warm, warm, ClipAdjust.neutral]);
+      expect(adjusts(one.duplicate('a', newId: () => 'a3')), [
+        warm,
+        warm,
+        ClipAdjust.neutral,
+      ]);
+
+      // Parts of a split keep playing as one item only with the same
+      // adjustments; each item sends its own to the engine.
+      expect(PlaybackPlan.of(split).items, hasLength(2));
+      final differing = split.setAdjust('a2', const ClipAdjust(contrast: -10));
+      final plan = PlaybackPlan.of(differing);
+      expect(plan.items, hasLength(3));
+      expect(plan.items[1].toMessage().adjust?.contrast, -10);
+      expect(plan.items[0].toMessage().adjust?.vignette, 30);
+      // Only the adjustments differ: the player needs no reload.
+      final tweaked = PlaybackPlan.of(
+        differing.setAdjust('a2', const ClipAdjust(contrast: 5)),
+      );
+      expect(plan.sameRangesAs(tweaked), isTrue);
+      expect(plan.sameAdjustsAs(tweaked), isFalse);
+    },
+  );
+
+  test(
     'a fade-to-black transition is clamped, plays as fades and follows edits',
     () {
       // "a" and "b" are 10 s each, "short" is 1 s, "c" closes the strip.
@@ -815,4 +861,54 @@ void main() {
       ], reason: 'move');
     },
   );
+
+  test('zoom and blur transitions play as spans, not fades, and apply live', () {
+    final project = Project([
+      fakeClip(id: 'a'),
+      fakeClip(id: 'b'),
+      fakeClip(id: 'c'),
+    ]);
+    // transition on "a", then (zoom, blur) spans of clips a, b, c as (in, out).
+    final cases =
+        <String, (ClipTransition, List<(int, int)>, List<(int, int)>)>{
+          'zoom': (
+            const ClipTransition.zoom(1000000),
+            [(0, 500000), (500000, 0), (0, 0)],
+            [(0, 0), (0, 0), (0, 0)],
+          ),
+          'blur': (
+            const ClipTransition.blur(600000),
+            [(0, 0), (0, 0), (0, 0)],
+            [(0, 300000), (300000, 0), (0, 0)],
+          ),
+          'fade to black stays a fade': (
+            const ClipTransition.fadeBlack(1000000),
+            [(0, 0), (0, 0), (0, 0)],
+            [(0, 0), (0, 0), (0, 0)],
+          ),
+        };
+    for (final MapEntry(key: name, value: (transition, zoom, blur))
+        in cases.entries) {
+      final edited = project.setTransition('a', transition);
+      (int, int) pair(ClipFades f) => (f.inUs, f.outUs);
+      final spans = edited.transitionSpans;
+      expect(spans.map((s) => pair(s.zoom)), zoom, reason: name);
+      expect(spans.map((s) => pair(s.blur)), blur, reason: name);
+      expect(
+        pair(edited.effectiveFadesAt(0)),
+        transition.type == TransitionType.fadeBlack ? (0, 500000) : (0, 0),
+        reason: '$name: fades',
+      );
+      // Spans reach the engine message and change without a reload.
+      final plan = PlaybackPlan.of(edited);
+      final base = PlaybackPlan.of(project);
+      expect(plan.sameRangesAs(base), isTrue, reason: name);
+      expect(
+        plan.sameSpansAs(base),
+        transition.type == TransitionType.fadeBlack,
+      );
+      final message = PlaybackPlan.forExport(edited).items[0].toMessage();
+      expect((message.zoomOutUs, message.blurOutUs), (zoom[0].$2, blur[0].$2));
+    }
+  });
 }

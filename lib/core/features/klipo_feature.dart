@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../editor/domain/clip.dart';
 import '../../editor/domain/overlay.dart' as model;
+import '../../export/domain/export_options.dart';
 import '../../export/domain/export_resolution.dart';
 import '../media_picker/media_selector.dart';
 
@@ -121,16 +122,20 @@ class HomeAction {
   final Widget Function(BuildContext context, WidgetRef ref) builder;
 }
 
-/// Asks before exporting which resolutions to produce. Returns them, or null
-/// when the user cancels. Without one, the export is a single original-size
-/// video.
+/// Asks before exporting which resolutions to produce and how to encode them
+/// (starting from [initial]). [estimateBitrates] gives the bitrate in bps of
+/// the low, recommended and high levels for a resolution and frame rate (null
+/// when unknown). Returns the choice, or null when the user cancels. Without one, the export is a single original-size video.
 class ExportStep {
   const ExportStep({required this.id, required this.choose});
 
   final String id;
-  final Future<List<ExportResolution>?> Function(
+  final Future<ExportChoice?> Function(
     BuildContext context,
     Future<int?> nativeShortSide,
+    ExportOptions initial,
+    Future<List<int>?> Function(ExportResolution resolution, int frameRate)
+    estimateBitrates,
   )
   choose;
 }
@@ -225,6 +230,27 @@ class JunctionAction {
   onPressed;
 }
 
+/// An extra way to bring audio into the audio panel, next to importing files
+/// and taking the sound of a video. It does everything itself (the core only
+/// lists it and calls [onSelected]), e.g. recording and adding the clip.
+class AudioSourceOption {
+  const AudioSourceOption({
+    required this.id,
+    required this.order,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onSelected,
+  });
+
+  final String id;
+  final int order;
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Future<void> Function(BuildContext context, WidgetRef ref) onSelected;
+}
+
 /// An optional piece of the app. It plugs into the core only through its
 /// contributions, so leaving it out of the list in main.dart removes it
 /// completely.
@@ -240,6 +266,7 @@ class KlipoFeature {
     this.previewLayers = const [],
     this.junctionActions = const [],
     this.mediaPickers = const [],
+    this.audioSources = const [],
     this.init,
   });
 
@@ -254,6 +281,7 @@ class KlipoFeature {
   final List<PreviewLayer> previewLayers;
   final List<JunctionAction> junctionActions;
   final List<MediaPickerOverride> mediaPickers;
+  final List<AudioSourceOption> audioSources;
 
   /// Runs once at startup, before the first frame (e.g. restore a setting).
   final Future<void> Function(ProviderContainer container)? init;

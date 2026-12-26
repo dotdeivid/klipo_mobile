@@ -1,11 +1,14 @@
 package com.klipo.klipo_mobile.bridge
 
 import com.klipo.klipo_mobile.engine.AudioSource
+import com.klipo.klipo_mobile.engine.ColorAdjust
 import com.klipo.klipo_mobile.engine.ClipTransform
 import com.klipo.klipo_mobile.engine.EngineClip
 import com.klipo.klipo_mobile.engine.EngineOverlay
 import com.klipo.klipo_mobile.engine.ExportWarning
 import com.klipo.klipo_mobile.engine.MediaInfo
+import com.klipo.klipo_mobile.engine.ExportOptions
+import com.klipo.klipo_mobile.engine.ExportQuality
 import com.klipo.klipo_mobile.engine.OutputFrame
 import com.klipo.klipo_mobile.engine.PlaybackState
 import com.klipo.klipo_mobile.engine.SpeedStep
@@ -60,12 +63,25 @@ internal fun ClipMessage.toEngineClip() = EngineClip(
     isImage = isImage,
     fadeInUs = fadeInUs,
     fadeOutUs = fadeOutUs,
+    zoomInUs = zoomInUs,
+    zoomOutUs = zoomOutUs,
+    blurInUs = blurInUs,
+    blurOutUs = blurOutUs,
     speed = speed.toFloat(),
     speedSteps = speedSteps.map { SpeedStep(it.startUs, it.speed.toFloat()) },
     timelineStartUs = timelineStartUs,
     durationUs = durationUs,
     maxSpeed = maxSpeed.toFloat(),
     lutAsset = lutAsset,
+    adjust = adjust?.toColorAdjust() ?: ColorAdjust.NEUTRAL,
+)
+
+internal fun AdjustMessage.toColorAdjust() = ColorAdjust(
+    brightness = brightness.toInt(),
+    contrast = contrast.toInt(),
+    saturation = saturation.toInt(),
+    temperature = temperature.toInt(),
+    vignette = vignette.toInt(),
 )
 
 internal fun OverlayMessage.toEngineOverlay() = EngineOverlay(
@@ -82,6 +98,14 @@ internal fun OverlayMessage.toEngineOverlay() = EngineOverlay(
 internal fun ExportTargetMessage.toExportTarget() = ExportTarget(
     targetShortSide = targetShortSide.toInt().takeIf { it > 0 },
     fileName = fileName.takeIf { it.isNotBlank() },
+    options = ExportOptions(
+        frameRate = if (frameRate >= 60) 60 else 30,
+        quality = when (quality) {
+            ExportQualityMessage.LOW -> ExportQuality.LOW
+            ExportQualityMessage.RECOMMENDED -> ExportQuality.RECOMMENDED
+            ExportQualityMessage.HIGH -> ExportQuality.HIGH
+        },
+    ),
     frame = if (outputWidth > 0 && outputHeight > 0) {
         OutputFrame(outputWidth.toInt(), outputHeight.toInt(), pixelRatio)
     } else {

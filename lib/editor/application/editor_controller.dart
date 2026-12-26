@@ -205,6 +205,25 @@ class EditorController extends Notifier<EditorState> {
     return true;
   }
 
+  /// Holds the frame at [point] as a picture of [frameUri] (see
+  /// [StructureEdits.freezeAt]), selects it and puts the playhead on it. One
+  /// history step. Returns false when the frame is no longer in the project.
+  bool freezeFrame(SourcePoint point, String frameUri) {
+    if (state.trim != null) return false;
+    final project = state.project;
+    final positionUs = project.positionOf(point);
+    if (positionUs == null) return false;
+    final stillId = newClipId();
+    final edited = project.freezeAt(positionUs, frameUri, stillId: stillId);
+    if (identical(edited, project)) return false;
+    state = EditorState(
+      history: state.history.commit(edited),
+      selection: VideoSelection(stillId),
+      focusUs: edited.clipStartUs(edited.indexOfClip(stillId)),
+    );
+    return true;
+  }
+
   /// Deletes the selected clip. The playhead stays on the frame it shows,
   /// or moves to where the clip started if it was inside the clip.
   /// Deleting an audio leaves the playhead where it is.
@@ -263,6 +282,14 @@ class EditorController extends Notifier<EditorState> {
     clipId == null
         ? state.project.setFilterOfAll(filter)
         : state.project.setFilter(clipId, filter),
+  );
+
+  /// Sets the color adjustments of video clip [clipId], or of every video clip
+  /// when null. One history step.
+  void setAdjust(String? clipId, ClipAdjust adjust) => _commitKeepingSelection(
+    clipId == null
+        ? state.project.setAdjustOfAll(adjust)
+        : state.project.setAdjust(clipId, adjust),
   );
 
   /// Sets the transition of video clip [clipId] into the next one; null
@@ -441,6 +468,15 @@ class EditorController extends Notifier<EditorState> {
     if (audios.isEmpty || state.trim != null) return;
     state = EditorState(
       history: state.history.commit(state.project.appendAudios(audios)),
+    );
+  }
+
+  /// Adds [audio] at [startUs] of the timeline (see [AudioEdits.addAudioAt]).
+  /// One history step. Does nothing while a trim is in progress.
+  void addAudioAt(Clip audio, int startUs) {
+    if (state.trim != null) return;
+    state = EditorState(
+      history: state.history.commit(state.project.addAudioAt(audio, startUs)),
     );
   }
 

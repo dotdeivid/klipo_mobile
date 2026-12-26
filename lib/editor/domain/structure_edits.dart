@@ -1,10 +1,12 @@
 import 'dart:math' as math;
 
 import 'clip.dart';
+import 'clip_trim_edits.dart';
 import 'project.dart';
 import 'project_edit_support.dart';
 
-/// Edits of the clip strip: remove, duplicate, relink, reorder and append.
+/// Edits of the clip strip: remove, duplicate, freeze, relink, reorder and
+/// append.
 extension StructureEdits on Project {
   /// Removes a clip or an audio. The following clips move back, leaving no
   /// gap; the audios stay where they are, leaving a silent gap. The last
@@ -43,6 +45,62 @@ extension StructureEdits on Project {
       slot.index,
     );
     return slot.isAudio ? copyWith(audios: edited) : copyWith(clips: edited);
+  }
+
+  /// Holds the frame under [positionUs] as a picture of [frameUri] (the
+  /// frame as saved, upright and whole) lasting [defaultImageDurationUs]. The
+  /// video clip there is split and the picture goes between its halves; at
+  /// its very start or end, where there is nothing to split, the picture
+  /// goes before or after it. The picture takes the clip's placement,
+  /// filter and adjustments, and the transition out of the clip when it goes after it.
+  /// Unchanged for a picture or a position without a clip.
+  Project freezeAt(
+    int positionUs,
+    String frameUri, {
+    String? stillId,
+    String Function() newId = newClipId,
+  }) {
+    final location = locate(positionUs);
+    if (location == null) return this;
+    final clip = clips[location.clipIndex];
+    if (clip.isImage) return this;
+    var still = Clip(
+      id: stillId ?? newId(),
+      sourceUri: frameUri,
+      sourceDurationUs: maxImageDurationUs,
+      sourceAspectRatio: clip.sourceAspectRatio,
+      startUs: 0,
+      endUs: defaultImageDurationUs,
+      isImage: true,
+      transform: clip.transform,
+      filter: clip.filter,
+      adjust: clip.adjust,
+    );
+    final split = splitAt(positionUs, newId: newId);
+    final int at;
+    final Project base;
+    if (!identical(split, this)) {
+      // The first half now meets the picture with a plain cut.
+      base = split;
+      at = location.clipIndex + 1;
+    } else if (location.offsetUs * 2 < clip.durationUs) {
+      base = this;
+      at = location.clipIndex;
+    } else {
+      // The picture is the one that now hands over to the next clip.
+      still = still.copyWith(transition: clip.transition);
+      base = copyWith(
+        clips: [
+          ...clips.take(location.clipIndex),
+          clip.copyWith(clearTransition: true),
+          ...clips.skip(location.clipIndex + 1),
+        ],
+      );
+      at = location.clipIndex + 1;
+    }
+    return base.copyWith(
+      clips: [...base.clips.take(at), still, ...base.clips.skip(at)],
+    );
   }
 
   /// Points clip or audio [clipId] at another file, [source] as just
@@ -100,6 +158,7 @@ extension StructureEdits on Project {
       volume: old.volume,
       fades: old.fades,
       filter: old.filter,
+      adjust: old.adjust,
     );
     if (slot.isAudio) {
       // Keeps its start; a longer piece pushes the following audios.

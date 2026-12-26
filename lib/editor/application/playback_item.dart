@@ -1,10 +1,12 @@
 import 'dart:math' as math;
 
 import '../../engine/generated/engine_api.g.dart'
-    show ClipMessage, SpeedStepMessage;
+    show AdjustMessage, ClipMessage, SpeedStepMessage;
+import '../domain/clip_adjust.dart';
 import '../domain/clip_fades.dart';
 import '../domain/clip_filter.dart';
 import '../domain/clip_speed.dart';
+import '../domain/clip_transition.dart';
 import '../domain/clip_transform.dart';
 import '../domain/speed_curve.dart';
 
@@ -24,6 +26,8 @@ class PlaybackItem {
     this.fades = ClipFades.none,
     this.speed = ClipSpeed.none,
     this.filter,
+    this.adjust = ClipAdjust.neutral,
+    this.spans = TransitionSpans.none,
   });
 
   final String sourceUri;
@@ -37,8 +41,14 @@ class PlaybackItem {
   final ClipFades fades;
   final ClipSpeed speed;
 
+  /// Zoom and blur at its ends, from its transitions.
+  final TransitionSpans spans;
+
   /// Id of the color filter drawn on the item, or null.
   final String? filter;
+
+  /// Color adjustments drawn on top of the [filter].
+  final ClipAdjust adjust;
 
   /// The LUT asset of [filter], as the engine takes it.
   String? get lutAsset => switch (filter) {
@@ -66,6 +76,7 @@ class PlaybackItem {
     required int fadeOutUs,
     int rampOutUs = 0,
     double rampOutSpeed = 1,
+    TransitionSpans endSpans = TransitionSpans.none,
   }) {
     final newSpeed = speed
         .copyWith(rampOutUs: rampOutUs, rampOutSpeed: rampOutSpeed)
@@ -87,6 +98,8 @@ class PlaybackItem {
       ),
       speed: newSpeed,
       filter: filter,
+      adjust: adjust,
+      spans: spans.joinedWithEndOf(endSpans),
     );
   }
 
@@ -110,6 +123,10 @@ class PlaybackItem {
       isImage: isImage,
       fadeInUs: fades.inUs,
       fadeOutUs: fades.outUs,
+      zoomInUs: spans.zoom.inUs,
+      zoomOutUs: spans.zoom.outUs,
+      blurInUs: spans.blur.inUs,
+      blurOutUs: spans.blur.outUs,
       speed: speed.base,
       durationUs: curve.durationUs,
       maxSpeed: curve.maxSpeed,
@@ -119,8 +136,18 @@ class PlaybackItem {
       ],
       timelineStartUs: timelineStartUs,
       lutAsset: lutAsset,
+      adjust: adjustMessage,
     );
   }
+
+  /// [adjust] as the engine takes it.
+  AdjustMessage get adjustMessage => AdjustMessage(
+    brightness: adjust.brightness,
+    contrast: adjust.contrast,
+    saturation: adjust.saturation,
+    temperature: adjust.temperature,
+    vignette: adjust.vignette,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -134,7 +161,9 @@ class PlaybackItem {
       other.isImage == isImage &&
       other.fades == fades &&
       other.speed == speed &&
-      other.filter == filter;
+      other.filter == filter &&
+      other.adjust == adjust &&
+      other.spans == spans;
 
   @override
   int get hashCode => Object.hash(
@@ -148,5 +177,7 @@ class PlaybackItem {
     fades,
     speed,
     filter,
+    adjust,
+    spans,
   );
 }

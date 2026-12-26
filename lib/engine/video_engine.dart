@@ -28,6 +28,7 @@ class VideoEngine
         MediaPickerPort,
         MediaProbe,
         ThumbnailSource,
+        FrameSaver,
         ExportEngine,
         ProjectStorage {
   VideoEngine({VideoPickerApi? picker, EngineApi? api})
@@ -140,9 +141,24 @@ class VideoEngine
   Future<void> setFilters(List<String?> lutAssets) =>
       _guard(() => _api.setFilters(lutAssets));
 
+  /// Changes the color adjustments of each loaded clip, live.
+  @override
+  Future<void> setAdjusts(List<AdjustMessage> adjusts) =>
+      _guard(() => _api.setAdjusts(adjusts));
+
   @override
   Future<void> setFades(List<int> fadeInsUs, List<int> fadeOutsUs) =>
       _guard(() => _api.setFades(fadeInsUs, fadeOutsUs));
+
+  @override
+  Future<void> setTransitionSpans(
+    List<int> zoomInsUs,
+    List<int> zoomOutsUs,
+    List<int> blurInsUs,
+    List<int> blurOutsUs,
+  ) => _guard(
+    () => _api.setTransitionSpans(zoomInsUs, zoomOutsUs, blurInsUs, blurOutsUs),
+  );
 
   /// JPEG bytes of a frame. Fails with [EngineFailureKind.cancelled] after
   /// [cancelThumbnail].
@@ -167,6 +183,22 @@ class VideoEngine
   /// Private directory where projects are saved.
   @override
   Future<String> projectsDirectory() => _guard(_api.projectsDirectory);
+
+  @override
+  Future<void> deleteUnusedFrames(Set<String> usedUris) =>
+      _guard(() => _api.deleteUnusedFrames(usedUris.toList()));
+
+  @override
+  Future<String> extractFrame(String uri, int sourceUs) =>
+      _guard(() => _api.extractFrame(uri, sourceUs));
+
+  /// Estimated bitrate (bps) of the low, recommended and high levels.
+  @override
+  Future<List<int>> estimateBitrates(
+    List<ClipMessage> clips, {
+    required double pixelRatio,
+    required int frameRate,
+  }) => _guard(() => _api.estimateBitrates(clips, pixelRatio, frameRate));
 
   /// Starts exporting [clips], with [audios] mixed in, to the gallery, once
   /// per entry of [targets]; follow it in [exportEvents].

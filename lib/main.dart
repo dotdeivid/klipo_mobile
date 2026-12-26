@@ -7,12 +7,14 @@ import 'app/app.dart';
 import 'core/features/feature_flags.dart';
 import 'core/features/feature_registry.dart';
 import 'features/about/about_feature.dart';
+import 'features/adjust/adjust.dart';
 import 'features/audio/audio.dart';
 import 'features/canvas/canvas.dart';
 import 'features/duplicate/duplicate.dart';
 import 'features/effects/effects.dart';
 import 'features/export_resolutions/export_resolutions.dart';
 import 'features/filters/filters.dart';
+import 'features/freeze/freeze.dart';
 import 'features/fullscreen/fullscreen.dart';
 import 'features/gallery/gallery.dart';
 import 'features/image_overlay/image_overlay.dart';
@@ -22,6 +24,7 @@ import 'features/speed/speed.dart';
 import 'features/text_overlay/text_overlay.dart';
 import 'features/theme_toggle/theme_toggle.dart';
 import 'features/transitions/transitions.dart';
+import 'features/voiceover/voiceover.dart';
 import 'features/volume/volume.dart';
 import 'settings/application/theme_mode_controller.dart';
 
@@ -32,16 +35,19 @@ Future<void> main() async {
   // pass --dart-define=KLIPO_DISABLED_FEATURES=id1,id2 to turn them off.
   final features = enabledFeatures([
     audioFeature,
+    voiceoverFeature,
     textOverlayFeature,
     imageOverlayFeature,
     speedFeature,
     effectsFeature,
     filtersFeature,
+    adjustFeature,
     transitionsFeature,
     volumeFeature,
     canvasFeature,
     replaceFeature,
     duplicateFeature,
+    freezeFeature,
     fullscreenFeature,
     layoutToggleFeature,
     themeToggleFeature,

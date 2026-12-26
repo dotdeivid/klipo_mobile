@@ -1,9 +1,11 @@
+import 'clip_adjust.dart';
 import 'clip_fades.dart';
 import 'clip_speed.dart';
 import 'clip_transition.dart';
 import 'clip_transform.dart';
 import 'speed_curve.dart';
 
+export 'clip_adjust.dart';
 export 'clip_fades.dart';
 export 'clip_speed.dart';
 export 'clip_transition.dart';
@@ -28,8 +30,11 @@ export 'clip_transition.dart';
 /// together they never exceed [durationUs].
 /// [filter] is the id of the color filter (LUT) applied to the clip, or null
 /// for none; the editor core only carries it (see lib/features/filters).
-/// [transition] closes this clip to black and opens the next one from black
-/// (see [ProjectQueries.effectiveFadesAt]); the last clip never has one.
+/// [adjust] are the color adjustments (brightness, contrast, ...) applied on
+/// top of the filter; neutral by default (see lib/features/adjust).
+/// [transition] hands this clip over to the next one: closing to black, or
+/// zooming or blurring (see [ProjectQueries.effectiveFadesAt] and
+/// [ProjectQueries.transitionSpansAt]); the last clip never has one.
 /// [timelineStartUs] is where an audio starts on the timeline; audios sit
 /// anywhere on their row. Video clips play back to back, so it stays 0.
 /// Immutable: editing operations always return new instances.
@@ -50,6 +55,7 @@ class Clip {
     this.fades = ClipFades.none,
     this.speed = ClipSpeed.none,
     this.filter,
+    this.adjust = ClipAdjust.neutral,
     this.transition,
     this.timelineStartUs = 0,
   }) : limitEndUs = limitEndUs ?? sourceDurationUs {
@@ -107,6 +113,7 @@ class Clip {
   final ClipFades fades;
   final ClipSpeed speed;
   final String? filter;
+  final ClipAdjust adjust;
   final ClipTransition? transition;
 
   /// Where the audio starts on the timeline (always 0 for a video clip).
@@ -147,6 +154,7 @@ class Clip {
     ClipSpeed? speed,
     String? filter,
     bool clearFilter = false,
+    ClipAdjust? adjust,
     ClipTransition? transition,
     bool clearTransition = false,
     int? timelineStartUs,
@@ -174,6 +182,7 @@ class Clip {
       fades: newFades,
       speed: newSpeed,
       filter: clearFilter ? null : (filter ?? this.filter),
+      adjust: adjust ?? this.adjust,
       transition: clearTransition ? null : (transition ?? this.transition),
       timelineStartUs: timelineStartUs ?? this.timelineStartUs,
     );
@@ -197,6 +206,7 @@ class Clip {
       other.fades == fades &&
       other.speed == speed &&
       other.filter == filter &&
+      other.adjust == adjust &&
       other.transition == transition &&
       other.timelineStartUs == timelineStartUs;
 
@@ -217,6 +227,7 @@ class Clip {
     fades,
     speed,
     filter,
+    adjust,
     transition,
     timelineStartUs,
   ]);

@@ -28,8 +28,14 @@ internal object Pictures {
     /** Long side a picture is reduced to when it sets the output size. */
     const val MAX_LONG_SIDE = 1920
 
-    fun isImage(context: Context, uri: String): Boolean =
-        context.contentResolver.getType(Uri.parse(uri))?.startsWith("image/") == true
+    fun isImage(context: Context, uri: String): Boolean {
+        val parsed = Uri.parse(uri)
+        // A file:// picture (a saved freeze frame) has no content type: go by its extension.
+        if (parsed.scheme == "file") return parsed.path.orEmpty().substringAfterLast('.').lowercase() in FILE_EXTENSIONS
+        return context.contentResolver.getType(parsed)?.startsWith("image/") == true
+    }
+
+    private val FILE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")
 
     /** Width and height as displayed, after the photo's orientation. */
     fun displaySize(context: Context, uri: String): Pair<Int, Int> {
@@ -102,13 +108,16 @@ internal fun EngineClip.mediaItem(): MediaItem {
  * Starts an [EditedMediaItem] for the clip. A video declares its whole
  * source length (CompositionPlayer needs it) and plays at its speed (in steps
  * when it has speed ramps), keeping the pitch of its sound; a picture lasts the clip's length at
- * [Pictures.FRAME_RATE].
+ * [pictureFrameRate].
  */
 @OptIn(UnstableApi::class, ExperimentalApi::class)
-internal fun EngineClip.editedItem(declareDuration: Boolean): EditedMediaItem.Builder {
+internal fun EngineClip.editedItem(
+    declareDuration: Boolean,
+    pictureFrameRate: Int = Pictures.FRAME_RATE,
+): EditedMediaItem.Builder {
     val builder = EditedMediaItem.Builder(mediaItem())
     if (isImage) {
-        builder.setFrameRate(Pictures.FRAME_RATE)
+        builder.setFrameRate(pictureFrameRate)
         return builder
     }
     if (declareDuration) builder.setDurationUs(sourceDurationUs)

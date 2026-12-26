@@ -28,22 +28,41 @@ interface VideoEngine {
     suspend fun thumbnail(uri: String, timeUs: Long, minShortEdgePx: Int, exact: Boolean): ByteArray
 
     /**
+     * Saves the exact frame of video [uri] at [timeUs] as a full-resolution,
+     * upright JPEG in the private frames directory and returns its file:// URI.
+     * Throws [EngineException].
+     */
+    suspend fun extractFrame(uri: String, timeUs: Long): String
+
+    /** Deletes the saved frames whose URI is not in [usedUris] (see [FrameStore.deleteUnused]). */
+    suspend fun deleteUnusedFrames(usedUris: List<String>)
+
+    /**
      * Exports [clips], with [audios] mixed in from the start, to an MP4 file
      * at [outputPath], with as little re-encoding as the edit allows. [frame]
      * is the size of the frame to write (canvas, placements and reduction
      * already worked out by the caller); null writes the video as is, which
      * allows copying its streams. Must be called from the main thread. Throws
      * [EngineException] if the sources cannot be read.
+     * [options] set the highest frame rate and the bitrate level.
      * [overlays] are drawn over the composed frame, in order.
      */
     suspend fun startExport(
         clips: List<EngineClip>,
         audios: List<EngineClip>,
         frame: OutputFrame?,
+        options: ExportOptions,
         overlays: List<EngineOverlay>,
         outputPath: String,
         listener: ExportListener,
     ): ExportJob
+
+    /**
+     * Estimated video bitrate, in bits per second, of an export of [clips] at [frameRate] (30 or 60) with the
+     * output [pixelRatio], for each [ExportQuality] in order: the export's own rule, averaged by clip duration.
+     * Off the main thread. Throws [EngineException] if a source cannot be read.
+     */
+    suspend fun estimateBitrates(clips: List<EngineClip>, pixelRatio: Double, frameRate: Int): List<Int>
 
     /** Frees native resources (decoders, open files). */
     fun release()
@@ -86,10 +105,27 @@ interface VideoPreview {
     fun setFilters(lutAssets: List<String?>)
 
     /**
+     * Changes the color adjustments of each clip of the last [setClips]
+     * without interrupting playback.
+     */
+    fun setAdjusts(adjusts: List<ColorAdjust>)
+
+    /**
      * Changes the fade in and out (microseconds) of each clip of the last
      * [setClips] without interrupting playback.
      */
     fun setFades(fadeInsUs: List<Long>, fadeOutsUs: List<Long>)
+
+    /**
+     * Changes the zoom and blur (microseconds at each clip's start and end) of the
+     * transitions of each clip of the last [setClips] without interrupting playback.
+     */
+    fun setTransitionSpans(
+        zoomInsUs: List<Long>,
+        zoomOutsUs: List<Long>,
+        blurInsUs: List<Long>,
+        blurOutsUs: List<Long>,
+    )
 
     /** Stops playback and frees its decoders; [setClips] prepares it again. */
     fun releaseDecoders()

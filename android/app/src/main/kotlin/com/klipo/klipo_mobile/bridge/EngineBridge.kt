@@ -2,6 +2,7 @@ package com.klipo.klipo_mobile.bridge
 
 import android.content.Context
 import java.io.File
+import com.klipo.klipo_mobile.engine.ExportQuality
 import com.klipo.klipo_mobile.engine.ExportWarning
 import com.klipo.klipo_mobile.export.ExportCoordinator
 import com.klipo.klipo_mobile.export.ExportEvents
@@ -40,6 +41,10 @@ class EngineBridge(
     override suspend fun probe(uri: String): MediaInfoMessage {
         return mapErrors { engine.probe(uri) }.toMessage()
     }
+
+    override suspend fun estimateBitrates(clips: List<ClipMessage>, pixelRatio: Double, frameRate: Long): List<Long> =
+        mapErrors { engine.estimateBitrates(clips.map { it.toEngineClip() }, pixelRatio, frameRate.toInt()) }
+            .map { it.toLong() }
 
     override suspend fun audioLevels(uri: String, stepUs: Long): ByteArray =
         mapErrors { engine.audioLevels(uri, stepUs) }
@@ -86,8 +91,18 @@ class EngineBridge(
 
     override fun setFilters(lutAssets: List<String?>) = requirePreview().setFilters(lutAssets)
 
+    override fun setAdjusts(adjusts: List<AdjustMessage>) =
+        requirePreview().setAdjusts(adjusts.map { it.toColorAdjust() })
+
     override fun setFades(fadeInsUs: List<Long>, fadeOutsUs: List<Long>) =
         requirePreview().setFades(fadeInsUs, fadeOutsUs)
+
+    override fun setTransitionSpans(
+        zoomInsUs: List<Long>,
+        zoomOutsUs: List<Long>,
+        blurInsUs: List<Long>,
+        blurOutsUs: List<Long>,
+    ) = requirePreview().setTransitionSpans(zoomInsUs, zoomOutsUs, blurInsUs, blurOutsUs)
 
     override suspend fun thumbnail(
         requestId: Long,
@@ -154,6 +169,12 @@ class EngineBridge(
                     outputWidth = t.frame?.width?.toLong() ?: 0L,
                     outputHeight = t.frame?.height?.toLong() ?: 0L,
                     pixelRatio = t.frame?.pixelRatio ?: 1.0,
+                    frameRate = t.options.frameRate.toLong(),
+                    quality = when (t.options.quality) {
+                        ExportQuality.LOW -> ExportQualityMessage.LOW
+                        ExportQuality.RECOMMENDED -> ExportQualityMessage.RECOMMENDED
+                        ExportQuality.HIGH -> ExportQualityMessage.HIGH
+                    },
                 )
             },
             index = ExportCoordinator.currentIndex.toLong(),
@@ -172,6 +193,11 @@ class EngineBridge(
     override fun onFailed(error: EngineException) = send {
         events.onExportFailed(error.code.wireName, error.message ?: "")
     }
+
+    override suspend fun extractFrame(uri: String, sourceUs: Long): String =
+        mapErrors { engine.extractFrame(uri, sourceUs) }
+
+    override suspend fun deleteUnusedFrames(usedUris: List<String>) = engine.deleteUnusedFrames(usedUris)
 
     override fun projectsDirectory(): String =
         File(context.filesDir, "projects").apply { mkdirs() }.absolutePath

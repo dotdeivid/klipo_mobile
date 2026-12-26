@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../export/domain/export_failure.dart';
 import '../../engine/engine_providers.dart';
+import '../domain/clip_adjust.dart';
 import '../domain/project.dart';
 import '../domain/project_edits.dart';
 import 'editor_controller.dart';
@@ -66,6 +67,8 @@ class PlaybackController extends Notifier<PlaybackViewState> {
 
   Future<void> togglePlay() =>
       state.isPlaying ? pause() : _enqueue(_engine.play);
+
+  Future<void> play() => _enqueue(_engine.play);
 
   Future<void> pause() => _enqueue(_engine.pause);
 
@@ -130,7 +133,9 @@ class PlaybackController extends Notifier<PlaybackViewState> {
         // the sound changed): keep the player as is, at most move the
         // playhead and change the volumes.
         if (!plan.sameFiltersAs(_requestedPlan)) _setFilters(plan);
+        if (!plan.sameAdjustsAs(_requestedPlan)) _setAdjusts(plan);
         if (!plan.sameFadesAs(_requestedPlan)) _setFades(plan);
+        if (!plan.sameSpansAs(_requestedPlan)) _setSpans(plan);
         if (!plan.sameItemsAs(_requestedPlan) || muted != _requestedMuted) {
           _setVolumes(plan, muted);
         }
@@ -197,6 +202,31 @@ class PlaybackController extends Notifier<PlaybackViewState> {
     }
   }
 
+  /// Plays clip [clipId] (every clip when null) with [adjust] without editing
+  /// the project, so the sliders of the color adjustments are seen while
+  /// dragged. [restoreAdjust] undoes it.
+  void previewAdjust(String? clipId, ClipAdjust adjust) {
+    final project = ref.read(editorProvider).project;
+    final edited = clipId == null
+        ? project.setAdjustOfAll(adjust)
+        : project.setAdjust(clipId, adjust);
+    final plan = PlaybackPlan.of(edited);
+    // Only the adjustments change: the playlist being played stays.
+    if (plan.sameRangesAs(_requestedPlan) &&
+        !plan.sameAdjustsAs(_requestedPlan)) {
+      _setAdjusts(plan);
+    }
+  }
+
+  /// Plays with the adjustments the project has, undoing [previewAdjust].
+  void restoreAdjust() {
+    final plan = PlaybackPlan.of(ref.read(editorProvider).project);
+    if (plan.sameRangesAs(_requestedPlan) &&
+        !plan.sameAdjustsAs(_requestedPlan)) {
+      _setAdjusts(plan);
+    }
+  }
+
   /// Plays with the volumes the project has, undoing [previewVolume].
   void restoreVolume() {
     final project = ref.read(editorProvider).project;
@@ -204,6 +234,19 @@ class PlaybackController extends Notifier<PlaybackViewState> {
     if (plan.sameRangesAs(_requestedPlan)) {
       _setVolumes(plan, project.videoMuted);
     }
+  }
+
+  /// Silences the whole preview (video and audios) without editing the
+  /// project, e.g. while the microphone records. [restoreVolume] undoes it.
+  void silencePreview() {
+    final plan = _requestedPlan;
+    _enqueue(
+      () => _engine.setVolumes(
+        [for (final _ in plan.items) 0.0],
+        audioVolumes: [for (final _ in plan.audioItems) 0.0],
+        muted: true,
+      ),
+    );
   }
 
   void _setVolumes(PlaybackPlan plan, bool muted) {
@@ -229,6 +272,18 @@ class PlaybackController extends Notifier<PlaybackViewState> {
     });
   }
 
+  /// Applies the color adjustments of [plan], whose ranges are the loaded
+  /// ones, without reloading.
+  void _setAdjusts(PlaybackPlan plan) {
+    _requestedPlan = plan;
+    _enqueue(() {
+      _loadedPlan = plan;
+      return _engine.setAdjusts([
+        for (final item in plan.items) item.adjustMessage,
+      ]);
+    });
+  }
+
   /// Applies the clip fades of [plan], whose ranges are the loaded ones,
   /// without reloading.
   void _setFades(PlaybackPlan plan) {
@@ -238,6 +293,21 @@ class PlaybackController extends Notifier<PlaybackViewState> {
       return _engine.setFades(
         [for (final item in plan.items) item.fades.inUs],
         [for (final item in plan.items) item.fades.outUs],
+      );
+    });
+  }
+
+  /// Applies the zoom and blur of [plan] at the ends of its clips, whose
+  /// ranges are the loaded ones, without reloading.
+  void _setSpans(PlaybackPlan plan) {
+    _requestedPlan = plan;
+    _enqueue(() {
+      _loadedPlan = plan;
+      return _engine.setTransitionSpans(
+        [for (final item in plan.items) item.spans.zoom.inUs],
+        [for (final item in plan.items) item.spans.zoom.outUs],
+        [for (final item in plan.items) item.spans.blur.inUs],
+        [for (final item in plan.items) item.spans.blur.outUs],
       );
     });
   }

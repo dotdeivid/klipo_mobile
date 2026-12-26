@@ -25,6 +25,7 @@ class PlaybackPlan {
   factory PlaybackPlan.of(Project project) => PlaybackPlan.ofClips(
     project.clipsAsPlayed,
     merge: true,
+    spans: project.transitionSpans,
     audios: project.audios,
   );
 
@@ -34,6 +35,7 @@ class PlaybackPlan {
     project.clipsAsPlayed,
     merge: true,
     withTransforms: true,
+    spans: project.transitionSpans,
     videoMuted: project.videoMuted,
     audios: project.audios,
   );
@@ -46,10 +48,12 @@ class PlaybackPlan {
     bool withTransforms = false,
     bool videoMuted = false,
     List<Clip> audios = const [],
+    List<TransitionSpans> spans = const [],
   }) {
     final items = _itemsOf(
       clips,
       merge: merge,
+      spans: spans,
       withTransforms: withTransforms,
       volumeOf: (clip) => videoMuted ? 0.0 : clip.volume,
     );
@@ -82,7 +86,7 @@ class PlaybackPlan {
       _sameLists(audioItems, other.audioItems, (a, b) => a == b);
 
   /// Whether both plans play the same ranges, whatever their volumes,
-  /// filters and clip fades: then those can be applied without loading the
+  /// filters, adjustments and clip fades: then those can be applied without loading the
   /// player again. The fades of audios are part of their range.
   bool sameRangesAs(PlaybackPlan other) =>
       _sameLists(items, other.items, _sameRange) &&
@@ -108,9 +112,17 @@ class PlaybackPlan {
   bool sameFadesAs(PlaybackPlan other) =>
       _sameLists(items, other.items, (a, b) => a.fades == b.fades);
 
+  /// Whether both plans zoom and blur the clips the same way, item by item.
+  bool sameSpansAs(PlaybackPlan other) =>
+      _sameLists(items, other.items, (a, b) => a.spans == b.spans);
+
   /// Whether both plans draw the same color filters, item by item.
   bool sameFiltersAs(PlaybackPlan other) =>
       _sameLists(items, other.items, (a, b) => a.filter == b.filter);
+
+  /// Whether both plans adjust the colors the same way, item by item.
+  bool sameAdjustsAs(PlaybackPlan other) =>
+      _sameLists(items, other.items, (a, b) => a.adjust == b.adjust);
 
   static bool _sameLists(
     List<PlaybackItem> a,
@@ -130,10 +142,13 @@ class PlaybackPlan {
     bool withTransforms = false,
     required double Function(Clip clip) volumeOf,
     bool placed = false,
+    List<TransitionSpans> spans = const [],
   }) {
     final items = <PlaybackItem>[];
     var timelineUs = 0;
-    for (final clip in clips) {
+    for (var i = 0; i < clips.length; i++) {
+      final clip = clips[i];
+      final clipSpans = i < spans.length ? spans[i] : TransitionSpans.none;
       // Audios sit at their own start; clips follow each other.
       if (placed) timelineUs = clip.timelineStartUs;
       final last = items.isEmpty ? null : items.last;
@@ -146,12 +161,17 @@ class PlaybackPlan {
           !clip.isImage &&
           last.fades.outUs == 0 &&
           clip.fades.inUs == 0 &&
+          last.spans.zoom.outUs == 0 &&
+          last.spans.blur.outUs == 0 &&
+          clipSpans.zoom.inUs == 0 &&
+          clipSpans.blur.inUs == 0 &&
           last.speed.rampOutUs == 0 &&
           clip.speed.rampInUs == 0 &&
           last.sourceUri == clip.sourceUri &&
           last.endUs == clip.startUs &&
           last.bodySpeed == clip.speed.bodySpeed &&
           last.filter == clip.filter &&
+          last.adjust == clip.adjust &&
           last.volume == volume &&
           (!withTransforms || last.transform == clip.transform)) {
         items.last = last.cutAt(
@@ -159,6 +179,7 @@ class PlaybackPlan {
           fadeOutUs: clip.fades.outUs,
           rampOutUs: clip.speed.rampOutUs,
           rampOutSpeed: clip.speed.rampOutSpeed,
+          endSpans: clipSpans,
         );
       } else {
         items.add(
@@ -174,6 +195,8 @@ class PlaybackPlan {
             fades: clip.fades,
             speed: clip.speed,
             filter: clip.filter,
+            adjust: clip.adjust,
+            spans: clipSpans,
           ),
         );
       }

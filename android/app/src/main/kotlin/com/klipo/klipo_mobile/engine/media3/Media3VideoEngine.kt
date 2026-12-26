@@ -4,10 +4,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import com.klipo.klipo_mobile.engine.AudioSource
 import com.klipo.klipo_mobile.engine.EngineClip
+import com.klipo.klipo_mobile.engine.FrameStore
 import com.klipo.klipo_mobile.engine.EngineOverlay
 import com.klipo.klipo_mobile.engine.ExportJob
 import com.klipo.klipo_mobile.engine.ExportListener
 import com.klipo.klipo_mobile.engine.MediaInfo
+import com.klipo.klipo_mobile.engine.ExportOptions
 import com.klipo.klipo_mobile.engine.OutputFrame
 import com.klipo.klipo_mobile.engine.PreviewListener
 import com.klipo.klipo_mobile.engine.PreviewSurface
@@ -38,12 +40,29 @@ class Media3VideoEngine(context: Context) : VideoEngine {
     private val thumbnailCache = ThumbnailCache(File(appContext.cacheDir, "thumbnails"))
     private val audioLevels = AudioLevels(appContext, File(appContext.cacheDir, "levels"))
 
+    private val frameStore = FrameStore(File(appContext.filesDir, "frames"))
+
+    // Voice-over recordings (lib/features/voiceover) are cleaned like freeze frames.
+    private val voiceStore = FrameStore(File(appContext.filesDir, "voice"))
+
     init {
         backgroundScope.launch { thumbnailCache.trimDisk() }
     }
 
     override suspend fun probe(uri: String): MediaInfo =
         withContext(Dispatchers.IO) { MediaProber.probe(appContext, uri) }
+
+    override suspend fun estimateBitrates(clips: List<EngineClip>, pixelRatio: Double, frameRate: Int): List<Int> =
+        withContext(Dispatchers.IO) {
+            ExportEncoding.estimate(
+                clips.map {
+                    val source = SourceFormat.read(appContext, it.sourceUri)
+                    ExportEncoding.Source(source.videoBitrate, source.frameRate, source.isImage)
+                },
+                pixelRatio,
+                frameRate,
+            )
+        }
 
     override suspend fun probeAudio(uri: String): AudioSource =
         withContext(Dispatchers.IO) { MediaProber.probeAudio(appContext, uri) }
@@ -88,10 +107,29 @@ class Media3VideoEngine(context: Context) : VideoEngine {
         }
     }
 
+    override suspend fun extractFrame(uri: String, timeUs: Long): String = withContext(thumbnailDispatcher) {
+        val bitmap = frameGrabber.grabFull(uri, timeUs)
+        try {
+            ensureActive()
+            frameStore.save(bitmap)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    override suspend fun deleteUnusedFrames(usedUris: List<String>) {
+        withContext(Dispatchers.IO) {
+            val nowMs = System.currentTimeMillis()
+            frameStore.deleteUnused(usedUris, nowMs)
+            voiceStore.deleteUnused(usedUris, nowMs)
+        }
+    }
+
     override suspend fun startExport(
         clips: List<EngineClip>,
         audios: List<EngineClip>,
         frame: OutputFrame?,
+        options: ExportOptions,
         overlays: List<EngineOverlay>,
         outputPath: String,
         listener: ExportListener,
@@ -100,7 +138,7 @@ class Media3VideoEngine(context: Context) : VideoEngine {
             clips.map { it.sourceUri }.distinct().associateWith { SourceFormat.read(appContext, it) }
         }
         val overlayEffects = withContext(Dispatchers.IO) { ExportOverlays.load(appContext, overlays) }
-        return Media3ExportJob(appContext, clips, audios, frame, overlayEffects, sources, outputPath, listener).also { it.start() }
+        return Media3ExportJob(appContext, clips, audios, frame, options, overlayEffects, sources, outputPath, listener).also { it.start() }
     }
 
     override fun release() {

@@ -199,6 +199,24 @@ class EngineApiError (
   val details: Any? = null
 ) : RuntimeException()
 
+/** Video bitrate level of an export, relative to the recommended one. */
+enum class ExportQualityMessage(val raw: Int) {
+  /** About half of the recommended bitrate. */
+  LOW(0),
+  /** The bitrate of the source scaled to the output size. */
+  RECOMMENDED(1),
+  /** About one and a half times the recommended bitrate. */
+  HIGH(2);
+
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): ExportQualityMessage? {
+      return pigeonValues.getOrNull(raw)
+    }
+  }
+}
+
 /** How much of the device's photos and videos the app may read. */
 enum class MediaAccessMessage(val raw: Int) {
   /** All of them. */
@@ -410,6 +428,14 @@ data class ClipMessage (
   val fadeInUs: Long,
   val fadeOutUs: Long,
   /**
+   * Zoom and blur of the clip's transitions at its start and end, in
+   * timeline time; 0 means none.
+   */
+  val zoomInUs: Long,
+  val zoomOutUs: Long,
+  val blurInUs: Long,
+  val blurOutUs: Long,
+  /**
    * Playback speed: 2 plays twice as fast, so the clip lasts half as long.
    * Fades are in timeline time, after the speed.
    */
@@ -436,7 +462,9 @@ data class ClipMessage (
    * Flutter asset path of the color filter's LUT image (an N x N^2 PNG), or
    * null for no filter. Only video clips and pictures carry one.
    */
-  val lutAsset: String? = null
+  val lutAsset: String? = null,
+  /** Color adjustments drawn after the filter; null means none. */
+  val adjust: AdjustMessage? = null
 )
  {
   companion object {
@@ -453,13 +481,18 @@ data class ClipMessage (
       val isImage = pigeonVar_list[9] as Boolean
       val fadeInUs = pigeonVar_list[10] as Long
       val fadeOutUs = pigeonVar_list[11] as Long
-      val speed = pigeonVar_list[12] as Double
-      val durationUs = pigeonVar_list[13] as Long
-      val maxSpeed = pigeonVar_list[14] as Double
-      val speedSteps = pigeonVar_list[15] as List<SpeedStepMessage>
-      val timelineStartUs = pigeonVar_list[16] as Long
-      val lutAsset = pigeonVar_list[17] as String?
-      return ClipMessage(sourceUri, sourceDurationUs, startUs, endUs, volume, scale, rotationDegrees, offsetX, offsetY, isImage, fadeInUs, fadeOutUs, speed, durationUs, maxSpeed, speedSteps, timelineStartUs, lutAsset)
+      val zoomInUs = pigeonVar_list[12] as Long
+      val zoomOutUs = pigeonVar_list[13] as Long
+      val blurInUs = pigeonVar_list[14] as Long
+      val blurOutUs = pigeonVar_list[15] as Long
+      val speed = pigeonVar_list[16] as Double
+      val durationUs = pigeonVar_list[17] as Long
+      val maxSpeed = pigeonVar_list[18] as Double
+      val speedSteps = pigeonVar_list[19] as List<SpeedStepMessage>
+      val timelineStartUs = pigeonVar_list[20] as Long
+      val lutAsset = pigeonVar_list[21] as String?
+      val adjust = pigeonVar_list[22] as AdjustMessage?
+      return ClipMessage(sourceUri, sourceDurationUs, startUs, endUs, volume, scale, rotationDegrees, offsetX, offsetY, isImage, fadeInUs, fadeOutUs, zoomInUs, zoomOutUs, blurInUs, blurOutUs, speed, durationUs, maxSpeed, speedSteps, timelineStartUs, lutAsset, adjust)
     }
   }
   fun toList(): List<Any?> {
@@ -476,12 +509,17 @@ data class ClipMessage (
       isImage,
       fadeInUs,
       fadeOutUs,
+      zoomInUs,
+      zoomOutUs,
+      blurInUs,
+      blurOutUs,
       speed,
       durationUs,
       maxSpeed,
       speedSteps,
       timelineStartUs,
       lutAsset,
+      adjust,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -492,7 +530,7 @@ data class ClipMessage (
       return true
     }
     val other = other as ClipMessage
-    return EngineApiPigeonUtils.deepEquals(this.sourceUri, other.sourceUri) && EngineApiPigeonUtils.deepEquals(this.sourceDurationUs, other.sourceDurationUs) && EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.endUs, other.endUs) && EngineApiPigeonUtils.deepEquals(this.volume, other.volume) && EngineApiPigeonUtils.deepEquals(this.scale, other.scale) && EngineApiPigeonUtils.deepEquals(this.rotationDegrees, other.rotationDegrees) && EngineApiPigeonUtils.deepEquals(this.offsetX, other.offsetX) && EngineApiPigeonUtils.deepEquals(this.offsetY, other.offsetY) && EngineApiPigeonUtils.deepEquals(this.isImage, other.isImage) && EngineApiPigeonUtils.deepEquals(this.fadeInUs, other.fadeInUs) && EngineApiPigeonUtils.deepEquals(this.fadeOutUs, other.fadeOutUs) && EngineApiPigeonUtils.deepEquals(this.speed, other.speed) && EngineApiPigeonUtils.deepEquals(this.durationUs, other.durationUs) && EngineApiPigeonUtils.deepEquals(this.maxSpeed, other.maxSpeed) && EngineApiPigeonUtils.deepEquals(this.speedSteps, other.speedSteps) && EngineApiPigeonUtils.deepEquals(this.timelineStartUs, other.timelineStartUs) && EngineApiPigeonUtils.deepEquals(this.lutAsset, other.lutAsset)
+    return EngineApiPigeonUtils.deepEquals(this.sourceUri, other.sourceUri) && EngineApiPigeonUtils.deepEquals(this.sourceDurationUs, other.sourceDurationUs) && EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.endUs, other.endUs) && EngineApiPigeonUtils.deepEquals(this.volume, other.volume) && EngineApiPigeonUtils.deepEquals(this.scale, other.scale) && EngineApiPigeonUtils.deepEquals(this.rotationDegrees, other.rotationDegrees) && EngineApiPigeonUtils.deepEquals(this.offsetX, other.offsetX) && EngineApiPigeonUtils.deepEquals(this.offsetY, other.offsetY) && EngineApiPigeonUtils.deepEquals(this.isImage, other.isImage) && EngineApiPigeonUtils.deepEquals(this.fadeInUs, other.fadeInUs) && EngineApiPigeonUtils.deepEquals(this.fadeOutUs, other.fadeOutUs) && EngineApiPigeonUtils.deepEquals(this.zoomInUs, other.zoomInUs) && EngineApiPigeonUtils.deepEquals(this.zoomOutUs, other.zoomOutUs) && EngineApiPigeonUtils.deepEquals(this.blurInUs, other.blurInUs) && EngineApiPigeonUtils.deepEquals(this.blurOutUs, other.blurOutUs) && EngineApiPigeonUtils.deepEquals(this.speed, other.speed) && EngineApiPigeonUtils.deepEquals(this.durationUs, other.durationUs) && EngineApiPigeonUtils.deepEquals(this.maxSpeed, other.maxSpeed) && EngineApiPigeonUtils.deepEquals(this.speedSteps, other.speedSteps) && EngineApiPigeonUtils.deepEquals(this.timelineStartUs, other.timelineStartUs) && EngineApiPigeonUtils.deepEquals(this.lutAsset, other.lutAsset) && EngineApiPigeonUtils.deepEquals(this.adjust, other.adjust)
   }
 
   override fun hashCode(): Int {
@@ -509,16 +547,80 @@ data class ClipMessage (
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.isImage)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.fadeInUs)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.fadeOutUs)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.zoomInUs)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.zoomOutUs)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.blurInUs)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.blurOutUs)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.speed)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.durationUs)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.maxSpeed)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.speedSteps)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.timelineStartUs)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.lutAsset)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.adjust)
     return result
   }
   override fun toString(): String {
-    return "ClipMessage(sourceUri=$sourceUri, sourceDurationUs=$sourceDurationUs, startUs=$startUs, endUs=$endUs, volume=$volume, scale=$scale, rotationDegrees=$rotationDegrees, offsetX=$offsetX, offsetY=$offsetY, isImage=$isImage, fadeInUs=$fadeInUs, fadeOutUs=$fadeOutUs, speed=$speed, durationUs=$durationUs, maxSpeed=$maxSpeed, speedSteps=$speedSteps, timelineStartUs=$timelineStartUs, lutAsset=$lutAsset)"
+    return "ClipMessage(sourceUri=$sourceUri, sourceDurationUs=$sourceDurationUs, startUs=$startUs, endUs=$endUs, volume=$volume, scale=$scale, rotationDegrees=$rotationDegrees, offsetX=$offsetX, offsetY=$offsetY, isImage=$isImage, fadeInUs=$fadeInUs, fadeOutUs=$fadeOutUs, zoomInUs=$zoomInUs, zoomOutUs=$zoomOutUs, blurInUs=$blurInUs, blurOutUs=$blurOutUs, speed=$speed, durationUs=$durationUs, maxSpeed=$maxSpeed, speedSteps=$speedSteps, timelineStartUs=$timelineStartUs, lutAsset=$lutAsset, adjust=$adjust)"
+  }
+}
+
+/**
+ * Color adjustments of a clip, as set by the user: [brightness], [contrast],
+ * [saturation] and [temperature] go from -100 to 100 (0 changes nothing),
+ * [vignette] from 0 to 100.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class AdjustMessage (
+  val brightness: Long,
+  val contrast: Long,
+  val saturation: Long,
+  val temperature: Long,
+  val vignette: Long
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): AdjustMessage {
+      val brightness = pigeonVar_list[0] as Long
+      val contrast = pigeonVar_list[1] as Long
+      val saturation = pigeonVar_list[2] as Long
+      val temperature = pigeonVar_list[3] as Long
+      val vignette = pigeonVar_list[4] as Long
+      return AdjustMessage(brightness, contrast, saturation, temperature, vignette)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      brightness,
+      contrast,
+      saturation,
+      temperature,
+      vignette,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as AdjustMessage
+    return EngineApiPigeonUtils.deepEquals(this.brightness, other.brightness) && EngineApiPigeonUtils.deepEquals(this.contrast, other.contrast) && EngineApiPigeonUtils.deepEquals(this.saturation, other.saturation) && EngineApiPigeonUtils.deepEquals(this.temperature, other.temperature) && EngineApiPigeonUtils.deepEquals(this.vignette, other.vignette)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.brightness)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.contrast)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.saturation)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.temperature)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.vignette)
+    return result
+  }
+  override fun toString(): String {
+    return "AdjustMessage(brightness=$brightness, contrast=$contrast, saturation=$saturation, temperature=$temperature, vignette=$vignette)"
   }
 }
 
@@ -823,6 +925,13 @@ data class ExportTargetMessage (
    * the space the export needs.
    */
   val pixelRatio: Double,
+  /**
+   * Highest frame rate of the output, 30 or 60: faster sources are reduced,
+   * slower ones keep their own rate.
+   */
+  val frameRate: Long,
+  /** Bitrate level of the output. */
+  val quality: ExportQualityMessage,
   /** Name in the gallery; empty picks a timestamped name. */
   val fileName: String
 )
@@ -833,8 +942,10 @@ data class ExportTargetMessage (
       val outputWidth = pigeonVar_list[1] as Long
       val outputHeight = pigeonVar_list[2] as Long
       val pixelRatio = pigeonVar_list[3] as Double
-      val fileName = pigeonVar_list[4] as String
-      return ExportTargetMessage(targetShortSide, outputWidth, outputHeight, pixelRatio, fileName)
+      val frameRate = pigeonVar_list[4] as Long
+      val quality = pigeonVar_list[5] as ExportQualityMessage
+      val fileName = pigeonVar_list[6] as String
+      return ExportTargetMessage(targetShortSide, outputWidth, outputHeight, pixelRatio, frameRate, quality, fileName)
     }
   }
   fun toList(): List<Any?> {
@@ -843,6 +954,8 @@ data class ExportTargetMessage (
       outputWidth,
       outputHeight,
       pixelRatio,
+      frameRate,
+      quality,
       fileName,
     )
   }
@@ -854,7 +967,7 @@ data class ExportTargetMessage (
       return true
     }
     val other = other as ExportTargetMessage
-    return EngineApiPigeonUtils.deepEquals(this.targetShortSide, other.targetShortSide) && EngineApiPigeonUtils.deepEquals(this.outputWidth, other.outputWidth) && EngineApiPigeonUtils.deepEquals(this.outputHeight, other.outputHeight) && EngineApiPigeonUtils.deepEquals(this.pixelRatio, other.pixelRatio) && EngineApiPigeonUtils.deepEquals(this.fileName, other.fileName)
+    return EngineApiPigeonUtils.deepEquals(this.targetShortSide, other.targetShortSide) && EngineApiPigeonUtils.deepEquals(this.outputWidth, other.outputWidth) && EngineApiPigeonUtils.deepEquals(this.outputHeight, other.outputHeight) && EngineApiPigeonUtils.deepEquals(this.pixelRatio, other.pixelRatio) && EngineApiPigeonUtils.deepEquals(this.frameRate, other.frameRate) && EngineApiPigeonUtils.deepEquals(this.quality, other.quality) && EngineApiPigeonUtils.deepEquals(this.fileName, other.fileName)
   }
 
   override fun hashCode(): Int {
@@ -863,11 +976,13 @@ data class ExportTargetMessage (
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.outputWidth)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.outputHeight)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.pixelRatio)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.frameRate)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.quality)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.fileName)
     return result
   }
   override fun toString(): String {
-    return "ExportTargetMessage(targetShortSide=$targetShortSide, outputWidth=$outputWidth, outputHeight=$outputHeight, pixelRatio=$pixelRatio, fileName=$fileName)"
+    return "ExportTargetMessage(targetShortSide=$targetShortSide, outputWidth=$outputWidth, outputHeight=$outputHeight, pixelRatio=$pixelRatio, frameRate=$frameRate, quality=$quality, fileName=$fileName)"
   }
 }
 
@@ -971,65 +1086,75 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
     return when (type) {
       129.toByte() -> {
         (readValue(buffer) as Long?)?.let {
-          MediaAccessMessage.ofRaw(it.toInt())
+          ExportQualityMessage.ofRaw(it.toInt())
         }
       }
       130.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          MediaInfoMessage.fromList(it)
+        (readValue(buffer) as Long?)?.let {
+          MediaAccessMessage.ofRaw(it.toInt())
         }
       }
       131.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          AudioSourceMessage.fromList(it)
+          MediaInfoMessage.fromList(it)
         }
       }
       132.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          SpeedStepMessage.fromList(it)
+          AudioSourceMessage.fromList(it)
         }
       }
       133.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ClipMessage.fromList(it)
+          SpeedStepMessage.fromList(it)
         }
       }
       134.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          OverlayMessage.fromList(it)
+          ClipMessage.fromList(it)
         }
       }
       135.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          VideoSizeMessage.fromList(it)
+          AdjustMessage.fromList(it)
         }
       }
       136.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          PlaybackStateMessage.fromList(it)
+          OverlayMessage.fromList(it)
         }
       }
       137.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportWarningMessage.fromList(it)
+          VideoSizeMessage.fromList(it)
         }
       }
       138.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportResultMessage.fromList(it)
+          PlaybackStateMessage.fromList(it)
         }
       }
       139.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportTargetMessage.fromList(it)
+          ExportWarningMessage.fromList(it)
         }
       }
       140.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportStatusMessage.fromList(it)
+          ExportResultMessage.fromList(it)
         }
       }
       141.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          ExportTargetMessage.fromList(it)
+        }
+      }
+      142.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          ExportStatusMessage.fromList(it)
+        }
+      }
+      143.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           AppVersionMessage.fromList(it)
         }
@@ -1039,56 +1164,64 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
   }
   override fun writeValue(stream: ByteArrayOutputStream, value: Any?)   {
     when (value) {
-      is MediaAccessMessage -> {
+      is ExportQualityMessage -> {
         stream.write(129)
         writeValue(stream, value.raw.toLong())
       }
-      is MediaInfoMessage -> {
+      is MediaAccessMessage -> {
         stream.write(130)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw.toLong())
       }
-      is AudioSourceMessage -> {
+      is MediaInfoMessage -> {
         stream.write(131)
         writeValue(stream, value.toList())
       }
-      is SpeedStepMessage -> {
+      is AudioSourceMessage -> {
         stream.write(132)
         writeValue(stream, value.toList())
       }
-      is ClipMessage -> {
+      is SpeedStepMessage -> {
         stream.write(133)
         writeValue(stream, value.toList())
       }
-      is OverlayMessage -> {
+      is ClipMessage -> {
         stream.write(134)
         writeValue(stream, value.toList())
       }
-      is VideoSizeMessage -> {
+      is AdjustMessage -> {
         stream.write(135)
         writeValue(stream, value.toList())
       }
-      is PlaybackStateMessage -> {
+      is OverlayMessage -> {
         stream.write(136)
         writeValue(stream, value.toList())
       }
-      is ExportWarningMessage -> {
+      is VideoSizeMessage -> {
         stream.write(137)
         writeValue(stream, value.toList())
       }
-      is ExportResultMessage -> {
+      is PlaybackStateMessage -> {
         stream.write(138)
         writeValue(stream, value.toList())
       }
-      is ExportTargetMessage -> {
+      is ExportWarningMessage -> {
         stream.write(139)
         writeValue(stream, value.toList())
       }
-      is ExportStatusMessage -> {
+      is ExportResultMessage -> {
         stream.write(140)
         writeValue(stream, value.toList())
       }
-      is AppVersionMessage -> {
+      is ExportTargetMessage -> {
         stream.write(141)
+        writeValue(stream, value.toList())
+      }
+      is ExportStatusMessage -> {
+        stream.write(142)
+        writeValue(stream, value.toList())
+      }
+      is AppVersionMessage -> {
+        stream.write(143)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -1236,6 +1369,13 @@ interface EngineApi {
    * per [stepUs] of the source, from its start.
    */
   suspend fun audioLevels(uri: String, stepUs: Long): ByteArray
+  /**
+   * Estimated video bitrate in bits per second of an export of [clips] at
+   * [frameRate] (30 or 60) and the output [pixelRatio], for the low,
+   * recommended and high levels: the export's own rule, averaged by clip
+   * duration.
+   */
+  suspend fun estimateBitrates(clips: List<ClipMessage>, pixelRatio: Double, frameRate: Long): List<Long>
   /** Creates the preview player and returns the Flutter texture id. */
   fun createPreview(): Long
   /**
@@ -1261,11 +1401,23 @@ interface EngineApi {
    */
   fun setFilters(lutAssets: List<String?>)
   /**
+   * Changes the color adjustments of each clip of the last [setClips]
+   * without loading them again: [adjusts] has one entry per clip.
+   */
+  fun setAdjusts(adjusts: List<AdjustMessage>)
+  /**
    * Changes the fades of each clip of the last [setClips] without loading
    * them again: [fadeInsUs] and [fadeOutsUs] have one value per clip, the
    * time it takes to come from and to black.
    */
   fun setFades(fadeInsUs: List<Long>, fadeOutsUs: List<Long>)
+  /**
+   * Changes the zoom and blur transitions at the ends of each clip of the
+   * last [setClips] without loading them again: each list has one duration
+   * per clip (how long the effect lasts at the clip's start or end), 0 for
+   * none.
+   */
+  fun setTransitionSpans(zoomInsUs: List<Long>, zoomOutsUs: List<Long>, blurInsUs: List<Long>, blurOutsUs: List<Long>)
   /**
    * Returns a JPEG thumbnail of the frame at [timeUs] of the source video,
    * with its short edge at least [minShortEdgePx]. When [exact] is false the
@@ -1297,6 +1449,18 @@ interface EngineApi {
   fun disposePreview()
   /** Private directory where projects are saved; created if missing. */
   fun projectsDirectory(): String
+  /**
+   * Saves the frame of video [uri] at [sourceUs] of its source as a
+   * full-resolution, upright JPEG in the app's private `frames` directory and
+   * returns its file:// URI. The frame is the exact one at that time.
+   */
+  suspend fun extractFrame(uri: String, sourceUs: Long): String
+  /**
+   * Deletes the saved frames whose file:// URI is not in [usedUris] (the
+   * ones no project references). Recent frames are kept: they may belong to
+   * a project not saved yet.
+   */
+  suspend fun deleteUnusedFrames(usedUris: List<String>)
 
   companion object {
     /** The codec used by EngineApi. */
@@ -1355,6 +1519,27 @@ interface EngineApi {
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
                 listOf(api.audioLevels(uriArg, stepUsArg))
+              } catch (exception: Throwable) {
+                EngineApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.estimateBitrates$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val clipsArg = args[0] as List<ClipMessage>
+            val pixelRatioArg = args[1] as Double
+            val frameRateArg = args[2] as Long
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.estimateBitrates(clipsArg, pixelRatioArg, frameRateArg))
               } catch (exception: Throwable) {
                 EngineApiPigeonUtils.wrapError(exception)
               }
@@ -1510,6 +1695,24 @@ interface EngineApi {
         }
       }
       run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.setAdjusts$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val adjustsArg = args[0] as List<AdjustMessage>
+            val wrapped: List<Any?> = try {
+              api.setAdjusts(adjustsArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
         val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.setFades$separatedMessageChannelSuffix", codec)
         if (api != null) {
           channel.setMessageHandler { message, reply ->
@@ -1518,6 +1721,27 @@ interface EngineApi {
             val fadeOutsUsArg = args[1] as List<Long>
             val wrapped: List<Any?> = try {
               api.setFades(fadeInsUsArg, fadeOutsUsArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.setTransitionSpans$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val zoomInsUsArg = args[0] as List<Long>
+            val zoomOutsUsArg = args[1] as List<Long>
+            val blurInsUsArg = args[2] as List<Long>
+            val blurOutsUsArg = args[3] as List<Long>
+            val wrapped: List<Any?> = try {
+              api.setTransitionSpans(zoomInsUsArg, zoomOutsUsArg, blurInsUsArg, blurOutsUsArg)
               listOf(null)
             } catch (exception: Throwable) {
               EngineApiPigeonUtils.wrapError(exception)
@@ -1647,6 +1871,46 @@ interface EngineApi {
               EngineApiPigeonUtils.wrapError(exception)
             }
             reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.extractFrame$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val uriArg = args[0] as String
+            val sourceUsArg = args[1] as Long
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.extractFrame(uriArg, sourceUsArg))
+              } catch (exception: Throwable) {
+                EngineApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.deleteUnusedFrames$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val usedUrisArg = args[0] as List<String>
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.deleteUnusedFrames(usedUrisArg)
+                listOf(null)
+              } catch (exception: Throwable) {
+                EngineApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
           }
         } else {
           channel.setMessageHandler(null)

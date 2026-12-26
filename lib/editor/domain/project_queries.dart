@@ -56,22 +56,41 @@ extension ProjectQueries on Project {
     );
   }
 
-  /// The fades clip [index] plays: its own, and where a transition closes
-  /// the previous clip into it or it into the next one, at least half the
-  /// transition (the other half is on the other clip). Never longer than the
-  /// clip. The stored fades stay the user's own.
+  /// The fades clip [index] plays: its own, and where a fade-to-black
+  /// transition closes the previous clip into it or it into the next one, at
+  /// least half the transition (the other half is on the other clip). Never
+  /// longer than the clip. The stored fades stay the user's own.
   ClipFades effectiveFadesAt(int index) {
     final clip = clips[index];
     var inUs = clip.fades.inUs;
     var outUs = clip.fades.outUs;
     if (index > 0) {
-      final half = _halfTransition(index - 1);
+      final half = _halfTransition(index - 1, TransitionType.fadeBlack);
       if (half > inUs) inUs = half;
     }
-    final half = _halfTransition(index);
+    final half = _halfTransition(index, TransitionType.fadeBlack);
     if (half > outUs) outUs = half;
     return ClipFades(inUs: inUs, outUs: outUs).fitTo(clip.durationUs);
   }
+
+  /// The zoom and blur clip [index] plays at its ends: half the transition
+  /// of each kind, at the start from the previous clip's transition and at
+  /// the end from its own.
+  TransitionSpans transitionSpansAt(int index) {
+    ClipFades span(TransitionType type) => ClipFades(
+      inUs: index > 0 ? _halfTransition(index - 1, type) : 0,
+      outUs: _halfTransition(index, type),
+    );
+    return TransitionSpans(
+      zoom: span(TransitionType.zoom),
+      blur: span(TransitionType.blur),
+    );
+  }
+
+  /// [transitionSpansAt] of every video clip.
+  List<TransitionSpans> get transitionSpans => [
+    for (var i = 0; i < clips.length; i++) transitionSpansAt(i),
+  ];
 
   /// The video clips as they play: each with its [effectiveFadesAt].
   List<Clip> get clipsAsPlayed => [
@@ -79,10 +98,11 @@ extension ProjectQueries on Project {
       clips[i].copyWith(fades: effectiveFadesAt(i)),
   ];
 
-  /// Half the transition after clip [index] (0 for none), as long as it fits.
-  int _halfTransition(int index) {
+  /// Half the [type] transition after clip [index] (0 for none or another
+  /// type), as long as it fits.
+  int _halfTransition(int index, TransitionType type) {
     final transition = clips[index].transition;
-    if (transition == null) return 0;
+    if (transition == null || transition.type != type) return 0;
     return math.min(transition.durationUs, transitionLimitAt(index)) ~/ 2;
   }
 

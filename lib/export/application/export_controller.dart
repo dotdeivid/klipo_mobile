@@ -7,6 +7,7 @@ import '../../editor/application/playback_controller.dart';
 import '../../editor/domain/project.dart';
 import '../../engine/engine_providers.dart';
 import '../domain/export_failure.dart';
+import '../domain/export_options.dart';
 import '../domain/export_resolution.dart';
 import 'export_request_builder.dart';
 import '../domain/export_events.dart';
@@ -99,11 +100,20 @@ class ExportController extends Notifier<ExportState> {
   Future<int?> nativeShortSide(Project project) =>
       _builder.nativeShortSide(project);
 
+  /// Estimated bitrate (bps) of the low, recommended and high levels for
+  /// exporting [project] at [resolution] and [frameRate]; null when unknown.
+  Future<List<int>?> estimateBitrates(
+    Project project,
+    ExportResolution resolution,
+    int frameRate,
+  ) => _builder.estimateBitrates(project, resolution, frameRate);
+
   /// Exports [project] once per entry of [resolutions], in the given order,
   /// in one native session. Returns once it is launched; follow [state].
   Future<void> start(
     Project project, {
     List<ExportResolution> resolutions = const [ExportResolution.original],
+    ExportOptions options = const ExportOptions(),
     DateTime? now,
   }) async {
     if (state is ExportRunning || resolutions.isEmpty) return;
@@ -120,7 +130,7 @@ class ExportController extends Notifier<ExportState> {
     state = ExportRunning(0, total: _queue.length, resolution: _queue.first);
     final ExportRequest request;
     try {
-      request = await _builder.build(project, _queue, _fileNames);
+      request = await _builder.build(project, _queue, _fileNames, options);
     } on Object catch (error) {
       _fail(error);
       return;

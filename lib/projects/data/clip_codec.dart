@@ -1,4 +1,5 @@
 import '../../editor/domain/clip.dart';
+import 'clip_adjust_codec.dart';
 import 'clip_fades_codec.dart';
 import 'clip_filter_codec.dart';
 import 'clip_speed_codec.dart';
@@ -23,6 +24,7 @@ abstract final class ClipCodec {
     ...ClipFadesCodec.encode(clip.fades),
     ...ClipSpeedCodec.encode(clip.speed),
     ...ClipFilterCodec.encode(clip.filter),
+    ...ClipAdjustCodec.encode(clip.adjust),
     ...ClipTransitionCodec.encode(clip.transition),
     if (clip.timelineStartUs > 0) 'timelineStartUs': clip.timelineStartUs,
     'transform': ClipTransformCodec.encode(clip.transform),
@@ -43,6 +45,7 @@ abstract final class ClipCodec {
     fades: ClipFadesCodec.decode(json),
     speed: ClipSpeedCodec.decode(json),
     filter: ClipFilterCodec.decode(json),
+    adjust: ClipAdjustCodec.decode(json),
     transition: ClipTransitionCodec.decode(json),
     transform: ClipTransformCodec.decode(
       json['transform'] as Map<String, Object?>?,

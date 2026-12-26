@@ -146,7 +146,39 @@ internal class PreviewSlot(
     }
 
     override fun onPlaybackStateChanged(playbackState: Int) {
+        if (playbackState == Player.STATE_READY && redrawInFlight) finishRedraw()
         emitState()
+    }
+
+    private var redrawInFlight = false
+    private var redrawWanted = false
+    private val redrawTimeout = Runnable { finishRedraw() }
+
+    /**
+     * Shows the paused frame again so live effect values are drawn, by seeking next to it. A slider asks
+     * for this every few milliseconds while each seek takes a while to decode: requests made while one
+     * is in flight merge into a single one after it, so the frame follows the slider instead of
+     * replaying a queue of stale seeks after the drag.
+     */
+    fun redraw() {
+        if (redrawInFlight) {
+            redrawWanted = true
+            return
+        }
+        redrawInFlight = true
+        val positionMs = player.currentPosition
+        player.seekTo(if (positionMs > 0) positionMs - 1 else positionMs + 1)
+        // A seek that never reports ready must not block later redraws.
+        handler.postDelayed(redrawTimeout, REDRAW_TIMEOUT_MS)
+    }
+
+    private fun finishRedraw() {
+        handler.removeCallbacks(redrawTimeout)
+        redrawInFlight = false
+        if (redrawWanted) {
+            redrawWanted = false
+            if (!player.playWhenReady) redraw()
+        }
     }
 
     override fun onPositionDiscontinuity(
@@ -177,6 +209,9 @@ internal class PreviewSlot(
     private companion object {
         const val POSITION_TICK_MS = 33L
         const val DETACH_TIMEOUT_MS = 500L
+
+        /** Longest wait for a redraw seek to report ready before allowing the next one. */
+        const val REDRAW_TIMEOUT_MS = 400L
 
         /** How long a released player's thread stays up for its last events. */
         const val QUIT_DELAY_MS = 2000L
