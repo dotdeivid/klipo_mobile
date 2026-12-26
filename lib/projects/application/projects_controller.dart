@@ -49,12 +49,15 @@ class ProjectsController extends AsyncNotifier<List<SavedProject>> {
     unawaited(_releaseUnusedAccess());
   }
 
-  /// Gives back the read access to picked files no saved project uses.
+  /// Gives back the read access to picked files, and deletes the saved freeze
+  /// frames, no saved project uses.
   Future<void> _releaseUnusedAccess() async {
     try {
       final uris = await ref.read(projectRepositoryProvider).sourceUris();
       if (uris == null) return;
       await ref.read(mediaPickerProvider).keepReadAccessOnly(uris);
+      // Freeze frames are private files: they go once no project uses them.
+      await ref.read(projectStorageProvider).deleteUnusedFrames(uris);
     } on Object catch (error) {
       developer.log('Could not release file access: $error', name: 'klipo');
     }

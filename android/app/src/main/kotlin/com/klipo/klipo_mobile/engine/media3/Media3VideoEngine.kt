@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import com.klipo.klipo_mobile.engine.AudioSource
 import com.klipo.klipo_mobile.engine.EngineClip
+import com.klipo.klipo_mobile.engine.FrameStore
 import com.klipo.klipo_mobile.engine.EngineOverlay
 import com.klipo.klipo_mobile.engine.ExportJob
 import com.klipo.klipo_mobile.engine.ExportListener
@@ -38,6 +39,8 @@ class Media3VideoEngine(context: Context) : VideoEngine {
     private val frameGrabber = FrameGrabber(appContext, backgroundScope)
     private val thumbnailCache = ThumbnailCache(File(appContext.cacheDir, "thumbnails"))
     private val audioLevels = AudioLevels(appContext, File(appContext.cacheDir, "levels"))
+
+    private val frameStore = FrameStore(File(appContext.filesDir, "frames"))
 
     init {
         backgroundScope.launch { thumbnailCache.trimDisk() }
@@ -99,6 +102,20 @@ class Media3VideoEngine(context: Context) : VideoEngine {
         } finally {
             bitmap.recycle()
         }
+    }
+
+    override suspend fun extractFrame(uri: String, timeUs: Long): String = withContext(thumbnailDispatcher) {
+        val bitmap = frameGrabber.grabFull(uri, timeUs)
+        try {
+            ensureActive()
+            frameStore.save(bitmap)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    override suspend fun deleteUnusedFrames(usedUris: List<String>) {
+        withContext(Dispatchers.IO) { frameStore.deleteUnused(usedUris, System.currentTimeMillis()) }
     }
 
     override suspend fun startExport(

@@ -81,6 +81,41 @@ internal class FrameGrabber(
         }
     }
 
+    /**
+     * The exact frame at [timeUs] at the source's own resolution, upright. Must be called off the main thread.
+     * Uses a one-off extractor: the cached ones scale their frames down.
+     */
+    suspend fun grabFull(uri: String, timeUs: Long): Bitmap {
+        if (Pictures.isImage(context, uri)) throw EngineException(EngineErrorCode.UNSUPPORTED_FILE, "Not a video: $uri")
+        val source = sourceFor(uri)
+        return source.lock.withLock {
+            coroutineContext.ensureActive()
+            extractFull(uri, timeUs)
+                ?: source.retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                ?: throw EngineException(EngineErrorCode.UNSUPPORTED_FILE, "No frame at $timeUs us in $uri")
+        }
+    }
+
+    /** Media3's frame at full size, or null when it cannot decode this source (the caller falls back). */
+    private suspend fun extractFull(uri: String, timeUs: Long): Bitmap? {
+        val extractor = try {
+            FrameExtractor.Builder(context, MediaItem.fromUri(uri))
+                .setSeekParameters(SeekParameters.EXACT)
+                .build()
+        } catch (e: Exception) {
+            return null
+        }
+        return try {
+            extractor.getFrame(timeUs / 1000).await().bitmap
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        } finally {
+            extractor.close()
+        }
+    }
+
     /** The frame from Media3's extractor, or null once it failed for this source (the caller falls back). */
     private suspend fun extract(uri: String, source: Source, timeUs: Long, minShortEdgePx: Int, exact: Boolean): Bitmap? {
         if (source.extractorFailed) return null

@@ -191,6 +191,11 @@ class EngineBridge(
         events.onExportFailed(error.code.wireName, error.message ?: "")
     }
 
+    override suspend fun extractFrame(uri: String, sourceUs: Long): String =
+        mapErrors { engine.extractFrame(uri, sourceUs) }
+
+    override suspend fun deleteUnusedFrames(usedUris: List<String>) = engine.deleteUnusedFrames(usedUris)
+
     override fun projectsDirectory(): String =
         File(context.filesDir, "projects").apply { mkdirs() }.absolutePath
 

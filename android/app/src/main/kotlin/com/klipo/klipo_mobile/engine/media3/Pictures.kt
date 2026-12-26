@@ -28,8 +28,14 @@ internal object Pictures {
     /** Long side a picture is reduced to when it sets the output size. */
     const val MAX_LONG_SIDE = 1920
 
-    fun isImage(context: Context, uri: String): Boolean =
-        context.contentResolver.getType(Uri.parse(uri))?.startsWith("image/") == true
+    fun isImage(context: Context, uri: String): Boolean {
+        val parsed = Uri.parse(uri)
+        // A file:// picture (a saved freeze frame) has no content type: go by its extension.
+        if (parsed.scheme == "file") return parsed.path.orEmpty().substringAfterLast('.').lowercase() in FILE_EXTENSIONS
+        return context.contentResolver.getType(parsed)?.startsWith("image/") == true
+    }
+
+    private val FILE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")
 
     /** Width and height as displayed, after the photo's orientation. */
     fun displaySize(context: Context, uri: String): Pair<Int, Int> {

@@ -58,7 +58,7 @@ preview layers and overlay renderers. The core never imports `lib/features/`.
 - **Turn some off at build time**:
   `flutter run --dart-define=KLIPO_DISABLED_FEATURES=speed,effects`
   (ids: audio, text_overlay, image_overlay, speed, effects, volume, canvas,
-  replace, duplicate, fullscreen, layout_toggle, theme_toggle,
+  replace, duplicate, freeze, fullscreen, layout_toggle, theme_toggle,
   export_resolutions, filters, transitions, gallery). Project data of a disabled feature is kept; only its
   editing UI disappears.
 

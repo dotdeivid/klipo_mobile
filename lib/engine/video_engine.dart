@@ -28,6 +28,7 @@ class VideoEngine
         MediaPickerPort,
         MediaProbe,
         ThumbnailSource,
+        FrameSaver,
         ExportEngine,
         ProjectStorage {
   VideoEngine({VideoPickerApi? picker, EngineApi? api})
@@ -177,6 +178,14 @@ class VideoEngine
   /// Private directory where projects are saved.
   @override
   Future<String> projectsDirectory() => _guard(_api.projectsDirectory);
+
+  @override
+  Future<void> deleteUnusedFrames(Set<String> usedUris) =>
+      _guard(() => _api.deleteUnusedFrames(usedUris.toList()));
+
+  @override
+  Future<String> extractFrame(String uri, int sourceUs) =>
+      _guard(() => _api.extractFrame(uri, sourceUs));
 
   /// Estimated bitrate (bps) of the low, recommended and high levels.
   @override

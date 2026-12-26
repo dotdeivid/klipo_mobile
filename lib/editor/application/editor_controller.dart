@@ -205,6 +205,25 @@ class EditorController extends Notifier<EditorState> {
     return true;
   }
 
+  /// Holds the frame at [point] as a picture of [frameUri] (see
+  /// [StructureEdits.freezeAt]), selects it and puts the playhead on it. One
+  /// history step. Returns false when the frame is no longer in the project.
+  bool freezeFrame(SourcePoint point, String frameUri) {
+    if (state.trim != null) return false;
+    final project = state.project;
+    final positionUs = project.positionOf(point);
+    if (positionUs == null) return false;
+    final stillId = newClipId();
+    final edited = project.freezeAt(positionUs, frameUri, stillId: stillId);
+    if (identical(edited, project)) return false;
+    state = EditorState(
+      history: state.history.commit(edited),
+      selection: VideoSelection(stillId),
+      focusUs: edited.clipStartUs(edited.indexOfClip(stillId)),
+    );
+    return true;
+  }
+
   /// Deletes the selected clip. The playhead stays on the frame it shows,
   /// or moves to where the clip started if it was inside the clip.
   /// Deleting an audio leaves the playhead where it is.

@@ -13,6 +13,7 @@ import 'features/duplicate/duplicate.dart';
 import 'features/effects/effects.dart';
 import 'features/export_resolutions/export_resolutions.dart';
 import 'features/filters/filters.dart';
+import 'features/freeze/freeze.dart';
 import 'features/fullscreen/fullscreen.dart';
 import 'features/gallery/gallery.dart';
 import 'features/image_overlay/image_overlay.dart';
@@ -42,6 +43,7 @@ Future<void> main() async {
     canvasFeature,
     replaceFeature,
     duplicateFeature,
+    freezeFeature,
     fullscreenFeature,
     layoutToggleFeature,
     themeToggleFeature,

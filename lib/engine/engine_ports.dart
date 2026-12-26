@@ -155,6 +155,18 @@ abstract interface class ExportEngine {
 abstract interface class ProjectStorage {
   /// Private directory where projects are saved.
   Future<String> projectsDirectory();
+
+  /// Deletes the saved still frames (see [FrameSaver]) whose file:// URI is
+  /// not in [usedUris].
+  Future<void> deleteUnusedFrames(Set<String> usedUris);
+}
+
+/// Saves single frames of a video as pictures.
+abstract interface class FrameSaver {
+  /// Saves the exact frame of [uri] at [sourceUs] of its source, upright and
+  /// at full resolution, in the app's private storage. Returns its file://
+  /// URI.
+  Future<String> extractFrame(String uri, int sourceUs);
 }
 
 /// The system-level theme the splash screen is drawn with.
