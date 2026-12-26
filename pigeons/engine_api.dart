@@ -78,6 +78,10 @@ class ClipMessage {
     required this.isImage,
     required this.fadeInUs,
     required this.fadeOutUs,
+    required this.zoomInUs,
+    required this.zoomOutUs,
+    required this.blurInUs,
+    required this.blurOutUs,
     required this.speed,
     required this.durationUs,
     required this.maxSpeed,
@@ -110,6 +114,13 @@ class ClipMessage {
   /// means none.
   int fadeInUs;
   int fadeOutUs;
+
+  /// Zoom and blur of the clip's transitions at its start and end, in
+  /// timeline time; 0 means none.
+  int zoomInUs;
+  int zoomOutUs;
+  int blurInUs;
+  int blurOutUs;
 
   /// Playback speed: 2 plays twice as fast, so the clip lasts half as long.
   /// Fades are in timeline time, after the speed.
@@ -340,6 +351,17 @@ abstract class EngineApi {
   /// them again: [fadeInsUs] and [fadeOutsUs] have one value per clip, the
   /// time it takes to come from and to black.
   void setFades(List<int> fadeInsUs, List<int> fadeOutsUs);
+
+  /// Changes the zoom and blur transitions at the ends of each clip of the
+  /// last [setClips] without loading them again: each list has one duration
+  /// per clip (how long the effect lasts at the clip's start or end), 0 for
+  /// none.
+  void setTransitionSpans(
+    List<int> zoomInsUs,
+    List<int> zoomOutsUs,
+    List<int> blurInsUs,
+    List<int> blurOutsUs,
+  );
 
   /// Returns a JPEG thumbnail of the frame at [timeUs] of the source video,
   /// with its short edge at least [minShortEdgePx]. When [exact] is false the

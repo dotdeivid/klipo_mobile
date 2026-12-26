@@ -38,6 +38,11 @@ data class EngineClip(
     /** Fade from black and silence at the start, and to them at the end; 0 means none. */
     val fadeInUs: Long = 0,
     val fadeOutUs: Long = 0,
+    /** Zoom and blur of the clip's transitions at its start and end; 0 means none. */
+    val zoomInUs: Long = 0,
+    val zoomOutUs: Long = 0,
+    val blurInUs: Long = 0,
+    val blurOutUs: Long = 0,
     /** Playback speed: 2 plays twice as fast, so the clip lasts half as long. */
     val speed: Float = 1f,
     /**

@@ -89,6 +89,13 @@ class EngineBridge(
     override fun setFades(fadeInsUs: List<Long>, fadeOutsUs: List<Long>) =
         requirePreview().setFades(fadeInsUs, fadeOutsUs)
 
+    override fun setTransitionSpans(
+        zoomInsUs: List<Long>,
+        zoomOutsUs: List<Long>,
+        blurInsUs: List<Long>,
+        blurOutsUs: List<Long>,
+    ) = requirePreview().setTransitionSpans(zoomInsUs, zoomOutsUs, blurInsUs, blurOutsUs)
+
     override suspend fun thumbnail(
         requestId: Long,
         uri: String,

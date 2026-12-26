@@ -1,0 +1,123 @@
+package com.klipo.klipo_mobile.engine.media3
+
+import android.content.Context
+import android.graphics.Matrix
+import androidx.media3.common.util.Size
+import androidx.annotation.OptIn
+import androidx.media3.common.Effect
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.ConvolutionFunction1D
+import androidx.media3.effect.GaussianFunction
+import androidx.media3.effect.GlEffect
+import androidx.media3.effect.GlShaderProgram
+import androidx.media3.effect.MatrixTransformation
+import androidx.media3.effect.SeparableConvolutionShaderProgram
+import com.klipo.klipo_mobile.engine.EngineClip
+
+/** Scale a clip reaches at the cut of a zoom transition. */
+internal const val MAX_TRANSITION_ZOOM = 1.4f
+
+/** Blur sigma at the cut of a blur transition, as a fraction of the frame height. */
+internal const val MAX_BLUR_SIGMA_FRACTION = 0.02f
+
+/** Blur sigmas are rounded to this many pixels, so a ramp does not rebuild the kernel every frame. */
+private const val BLUR_STEP_PX = 0.5f
+
+/**
+ * How far into its transition a clip of [durationUs] is at [positionUs], from 0 (not in it) to 1
+ * (at the cut). A span of [inUs] at the start and one of [outUs] at the end; [easeOut] shapes the
+ * start (the effect settles) and [easeIn] the end (it builds up).
+ */
+internal fun transitionAmount(
+    positionUs: Long,
+    durationUs: Long,
+    inUs: Long,
+    outUs: Long,
+    easeIn: (Float) -> Float = { it },
+    easeOut: (Float) -> Float = { it },
+): Float {
+    var amount = 0f
+    if (inUs > 0 && positionUs < inUs) {
+        val t = (positionUs.toFloat() / inUs).coerceIn(0f, 1f)
+        amount = maxOf(amount, 1f - easeOut(t))
+    }
+    val fromEndUs = durationUs - positionUs
+    if (outUs > 0 && fromEndUs < outUs) {
+        val t = (1f - fromEndUs.toFloat() / outUs).coerceIn(0f, 1f)
+        amount = maxOf(amount, easeIn(t))
+    }
+    return amount
+}
+
+/** Zoom transition: the clip grows quadratically towards the cut and settles from it. */
+internal fun zoomScale(positionUs: Long, durationUs: Long, inUs: Long, outUs: Long): Float {
+    val amount = transitionAmount(
+        positionUs, durationUs, inUs, outUs,
+        easeIn = { it * it },
+        easeOut = { 1f - (1f - it) * (1f - it) },
+    )
+    return 1f + (MAX_TRANSITION_ZOOM - 1f) * amount
+}
+
+/** Blur transition: Gaussian sigma in pixels for a frame of [heightPx], linear towards and from the cut. */
+internal fun blurSigma(positionUs: Long, durationUs: Long, inUs: Long, outUs: Long, heightPx: Int): Float {
+    val sigma = transitionAmount(positionUs, durationUs, inUs, outUs) * MAX_BLUR_SIGMA_FRACTION * heightPx
+    return Math.round(sigma / BLUR_STEP_PX) * BLUR_STEP_PX
+}
+
+/**
+ * Zooms a clip's frames, centred, at its transitions (cropped to the canvas). Frames arrive with
+ * timeline times, so the clip's position is the frame time minus [timelineStartUs].
+ */
+@OptIn(UnstableApi::class)
+internal class ZoomTransition(private val span: FadeSource, private val timelineStartUs: Long) : MatrixTransformation {
+    private val matrix = Matrix()
+
+    override fun getMatrix(presentationTimeUs: Long): Matrix {
+        val scale = zoomScale(presentationTimeUs - timelineStartUs, span.durationUs, span.inUs(), span.outUs())
+        matrix.setScale(scale, scale)
+        return matrix
+    }
+}
+
+/** Blurs a clip's frames at its transitions; a pass-through kernel when idle. */
+@OptIn(UnstableApi::class)
+internal class BlurTransition(private val span: FadeSource, private val timelineStartUs: Long) : GlEffect {
+    override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
+        SeparableConvolutionShaderProgram(
+            context,
+            useHdr,
+            object : ConvolutionFunction1D.Provider {
+                private var heightPx = 0
+
+                override fun configure(inputSize: Size): Size {
+                    heightPx = inputSize.height
+                    return inputSize
+                }
+
+                override fun getConvolution(presentationTimeUs: Long): ConvolutionFunction1D {
+                    val sigma = blurSigma(
+                        presentationTimeUs - timelineStartUs, span.durationUs, span.inUs(), span.outUs(), heightPx,
+                    )
+                    return if (sigma > 0f) GaussianFunction(sigma, 3f) else PassThrough
+                }
+            },
+        )
+
+    /** Samples only the pixel itself. */
+    private object PassThrough : ConvolutionFunction1D {
+        override fun domainStart() = -0.5f
+        override fun domainEnd() = 0.5f
+        override fun value(samplePosition: Float) = 1f
+    }
+}
+
+/** The zoom effect for the transitions of [this] clip, placed at [timelineStartUs]; null without any. */
+@OptIn(UnstableApi::class)
+internal fun EngineClip.zoomEffect(timelineStartUs: Long): Effect? =
+    if (zoomInUs > 0 || zoomOutUs > 0) ZoomTransition(FadeSource(durationUs, { zoomInUs }, { zoomOutUs }), timelineStartUs) else null
+
+/** The blur effect for the transitions of [this] clip, placed at [timelineStartUs]; null without any. */
+@OptIn(UnstableApi::class)
+internal fun EngineClip.blurEffect(timelineStartUs: Long): Effect? =
+    if (blurInUs > 0 || blurOutUs > 0) BlurTransition(FadeSource(durationUs, { blurInUs }, { blurOutUs }), timelineStartUs) else null

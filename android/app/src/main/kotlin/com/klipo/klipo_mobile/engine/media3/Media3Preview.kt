@@ -116,6 +116,17 @@ internal class Media3Preview(
     @Volatile
     private var fades = Fades(LongArray(0), LongArray(0))
 
+    /** Zoom and blur of each clip's transitions, read live by their effects on every frame. */
+    @Volatile
+    private var spans = Spans(LongArray(0), LongArray(0), LongArray(0), LongArray(0))
+
+    private class Spans(val zoomIns: LongArray, val zoomOuts: LongArray, val blurIns: LongArray, val blurOuts: LongArray) {
+        fun zoomInUs(index: Int) = zoomIns.getOrElse(index) { 0L }
+        fun zoomOutUs(index: Int) = zoomOuts.getOrElse(index) { 0L }
+        fun blurInUs(index: Int) = blurIns.getOrElse(index) { 0L }
+        fun blurOutUs(index: Int) = blurOuts.getOrElse(index) { 0L }
+    }
+
     private class Fades(val ins: LongArray, val outs: LongArray) {
         fun inUs(index: Int) = ins.getOrElse(index) { 0L }
         fun outUs(index: Int) = outs.getOrElse(index) { 0L }
@@ -154,6 +165,12 @@ internal class Media3Preview(
             LongArray(clips.size) { clips[it].fadeInUs },
             LongArray(clips.size) { clips[it].fadeOutUs },
         )
+        spans = Spans(
+            LongArray(clips.size) { clips[it].zoomInUs },
+            LongArray(clips.size) { clips[it].zoomOutUs },
+            LongArray(clips.size) { clips[it].blurInUs },
+            LongArray(clips.size) { clips[it].blurOutUs },
+        )
         val starts = timelineStarts(clips)
         timeline.starts = starts
         // The scrubber's player cannot draw pictures on a surface: dragging
@@ -177,6 +194,9 @@ internal class Media3Preview(
             presentation,
             clipGain = { gains.clip(it) },
             audioGain = { gains.audio(it) },
+            // Read [spans] on every frame, not once: setTransitionSpans replaces it.
+            clipZoom = { index -> FadeSource(clips[index].durationUs, { spans.zoomInUs(index) }, { spans.zoomOutUs(index) }) },
+            clipBlur = { index -> FadeSource(clips[index].durationUs, { spans.blurInUs(index) }, { spans.blurOutUs(index) }) },
             clipFade = { index -> FadeSource(clips[index].durationUs, { fades.inUs(index) }, { fades.outUs(index) }) },
             // Every clip gets a live filter, so choosing one never reloads.
             lutEffect = { index -> LiveColorLut(context) { filters.getOrNull(index) } },
@@ -307,6 +327,16 @@ internal class Media3Preview(
 
     override fun setFades(fadeInsUs: List<Long>, fadeOutsUs: List<Long>) {
         fades = Fades(fadeInsUs.toLongArray(), fadeOutsUs.toLongArray())
+        redrawPaused()
+    }
+
+    override fun setTransitionSpans(
+        zoomInsUs: List<Long>,
+        zoomOutsUs: List<Long>,
+        blurInsUs: List<Long>,
+        blurOutsUs: List<Long>,
+    ) {
+        spans = Spans(zoomInsUs.toLongArray(), zoomOutsUs.toLongArray(), blurInsUs.toLongArray(), blurOutsUs.toLongArray())
         redrawPaused()
     }
 

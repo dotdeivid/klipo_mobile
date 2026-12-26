@@ -91,6 +91,17 @@ interface VideoPreview {
      */
     fun setFades(fadeInsUs: List<Long>, fadeOutsUs: List<Long>)
 
+    /**
+     * Changes the zoom and blur (microseconds at each clip's start and end) of the
+     * transitions of each clip of the last [setClips] without interrupting playback.
+     */
+    fun setTransitionSpans(
+        zoomInsUs: List<Long>,
+        zoomOutsUs: List<Long>,
+        blurInsUs: List<Long>,
+        blurOutsUs: List<Long>,
+    )
+
     /** Stops playback and frees its decoders; [setClips] prepares it again. */
     fun releaseDecoders()
 

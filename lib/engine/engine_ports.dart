@@ -57,6 +57,15 @@ abstract interface class PlaybackEngine {
   /// live.
   Future<void> setFades(List<int> fadeInsUs, List<int> fadeOutsUs);
 
+  /// Changes the zoom and blur at the ends of each clip without reloading:
+  /// one duration per clip in each list, 0 for none.
+  Future<void> setTransitionSpans(
+    List<int> zoomInsUs,
+    List<int> zoomOutsUs,
+    List<int> blurInsUs,
+    List<int> blurOutsUs,
+  );
+
   Future<void> disposePreview();
 }
 

@@ -144,6 +144,16 @@ class VideoEngine
   Future<void> setFades(List<int> fadeInsUs, List<int> fadeOutsUs) =>
       _guard(() => _api.setFades(fadeInsUs, fadeOutsUs));
 
+  @override
+  Future<void> setTransitionSpans(
+    List<int> zoomInsUs,
+    List<int> zoomOutsUs,
+    List<int> blurInsUs,
+    List<int> blurOutsUs,
+  ) => _guard(
+    () => _api.setTransitionSpans(zoomInsUs, zoomOutsUs, blurInsUs, blurOutsUs),
+  );
+
   /// JPEG bytes of a frame. Fails with [EngineFailureKind.cancelled] after
   /// [cancelThumbnail].
   @override

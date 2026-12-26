@@ -66,7 +66,7 @@ class _FadeSheetState extends ConsumerState<_FadeSheet>
     final atStart = _tabs.index == 0;
     final editor = ref.read(editorProvider.notifier);
     final fadeName = atStart ? 'Fade in' : 'Fade out';
-    final rampName = 'Velocidad';
+    final rampName = 'Speed ramp';
     void drag(String name, int value) =>
         setState(() => _dragging[name] = value);
     void done(String name) => setState(() => _dragging.remove(name));

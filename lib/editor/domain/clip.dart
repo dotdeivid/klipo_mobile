@@ -28,8 +28,9 @@ export 'clip_transition.dart';
 /// together they never exceed [durationUs].
 /// [filter] is the id of the color filter (LUT) applied to the clip, or null
 /// for none; the editor core only carries it (see lib/features/filters).
-/// [transition] closes this clip to black and opens the next one from black
-/// (see [ProjectQueries.effectiveFadesAt]); the last clip never has one.
+/// [transition] hands this clip over to the next one: closing to black, or
+/// zooming or blurring (see [ProjectQueries.effectiveFadesAt] and
+/// [ProjectQueries.transitionSpansAt]); the last clip never has one.
 /// [timelineStartUs] is where an audio starts on the timeline; audios sit
 /// anywhere on their row. Video clips play back to back, so it stays 0.
 /// Immutable: editing operations always return new instances.

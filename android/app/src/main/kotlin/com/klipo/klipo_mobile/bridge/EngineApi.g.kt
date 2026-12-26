@@ -410,6 +410,14 @@ data class ClipMessage (
   val fadeInUs: Long,
   val fadeOutUs: Long,
   /**
+   * Zoom and blur of the clip's transitions at its start and end, in
+   * timeline time; 0 means none.
+   */
+  val zoomInUs: Long,
+  val zoomOutUs: Long,
+  val blurInUs: Long,
+  val blurOutUs: Long,
+  /**
    * Playback speed: 2 plays twice as fast, so the clip lasts half as long.
    * Fades are in timeline time, after the speed.
    */
@@ -453,13 +461,17 @@ data class ClipMessage (
       val isImage = pigeonVar_list[9] as Boolean
       val fadeInUs = pigeonVar_list[10] as Long
       val fadeOutUs = pigeonVar_list[11] as Long
-      val speed = pigeonVar_list[12] as Double
-      val durationUs = pigeonVar_list[13] as Long
-      val maxSpeed = pigeonVar_list[14] as Double
-      val speedSteps = pigeonVar_list[15] as List<SpeedStepMessage>
-      val timelineStartUs = pigeonVar_list[16] as Long
-      val lutAsset = pigeonVar_list[17] as String?
-      return ClipMessage(sourceUri, sourceDurationUs, startUs, endUs, volume, scale, rotationDegrees, offsetX, offsetY, isImage, fadeInUs, fadeOutUs, speed, durationUs, maxSpeed, speedSteps, timelineStartUs, lutAsset)
+      val zoomInUs = pigeonVar_list[12] as Long
+      val zoomOutUs = pigeonVar_list[13] as Long
+      val blurInUs = pigeonVar_list[14] as Long
+      val blurOutUs = pigeonVar_list[15] as Long
+      val speed = pigeonVar_list[16] as Double
+      val durationUs = pigeonVar_list[17] as Long
+      val maxSpeed = pigeonVar_list[18] as Double
+      val speedSteps = pigeonVar_list[19] as List<SpeedStepMessage>
+      val timelineStartUs = pigeonVar_list[20] as Long
+      val lutAsset = pigeonVar_list[21] as String?
+      return ClipMessage(sourceUri, sourceDurationUs, startUs, endUs, volume, scale, rotationDegrees, offsetX, offsetY, isImage, fadeInUs, fadeOutUs, zoomInUs, zoomOutUs, blurInUs, blurOutUs, speed, durationUs, maxSpeed, speedSteps, timelineStartUs, lutAsset)
     }
   }
   fun toList(): List<Any?> {
@@ -476,6 +488,10 @@ data class ClipMessage (
       isImage,
       fadeInUs,
       fadeOutUs,
+      zoomInUs,
+      zoomOutUs,
+      blurInUs,
+      blurOutUs,
       speed,
       durationUs,
       maxSpeed,
@@ -492,7 +508,7 @@ data class ClipMessage (
       return true
     }
     val other = other as ClipMessage
-    return EngineApiPigeonUtils.deepEquals(this.sourceUri, other.sourceUri) && EngineApiPigeonUtils.deepEquals(this.sourceDurationUs, other.sourceDurationUs) && EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.endUs, other.endUs) && EngineApiPigeonUtils.deepEquals(this.volume, other.volume) && EngineApiPigeonUtils.deepEquals(this.scale, other.scale) && EngineApiPigeonUtils.deepEquals(this.rotationDegrees, other.rotationDegrees) && EngineApiPigeonUtils.deepEquals(this.offsetX, other.offsetX) && EngineApiPigeonUtils.deepEquals(this.offsetY, other.offsetY) && EngineApiPigeonUtils.deepEquals(this.isImage, other.isImage) && EngineApiPigeonUtils.deepEquals(this.fadeInUs, other.fadeInUs) && EngineApiPigeonUtils.deepEquals(this.fadeOutUs, other.fadeOutUs) && EngineApiPigeonUtils.deepEquals(this.speed, other.speed) && EngineApiPigeonUtils.deepEquals(this.durationUs, other.durationUs) && EngineApiPigeonUtils.deepEquals(this.maxSpeed, other.maxSpeed) && EngineApiPigeonUtils.deepEquals(this.speedSteps, other.speedSteps) && EngineApiPigeonUtils.deepEquals(this.timelineStartUs, other.timelineStartUs) && EngineApiPigeonUtils.deepEquals(this.lutAsset, other.lutAsset)
+    return EngineApiPigeonUtils.deepEquals(this.sourceUri, other.sourceUri) && EngineApiPigeonUtils.deepEquals(this.sourceDurationUs, other.sourceDurationUs) && EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.endUs, other.endUs) && EngineApiPigeonUtils.deepEquals(this.volume, other.volume) && EngineApiPigeonUtils.deepEquals(this.scale, other.scale) && EngineApiPigeonUtils.deepEquals(this.rotationDegrees, other.rotationDegrees) && EngineApiPigeonUtils.deepEquals(this.offsetX, other.offsetX) && EngineApiPigeonUtils.deepEquals(this.offsetY, other.offsetY) && EngineApiPigeonUtils.deepEquals(this.isImage, other.isImage) && EngineApiPigeonUtils.deepEquals(this.fadeInUs, other.fadeInUs) && EngineApiPigeonUtils.deepEquals(this.fadeOutUs, other.fadeOutUs) && EngineApiPigeonUtils.deepEquals(this.zoomInUs, other.zoomInUs) && EngineApiPigeonUtils.deepEquals(this.zoomOutUs, other.zoomOutUs) && EngineApiPigeonUtils.deepEquals(this.blurInUs, other.blurInUs) && EngineApiPigeonUtils.deepEquals(this.blurOutUs, other.blurOutUs) && EngineApiPigeonUtils.deepEquals(this.speed, other.speed) && EngineApiPigeonUtils.deepEquals(this.durationUs, other.durationUs) && EngineApiPigeonUtils.deepEquals(this.maxSpeed, other.maxSpeed) && EngineApiPigeonUtils.deepEquals(this.speedSteps, other.speedSteps) && EngineApiPigeonUtils.deepEquals(this.timelineStartUs, other.timelineStartUs) && EngineApiPigeonUtils.deepEquals(this.lutAsset, other.lutAsset)
   }
 
   override fun hashCode(): Int {
@@ -509,6 +525,10 @@ data class ClipMessage (
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.isImage)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.fadeInUs)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.fadeOutUs)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.zoomInUs)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.zoomOutUs)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.blurInUs)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.blurOutUs)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.speed)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.durationUs)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.maxSpeed)
@@ -518,7 +538,7 @@ data class ClipMessage (
     return result
   }
   override fun toString(): String {
-    return "ClipMessage(sourceUri=$sourceUri, sourceDurationUs=$sourceDurationUs, startUs=$startUs, endUs=$endUs, volume=$volume, scale=$scale, rotationDegrees=$rotationDegrees, offsetX=$offsetX, offsetY=$offsetY, isImage=$isImage, fadeInUs=$fadeInUs, fadeOutUs=$fadeOutUs, speed=$speed, durationUs=$durationUs, maxSpeed=$maxSpeed, speedSteps=$speedSteps, timelineStartUs=$timelineStartUs, lutAsset=$lutAsset)"
+    return "ClipMessage(sourceUri=$sourceUri, sourceDurationUs=$sourceDurationUs, startUs=$startUs, endUs=$endUs, volume=$volume, scale=$scale, rotationDegrees=$rotationDegrees, offsetX=$offsetX, offsetY=$offsetY, isImage=$isImage, fadeInUs=$fadeInUs, fadeOutUs=$fadeOutUs, zoomInUs=$zoomInUs, zoomOutUs=$zoomOutUs, blurInUs=$blurInUs, blurOutUs=$blurOutUs, speed=$speed, durationUs=$durationUs, maxSpeed=$maxSpeed, speedSteps=$speedSteps, timelineStartUs=$timelineStartUs, lutAsset=$lutAsset)"
   }
 }
 
@@ -1267,6 +1287,13 @@ interface EngineApi {
    */
   fun setFades(fadeInsUs: List<Long>, fadeOutsUs: List<Long>)
   /**
+   * Changes the zoom and blur transitions at the ends of each clip of the
+   * last [setClips] without loading them again: each list has one duration
+   * per clip (how long the effect lasts at the clip's start or end), 0 for
+   * none.
+   */
+  fun setTransitionSpans(zoomInsUs: List<Long>, zoomOutsUs: List<Long>, blurInsUs: List<Long>, blurOutsUs: List<Long>)
+  /**
    * Returns a JPEG thumbnail of the frame at [timeUs] of the source video,
    * with its short edge at least [minShortEdgePx]. When [exact] is false the
    * nearest key frame is used (much faster).
@@ -1518,6 +1545,27 @@ interface EngineApi {
             val fadeOutsUsArg = args[1] as List<Long>
             val wrapped: List<Any?> = try {
               api.setFades(fadeInsUsArg, fadeOutsUsArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.setTransitionSpans$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val zoomInsUsArg = args[0] as List<Long>
+            val zoomOutsUsArg = args[1] as List<Long>
+            val blurInsUsArg = args[2] as List<Long>
+            val blurOutsUsArg = args[3] as List<Long>
+            val wrapped: List<Any?> = try {
+              api.setTransitionSpans(zoomInsUsArg, zoomOutsUsArg, blurInsUsArg, blurOutsUsArg)
               listOf(null)
             } catch (exception: Throwable) {
               EngineApiPigeonUtils.wrapError(exception)

@@ -5,6 +5,7 @@ import '../../engine/generated/engine_api.g.dart'
 import '../domain/clip_fades.dart';
 import '../domain/clip_filter.dart';
 import '../domain/clip_speed.dart';
+import '../domain/clip_transition.dart';
 import '../domain/clip_transform.dart';
 import '../domain/speed_curve.dart';
 
@@ -24,6 +25,7 @@ class PlaybackItem {
     this.fades = ClipFades.none,
     this.speed = ClipSpeed.none,
     this.filter,
+    this.spans = TransitionSpans.none,
   });
 
   final String sourceUri;
@@ -36,6 +38,9 @@ class PlaybackItem {
   final bool isImage;
   final ClipFades fades;
   final ClipSpeed speed;
+
+  /// Zoom and blur at its ends, from its transitions.
+  final TransitionSpans spans;
 
   /// Id of the color filter drawn on the item, or null.
   final String? filter;
@@ -66,6 +71,7 @@ class PlaybackItem {
     required int fadeOutUs,
     int rampOutUs = 0,
     double rampOutSpeed = 1,
+    TransitionSpans endSpans = TransitionSpans.none,
   }) {
     final newSpeed = speed
         .copyWith(rampOutUs: rampOutUs, rampOutSpeed: rampOutSpeed)
@@ -87,6 +93,7 @@ class PlaybackItem {
       ),
       speed: newSpeed,
       filter: filter,
+      spans: spans.joinedWithEndOf(endSpans),
     );
   }
 
@@ -110,6 +117,10 @@ class PlaybackItem {
       isImage: isImage,
       fadeInUs: fades.inUs,
       fadeOutUs: fades.outUs,
+      zoomInUs: spans.zoom.inUs,
+      zoomOutUs: spans.zoom.outUs,
+      blurInUs: spans.blur.inUs,
+      blurOutUs: spans.blur.outUs,
       speed: speed.base,
       durationUs: curve.durationUs,
       maxSpeed: curve.maxSpeed,
@@ -134,7 +145,8 @@ class PlaybackItem {
       other.isImage == isImage &&
       other.fades == fades &&
       other.speed == speed &&
-      other.filter == filter;
+      other.filter == filter &&
+      other.spans == spans;
 
   @override
   int get hashCode => Object.hash(
@@ -148,5 +160,6 @@ class PlaybackItem {
     fades,
     speed,
     filter,
+    spans,
   );
 }
