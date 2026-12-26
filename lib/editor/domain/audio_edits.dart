@@ -30,4 +30,14 @@ extension AudioEdits on Project {
     }
     return copyWith(audios: [...audios, ...placed]);
   }
+
+  /// Adds [audio] starting at [startUs] of the timeline, placed like a moved
+  /// audio (see [moveAudio]).
+  Project addAudioAt(Clip audio, int startUs) => copyWith(
+    audios: placeAudio(
+      audios,
+      audio.copyWith(timelineStartUs: math.max(0, startUs)),
+      relocate: true,
+    ),
+  );
 }

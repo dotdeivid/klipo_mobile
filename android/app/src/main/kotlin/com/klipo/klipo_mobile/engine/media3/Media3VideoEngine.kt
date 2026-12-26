@@ -42,6 +42,9 @@ class Media3VideoEngine(context: Context) : VideoEngine {
 
     private val frameStore = FrameStore(File(appContext.filesDir, "frames"))
 
+    // Voice-over recordings (lib/features/voiceover) are cleaned like freeze frames.
+    private val voiceStore = FrameStore(File(appContext.filesDir, "voice"))
+
     init {
         backgroundScope.launch { thumbnailCache.trimDisk() }
     }
@@ -115,7 +118,11 @@ class Media3VideoEngine(context: Context) : VideoEngine {
     }
 
     override suspend fun deleteUnusedFrames(usedUris: List<String>) {
-        withContext(Dispatchers.IO) { frameStore.deleteUnused(usedUris, System.currentTimeMillis()) }
+        withContext(Dispatchers.IO) {
+            val nowMs = System.currentTimeMillis()
+            frameStore.deleteUnused(usedUris, nowMs)
+            voiceStore.deleteUnused(usedUris, nowMs)
+        }
     }
 
     override suspend fun startExport(

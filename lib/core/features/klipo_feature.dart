@@ -230,6 +230,27 @@ class JunctionAction {
   onPressed;
 }
 
+/// An extra way to bring audio into the audio panel, next to importing files
+/// and taking the sound of a video. It does everything itself (the core only
+/// lists it and calls [onSelected]), e.g. recording and adding the clip.
+class AudioSourceOption {
+  const AudioSourceOption({
+    required this.id,
+    required this.order,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onSelected,
+  });
+
+  final String id;
+  final int order;
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Future<void> Function(BuildContext context, WidgetRef ref) onSelected;
+}
+
 /// An optional piece of the app. It plugs into the core only through its
 /// contributions, so leaving it out of the list in main.dart removes it
 /// completely.
@@ -245,6 +266,7 @@ class KlipoFeature {
     this.previewLayers = const [],
     this.junctionActions = const [],
     this.mediaPickers = const [],
+    this.audioSources = const [],
     this.init,
   });
 
@@ -259,6 +281,7 @@ class KlipoFeature {
   final List<PreviewLayer> previewLayers;
   final List<JunctionAction> junctionActions;
   final List<MediaPickerOverride> mediaPickers;
+  final List<AudioSourceOption> audioSources;
 
   /// Runs once at startup, before the first frame (e.g. restore a setting).
   final Future<void> Function(ProviderContainer container)? init;
