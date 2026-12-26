@@ -1,7 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/editor/application/editor_controller.dart';
+import 'package:klipo_mobile/editor/domain/clip.dart';
+import 'package:klipo_mobile/editor/domain/clip_transform.dart';
 import 'package:klipo_mobile/editor/domain/project.dart';
+import 'package:klipo_mobile/editor/domain/project_edits.dart';
 
 import '../../helpers/clip_faker.dart';
 
@@ -66,5 +69,73 @@ void main() {
       container.read(editorProvider).project.clips.map((c) => c.durationUs),
       [10000000, 4000000, 6000000],
     );
+  });
+
+  test('freezeFrame holds the frame at a source point as a 3 s picture', () {
+    const frame = 'file:///frames/f.jpg';
+    // "a" shows [2s, 8s] of its source at 2x (3 s on the timeline), with a
+    // look and a transition into "b".
+    final a = fakeClip(id: 'a', startUs: 2000000, endUs: 8000000).copyWith(
+      speed: const ClipSpeed(base: 2),
+      filter: 'warm',
+      transform: const ClipTransform(scale: 1.5),
+      transition: const ClipTransition.fadeBlack(500000),
+    );
+    // Source time -> where the picture goes among [a, b] and who keeps the
+    // transition. 1.5 s into the clip is 2 s + 1.5 s * 2 = 5 s of source.
+    final cases = <String, (int, int, int, int)>{
+      // (sourceUs, clips after, picture index, transition index)
+      'middle of a sped-up clip': (5000000, 4, 1, 2),
+      'start of the clip': (2000000, 3, 0, 1),
+      'end of the clip': (8000000, 3, 1, 1),
+    };
+    for (final MapEntry(
+          key: name,
+          value: (sourceUs, count, index, withTransition),
+        )
+        in cases.entries) {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final editor = container.read(editorProvider.notifier);
+      final original = Project([a, fakeClip(id: 'b')]);
+      editor.open(original);
+
+      expect(editor.freezeFrame(SourcePoint('a', sourceUs), frame), isTrue);
+      var state = container.read(editorProvider);
+      final clips = state.project.clips;
+      expect(clips, hasLength(count), reason: name);
+      expect(clips.where((c) => c.isImage), hasLength(1), reason: name);
+      final still = clips[index];
+      expect(still.isImage, isTrue, reason: name);
+      expect(still.sourceUri, frame, reason: name);
+      expect(still.durationUs, defaultImageDurationUs, reason: name);
+      expect(still.filter, 'warm', reason: name);
+      expect(still.transform, const ClipTransform(scale: 1.5), reason: name);
+      expect(
+        [for (final c in clips) c.transition != null],
+        [for (var i = 0; i < count; i++) i == withTransition],
+        reason: '$name: the transition stays on the clip handing over to b',
+      );
+      expect(
+        state.project.durationUs,
+        original.durationUs + defaultImageDurationUs,
+        reason: name,
+      );
+      if (count == 4) {
+        expect((clips[0].endUs, clips[2].startUs), (sourceUs, sourceUs));
+      }
+      expect(state.selectedClipId, still.id, reason: name);
+      expect(state.focusUs, state.project.clipStartUs(index), reason: name);
+
+      editor.undo();
+      state = container.read(editorProvider);
+      expect(state.project, original, reason: '$name: one undo restores it');
+    }
+
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final editor = container.read(editorProvider.notifier);
+    editor.open(Project([fakeClip(id: 'p', isImage: true)]));
+    expect(editor.freezeFrame(const SourcePoint('p', 0), frame), isFalse);
   });
 }

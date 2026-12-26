@@ -31,6 +31,10 @@ final thumbnailSourceProvider = Provider<ThumbnailSource>(
   (ref) => ref.watch(videoEngineProvider),
 );
 
+final frameSaverProvider = Provider<FrameSaver>(
+  (ref) => ref.watch(videoEngineProvider),
+);
+
 final exportEngineProvider = Provider<ExportEngine>(
   (ref) => ref.watch(videoEngineProvider),
 );

@@ -28,6 +28,16 @@ interface VideoEngine {
     suspend fun thumbnail(uri: String, timeUs: Long, minShortEdgePx: Int, exact: Boolean): ByteArray
 
     /**
+     * Saves the exact frame of video [uri] at [timeUs] as a full-resolution,
+     * upright JPEG in the private frames directory and returns its file:// URI.
+     * Throws [EngineException].
+     */
+    suspend fun extractFrame(uri: String, timeUs: Long): String
+
+    /** Deletes the saved frames whose URI is not in [usedUris] (see [FrameStore.deleteUnused]). */
+    suspend fun deleteUnusedFrames(usedUris: List<String>)
+
+    /**
      * Exports [clips], with [audios] mixed in from the start, to an MP4 file
      * at [outputPath], with as little re-encoding as the edit allows. [frame]
      * is the size of the frame to write (canvas, placements and reduction

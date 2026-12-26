@@ -1371,6 +1371,18 @@ interface EngineApi {
   fun disposePreview()
   /** Private directory where projects are saved; created if missing. */
   fun projectsDirectory(): String
+  /**
+   * Saves the frame of video [uri] at [sourceUs] of its source as a
+   * full-resolution, upright JPEG in the app's private `frames` directory and
+   * returns its file:// URI. The frame is the exact one at that time.
+   */
+  suspend fun extractFrame(uri: String, sourceUs: Long): String
+  /**
+   * Deletes the saved frames whose file:// URI is not in [usedUris] (the
+   * ones no project references). Recent frames are kept: they may belong to
+   * a project not saved yet.
+   */
+  suspend fun deleteUnusedFrames(usedUris: List<String>)
 
   companion object {
     /** The codec used by EngineApi. */
@@ -1763,6 +1775,46 @@ interface EngineApi {
               EngineApiPigeonUtils.wrapError(exception)
             }
             reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.extractFrame$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val uriArg = args[0] as String
+            val sourceUsArg = args[1] as Long
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.extractFrame(uriArg, sourceUsArg))
+              } catch (exception: Throwable) {
+                EngineApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.deleteUnusedFrames$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val usedUrisArg = args[0] as List<String>
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.deleteUnusedFrames(usedUrisArg)
+                listOf(null)
+              } catch (exception: Throwable) {
+                EngineApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
           }
         } else {
           channel.setMessageHandler(null)
