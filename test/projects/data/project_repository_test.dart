@@ -192,7 +192,7 @@ void main() {
         project: Project([resumed]),
       ),
     );
-    expect(encoded['version'], 8);
+    expect(encoded['version'], ProjectCodec.version);
     expect(
       ProjectCodec.decode(encoded).project.clips.single.speed.rampInStartSpeed,
       1.5,

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -69,6 +71,16 @@ class OverlayLayer extends ConsumerWidget {
   }
 }
 
+/// The thumbnail short edge to ask for an overlay drawn [pixels] wide on
+/// screen: the next of a few sizes, so zooming an overlay does not request a
+/// new picture at every step.
+int _previewEdgePx(double pixels) {
+  for (final edge in const [256, 512]) {
+    if (pixels <= edge) return edge;
+  }
+  return 1024;
+}
+
 class _OverlayView extends StatelessWidget {
   const _OverlayView({
     required this.overlay,
@@ -100,7 +112,10 @@ class _OverlayView extends StatelessWidget {
       domain.ImageContent(:final sourceUri) => ThumbnailTile(
         uri: sourceUri,
         timeUs: 0,
-        minShortEdgePx: 256,
+        minShortEdgePx: _previewEdgePx(
+          math.min(box.size.width, box.size.height) *
+              MediaQuery.devicePixelRatioOf(context),
+        ),
         exact: false,
       ),
     };

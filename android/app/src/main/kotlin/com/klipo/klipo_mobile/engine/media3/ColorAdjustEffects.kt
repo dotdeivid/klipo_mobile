@@ -152,6 +152,11 @@ private class VignetteShaderProgram(private val strength: () -> Int) : BaseGlSha
             varying vec2 vTexCoord;
             void main() {
               vec4 color = texture2D(uTexSampler, vTexCoord);
+              // Idle (strength 0): a plain copy, no falloff maths.
+              if (uStrength <= 0.0) {
+                gl_FragColor = color;
+                return;
+              }
               float distance = length((vTexCoord - 0.5) * uExtent);
               float falloff = smoothstep(0.35, 1.0, distance);
               gl_FragColor = vec4(color.rgb * (1.0 - uStrength * falloff), color.a);

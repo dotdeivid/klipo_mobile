@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import com.klipo.klipo_mobile.engine.AudioSource
@@ -17,7 +18,7 @@ import com.klipo.klipo_mobile.engine.MediaInfo
  * are immutable content). Failures are never stored: callers only [put] results they got.
  */
 internal class UriReadCache<V : Any>(private val maxEntries: Int = 64) {
-    private class Entry<V>(val stamp: String?, val value: V)
+    private class Entry<V>(val stamp: String?, val value: V, @Volatile var checkedAtMs: Long)
 
     private val entries = object : LinkedHashMap<String, Entry<V>>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry<V>>?) = size > maxEntries
@@ -25,14 +26,25 @@ internal class UriReadCache<V : Any>(private val maxEntries: Int = 64) {
 
     fun get(context: Context, uri: String): V? {
         val entry = synchronized(entries) { entries[uri] } ?: return null
-        if (entry.stamp == stampOf(context, uri)) return entry.value
+        // The stamp costs a provider query: a read just checked or stored is trusted for a few seconds.
+        val now = SystemClock.elapsedRealtime()
+        if (now - entry.checkedAtMs < REVALIDATE_MS) return entry.value
+        if (entry.stamp == stampOf(context, uri)) {
+            entry.checkedAtMs = now
+            return entry.value
+        }
         synchronized(entries) { entries.remove(uri) }
         return null
     }
 
     fun put(context: Context, uri: String, value: V) {
-        val entry = Entry(stampOf(context, uri), value)
+        val entry = Entry(stampOf(context, uri), value, SystemClock.elapsedRealtime())
         synchronized(entries) { entries[uri] = entry }
+    }
+
+    private companion object {
+        /** How long a checked entry is trusted before its stamp is read again. */
+        const val REVALIDATE_MS = 3_000L
     }
 
     /** `size:lastModified` of the file, or null when the provider doesn't expose either. */

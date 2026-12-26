@@ -27,3 +27,24 @@ internal class ClipTimeline(starts: LongArray = longArrayOf(0)) {
         return last to (globalUs - starts[last]).coerceIn(0, starts[last + 1] - starts[last])
     }
 }
+
+/**
+ * The millisecond to seek to so a paused frame is drawn again: 1 ms away from [anchorMs] on the side
+ * [after] picks, or [anchorMs] itself when that side falls outside the clip [anchorMs] is in, so two
+ * consecutive redraws always seek to two different milliseconds of that clip. A cut
+ * belongs to the next clip, also when it falls inside [anchorMs]'s millisecond (cuts are in
+ * microseconds): then the targets are that clip's first milliseconds after the cut. Always inside that clip, so
+ * a redraw never shows another clip's frame.
+ */
+internal fun redrawTargetMs(anchorMs: Long, after: Boolean, starts: LongArray): Long {
+    if (starts.size < 2) return anchorMs
+    val (clip, _) = ClipTimeline(starts).locate(anchorMs * 1000 + 999)
+    // Not the cut's own millisecond: a seek exactly onto a cut is not redrawn by the player.
+    val first = if (clip == 0) 0L else starts[clip] / 1000 + 1
+    val last = maxOf(first, (starts[clip + 1] - 1) / 1000)
+    val inside = anchorMs.coerceIn(first, last)
+    // The anchor's millisecond starts before the clip: alternate between its first two milliseconds.
+    if (inside != anchorMs) return if (after && inside + 1 <= last) inside + 1 else inside
+    val target = if (after) anchorMs + 1 else anchorMs - 1
+    return if (target in first..last) target else anchorMs
+}

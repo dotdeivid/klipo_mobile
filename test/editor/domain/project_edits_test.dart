@@ -539,6 +539,22 @@ void main() {
     Clip clip(Project p, String id) => p.findClip(id)!;
     expect(clip(project, 'a').durationUs, 6000000);
 
+    // The sheet's limits (speedRampLimits) are exactly what setSpeedRamps
+    // clamps to, for a plain clip, a ramped one and one whose ramp starts
+    // from another speed.
+    final plain = Project([fakeClip(id: 'p')]);
+    for (final (name, base) in [
+      ('plain 1x', plain),
+      ('2x body', plain.setSpeed('p', 2)),
+      ('ramped', plain.setSpeedRamps('p', inUs: 1000000, outUs: 1000000)),
+    ]) {
+      final limits = speedRampLimits(base.findClip('p')!);
+      final huge = base.setSpeedRamps('p', outUs: 99000000).findClip('p')!;
+      expect(huge.speed.rampOutUs, limits.maxOutUs, reason: '$name: out');
+      final hugeIn = base.setSpeedRamps('p', inUs: 99000000).findClip('p')!;
+      expect(hugeIn.speed.rampInUs, limits.maxInUs, reason: '$name: in');
+    }
+
     final split = project.splitAt(3000000, newId: () => 'b');
     final inRampIn = project.splitAt(1000000, newId: () => 'b');
     final inRampOut = project.splitAt(5000000, newId: () => 'b');

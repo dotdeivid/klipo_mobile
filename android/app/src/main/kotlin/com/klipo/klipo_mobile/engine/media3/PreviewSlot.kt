@@ -13,6 +13,7 @@ import androidx.media3.transformer.CompositionPlayer
 import com.klipo.klipo_mobile.engine.PlaybackState
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
 /**
  * One [CompositionPlayer] on its own thread. It is built only once
@@ -124,7 +125,10 @@ internal class PreviewSlot(
     }
 
     fun emitState() {
-        positionMs = player.currentPosition
+        // While a paused frame is redrawn the player sits 1-2 ms off the anchor: report the anchor.
+        val anchor = redrawAnchorMs
+        val current = player.currentPosition
+        positionMs = if (anchor != null && !player.isPlaying && abs(current - anchor) <= 2) anchor else current
         val (clipIndex, offsetUs) = timeline.locate(positionMs * 1000)
         val state = PlaybackState(
             isPlaying = player.isPlaying,
@@ -142,7 +146,12 @@ internal class PreviewSlot(
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         handler.removeCallbacks(positionTicker)
-        if (isPlaying) handler.post(positionTicker) else emitState()
+        if (isPlaying) {
+            redrawAnchorMs = null
+            handler.post(positionTicker)
+        } else {
+            emitState()
+        }
     }
 
     override fun onPlaybackStateChanged(playbackState: Int) {
@@ -150,6 +159,9 @@ internal class PreviewSlot(
         emitState()
     }
 
+    /** Paused position the redraw seeks revolve around; null when no redraw is active. */
+    private var redrawAnchorMs: Long? = null
+    private var redrawAfter = false
     private var redrawInFlight = false
     private var redrawWanted = false
     private val redrawTimeout = Runnable { finishRedraw() }
@@ -166,10 +178,21 @@ internal class PreviewSlot(
             return
         }
         redrawInFlight = true
-        val positionMs = player.currentPosition
-        player.seekTo(if (positionMs > 0) positionMs - 1 else positionMs + 1)
+        val current = player.currentPosition
+        // Seeking around a fixed anchor, 1 ms either side (a same-ms seek is ignored), keeps repeated redraws from drifting.
+        val anchor = redrawAnchorMs?.takeIf { abs(current - it) <= 2 } ?: current.also {
+            redrawAnchorMs = it
+            redrawAfter = false
+        }
+        redrawAfter = !redrawAfter
+        player.seekTo(redrawTargetMs(anchor, redrawAfter, timeline.starts))
         // A seek that never reports ready must not block later redraws.
         handler.postDelayed(redrawTimeout, REDRAW_TIMEOUT_MS)
+    }
+
+    /** Forgets the redraw anchor: the position was moved on purpose. */
+    fun clearRedrawAnchor() {
+        redrawAnchorMs = null
     }
 
     private fun finishRedraw() {

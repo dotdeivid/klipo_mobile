@@ -59,4 +59,9 @@ abstract class VoiceoverApi {
   /// Stops and deletes the recording in progress, if any.
   @async
   void cancel();
+
+  /// Deletes a take returned by [stop] that was discarded. Only files inside
+  /// the app's voice-over directory are touched; anything else is ignored.
+  @async
+  void deleteTake(String uri);
 }

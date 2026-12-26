@@ -151,10 +151,13 @@ class VoiceoverSession extends ValueNotifier<VoiceoverState> {
       await _playback.pause();
       final take = await _recorder.stop();
       _playback.restoreSound();
-      if (run != _run) return;
+      if (run != _run) {
+        await _discard(take);
+        return;
+      }
       final offsetUs = math.min(_offsetUs, take.durationUs);
       if (take.durationUs - offsetUs < minTakeUs) {
-        await _recorder.cancel();
+        await _discard(take);
         _fail('La grabación quedó vacía. Probá de nuevo.');
         return;
       }
@@ -199,6 +202,16 @@ class VoiceoverSession extends ValueNotifier<VoiceoverState> {
         );
     }
     return false;
+  }
+
+  /// Deletes a take nobody will use; the file would otherwise wait for the
+  /// storage cleanup.
+  Future<void> _discard(VoiceTake take) async {
+    try {
+      await _recorder.deleteTake(take.uri);
+    } on Object {
+      // The cleanup of old takes gets it later.
+    }
   }
 
   Future<void> _abort() async {

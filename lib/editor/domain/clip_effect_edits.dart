@@ -6,6 +6,47 @@ import 'project.dart';
 import 'project_edit_support.dart';
 import 'speed_curve.dart';
 
+/// Speed a new ramp in of [clip] reaches: its own, else the clip's general
+/// speed when it is not 1x, else 2x.
+double defaultRampInSpeed(Clip clip) => clip.speed.rampInUs > 0
+    ? clip.speed.rampInSpeed
+    : (clip.speed.base != 1 ? clip.speed.base : 2);
+
+/// Speed a new ramp out of [clip] reaches: its own, else back to 1x from a
+/// body at another speed, else 2x from a body at 1x.
+double defaultRampOutSpeed(Clip clip) => clip.speed.rampOutUs > 0
+    ? clip.speed.rampOutSpeed
+    : (clip.curve.bodySpeed != 1 ? 1 : 2);
+
+/// Longest ramp in and ramp out [clip] takes next to each other, with the
+/// speeds [setSpeedRamps] would give them (the same numbers the sheet shows).
+({double inSpeed, double outSpeed, int maxInUs, int maxOutUs}) speedRampLimits(
+  Clip clip,
+) {
+  final speed = clip.speed;
+  final inSpeed = defaultRampInSpeed(clip);
+  final outSpeed = defaultRampOutSpeed(clip);
+  return (
+    inSpeed: inSpeed,
+    outSpeed: outSpeed,
+    maxInUs: SpeedCurve.maxRampInUs(
+      sourceSpanUs: clip.sourceSpanUs,
+      inSpeed: inSpeed,
+      inStartSpeed: speed.rampInStartSpeed,
+      outUs: speed.rampOutUs,
+      outSpeed: outSpeed,
+    ),
+    maxOutUs: SpeedCurve.maxRampOutUs(
+      sourceSpanUs: clip.sourceSpanUs,
+      speed: speed.base,
+      inUs: speed.rampInUs,
+      inSpeed: inSpeed,
+      inStartSpeed: speed.rampInStartSpeed,
+      outSpeed: outSpeed,
+    ),
+  );
+}
+
 /// Per-clip effects: placement, volume, fades, speed, color filter and the
 /// transition into the next clip.
 extension ClipEffectEdits on Project {
@@ -120,20 +161,10 @@ extension ClipEffectEdits on Project {
       final current = clip.speed;
       var rampIn = current.rampInUs;
       var rampOut = current.rampOutUs;
-      var speedIn = limit(
-        inSpeed ??
-            (rampIn > 0
-                ? current.rampInSpeed
-                : (current.base != 1 ? current.base : 2)),
-      );
-      var speedOut = limit(
-        // A new ramp out always changes something: back to 1x from a
-        // faster or slower body, or to 2x from a body at 1x.
-        outSpeed ??
-            (rampOut > 0
-                ? current.rampOutSpeed
-                : (clip.curve.bodySpeed != 1 ? 1 : 2)),
-      );
+      var speedIn = limit(inSpeed ?? defaultRampInSpeed(clip));
+      // A new ramp out always changes something: back to 1x from a faster or
+      // slower body, or to 2x from a body at 1x.
+      var speedOut = limit(outSpeed ?? defaultRampOutSpeed(clip));
       if (inUs != null) {
         rampIn = inUs.clamp(
           0,
