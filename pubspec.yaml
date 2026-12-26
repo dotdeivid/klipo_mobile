@@ -1,7 +1,7 @@
 name: klipo_mobile
 description: "Offline Android video editor: import, preview, trim, split and export."
 publish_to: 'none'
-version: 0.2.0+2
+version: 0.3.0+3
 
 environment:
   sdk: ^3.14.0
