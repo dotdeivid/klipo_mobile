@@ -144,7 +144,7 @@ class ExportService : Service() {
                 val infos = sources.associateWith { engine.probe(it) }
                 val durations = infos.mapValues { it.value.durationUs }
                 val ratio = target.frame?.pixelRatio ?: 1.0
-                if (!ExportStorage.hasRoomFor(this@ExportService, clips, request.audios, durations, created.copies, ratio)) {
+                if (!ExportStorage.hasRoomFor(this@ExportService, clips, request.audios, durations, created.copies, ratio, target.options.quality.factor)) {
                     created.discard()
                     throw EngineException(EngineErrorCode.NO_SPACE, "Not enough free space")
                 }
@@ -154,7 +154,7 @@ class ExportService : Service() {
             if (done.get()) {
                 discardOutput()
             } else {
-                job = engine.startExport(clips, request.audios, target.frame, request.overlays, created.path, Listener(created))
+                job = engine.startExport(clips, request.audios, target.frame, target.options, request.overlays, created.path, Listener(created))
             }
         } catch (e: EngineException) {
             Log.w(TAG, "Export of output ${index + 1} failed", e)

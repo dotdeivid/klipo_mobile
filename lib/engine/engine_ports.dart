@@ -8,6 +8,7 @@ export 'generated/engine_api.g.dart'
     show
         AudioSourceMessage,
         ClipMessage,
+        ExportQualityMessage,
         ExportStatusMessage,
         ExportTargetMessage,
         MediaInfoMessage,
@@ -120,6 +121,15 @@ abstract interface class ThumbnailSource {
 /// The export to the gallery.
 abstract interface class ExportEngine {
   Stream<ExportEvent> get exportEvents;
+
+  /// Estimated video bitrate in bits per second of an export of [clips] at
+  /// [frameRate] and the output [pixelRatio], for the low, recommended and
+  /// high levels. Fails like any engine call.
+  Future<List<int>> estimateBitrates(
+    List<ClipMessage> clips, {
+    required double pixelRatio,
+    required int frameRate,
+  });
 
   /// Starts exporting [clips], with [audios] mixed in, to the gallery, one
   /// output per entry of [targets] in a single background session; follow it

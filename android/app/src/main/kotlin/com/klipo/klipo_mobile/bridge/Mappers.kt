@@ -6,6 +6,8 @@ import com.klipo.klipo_mobile.engine.EngineClip
 import com.klipo.klipo_mobile.engine.EngineOverlay
 import com.klipo.klipo_mobile.engine.ExportWarning
 import com.klipo.klipo_mobile.engine.MediaInfo
+import com.klipo.klipo_mobile.engine.ExportOptions
+import com.klipo.klipo_mobile.engine.ExportQuality
 import com.klipo.klipo_mobile.engine.OutputFrame
 import com.klipo.klipo_mobile.engine.PlaybackState
 import com.klipo.klipo_mobile.engine.SpeedStep
@@ -86,6 +88,14 @@ internal fun OverlayMessage.toEngineOverlay() = EngineOverlay(
 internal fun ExportTargetMessage.toExportTarget() = ExportTarget(
     targetShortSide = targetShortSide.toInt().takeIf { it > 0 },
     fileName = fileName.takeIf { it.isNotBlank() },
+    options = ExportOptions(
+        frameRate = if (frameRate >= 60) 60 else 30,
+        quality = when (quality) {
+            ExportQualityMessage.LOW -> ExportQuality.LOW
+            ExportQualityMessage.RECOMMENDED -> ExportQuality.RECOMMENDED
+            ExportQualityMessage.HIGH -> ExportQuality.HIGH
+        },
+    ),
     frame = if (outputWidth > 0 && outputHeight > 0) {
         OutputFrame(outputWidth.toInt(), outputHeight.toInt(), pixelRatio)
     } else {

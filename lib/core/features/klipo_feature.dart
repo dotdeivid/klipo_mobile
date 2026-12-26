@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../editor/domain/clip.dart';
 import '../../editor/domain/overlay.dart' as model;
+import '../../export/domain/export_options.dart';
 import '../../export/domain/export_resolution.dart';
 import '../media_picker/media_selector.dart';
 
@@ -121,16 +122,20 @@ class HomeAction {
   final Widget Function(BuildContext context, WidgetRef ref) builder;
 }
 
-/// Asks before exporting which resolutions to produce. Returns them, or null
-/// when the user cancels. Without one, the export is a single original-size
-/// video.
+/// Asks before exporting which resolutions to produce and how to encode them
+/// (starting from [initial]). [estimateBitrates] gives the bitrate in bps of
+/// the low, recommended and high levels for a resolution and frame rate (null
+/// when unknown). Returns the choice, or null when the user cancels. Without one, the export is a single original-size video.
 class ExportStep {
   const ExportStep({required this.id, required this.choose});
 
   final String id;
-  final Future<List<ExportResolution>?> Function(
+  final Future<ExportChoice?> Function(
     BuildContext context,
     Future<int?> nativeShortSide,
+    ExportOptions initial,
+    Future<List<int>?> Function(ExportResolution resolution, int frameRate)
+    estimateBitrates,
   )
   choose;
 }

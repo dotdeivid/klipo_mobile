@@ -22,6 +22,8 @@ internal data class SourceFormat(
     val displayHeight: Int,
     val hasAudio: Boolean,
     val isImage: Boolean = false,
+    /** Frames per second of the video; 0 when unknown (and for pictures). */
+    val frameRate: Float = 0f,
 ) {
     companion object {
         private val MP4_CONTAINERS = setOf("video/mp4", "video/quicktime", "video/3gpp")
@@ -84,9 +86,20 @@ internal data class SourceFormat(
                     videoMimeType = videoFormat.getString(MediaFormat.KEY_MIME)!!,
                     videoBitrate = if (trackBitrate > 0) trackBitrate else fileBitrate(context, parsed, durationUs),
                     isMp4 = context.contentResolver.getType(parsed) in MP4_CONTAINERS,
+                    frameRate = frameRateOf(videoFormat),
                 )
             } finally {
                 extractor.release()
+            }
+        }
+
+        /** The track's declared rate; an integer or a float depending on the file. */
+        private fun frameRateOf(format: MediaFormat): Float {
+            if (!format.containsKey(MediaFormat.KEY_FRAME_RATE)) return 0f
+            return try {
+                format.getFloat(MediaFormat.KEY_FRAME_RATE)
+            } catch (e: ClassCastException) {
+                format.getInteger(MediaFormat.KEY_FRAME_RATE).toFloat()
             }
         }
 

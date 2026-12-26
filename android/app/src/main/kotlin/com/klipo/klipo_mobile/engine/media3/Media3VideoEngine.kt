@@ -8,6 +8,7 @@ import com.klipo.klipo_mobile.engine.EngineOverlay
 import com.klipo.klipo_mobile.engine.ExportJob
 import com.klipo.klipo_mobile.engine.ExportListener
 import com.klipo.klipo_mobile.engine.MediaInfo
+import com.klipo.klipo_mobile.engine.ExportOptions
 import com.klipo.klipo_mobile.engine.OutputFrame
 import com.klipo.klipo_mobile.engine.PreviewListener
 import com.klipo.klipo_mobile.engine.PreviewSurface
@@ -44,6 +45,18 @@ class Media3VideoEngine(context: Context) : VideoEngine {
 
     override suspend fun probe(uri: String): MediaInfo =
         withContext(Dispatchers.IO) { MediaProber.probe(appContext, uri) }
+
+    override suspend fun estimateBitrates(clips: List<EngineClip>, pixelRatio: Double, frameRate: Int): List<Int> =
+        withContext(Dispatchers.IO) {
+            ExportEncoding.estimate(
+                clips.map {
+                    val source = SourceFormat.read(appContext, it.sourceUri)
+                    ExportEncoding.Source(source.videoBitrate, source.frameRate, source.isImage)
+                },
+                pixelRatio,
+                frameRate,
+            )
+        }
 
     override suspend fun probeAudio(uri: String): AudioSource =
         withContext(Dispatchers.IO) { MediaProber.probeAudio(appContext, uri) }
@@ -92,6 +105,7 @@ class Media3VideoEngine(context: Context) : VideoEngine {
         clips: List<EngineClip>,
         audios: List<EngineClip>,
         frame: OutputFrame?,
+        options: ExportOptions,
         overlays: List<EngineOverlay>,
         outputPath: String,
         listener: ExportListener,
@@ -100,7 +114,7 @@ class Media3VideoEngine(context: Context) : VideoEngine {
             clips.map { it.sourceUri }.distinct().associateWith { SourceFormat.read(appContext, it) }
         }
         val overlayEffects = withContext(Dispatchers.IO) { ExportOverlays.load(appContext, overlays) }
-        return Media3ExportJob(appContext, clips, audios, frame, overlayEffects, sources, outputPath, listener).also { it.start() }
+        return Media3ExportJob(appContext, clips, audios, frame, options, overlayEffects, sources, outputPath, listener).also { it.start() }
     }
 
     override fun release() {

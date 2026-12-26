@@ -12,6 +12,7 @@ import androidx.media3.common.util.UnstableApi
 import android.graphics.Matrix
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.effect.BitmapOverlay
+import androidx.media3.effect.FrameDropEffect
 import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
@@ -32,6 +33,8 @@ import com.klipo.klipo_mobile.engine.EngineErrorCode
 import com.klipo.klipo_mobile.engine.EngineException
 import com.klipo.klipo_mobile.engine.ExportJob
 import com.klipo.klipo_mobile.engine.ExportListener
+import com.klipo.klipo_mobile.engine.ExportOptions
+import com.klipo.klipo_mobile.engine.ExportQuality
 import com.klipo.klipo_mobile.engine.ExportWarning
 import com.klipo.klipo_mobile.engine.OutputFrame
 import com.klipo.klipo_mobile.engine.isOutOfSpace
@@ -53,6 +56,7 @@ internal class Media3ExportJob(
     private val audios: List<EngineClip>,
     /** The frame to write, computed by Dart; null writes the video as is. */
     private val frame: OutputFrame?,
+    private val options: ExportOptions,
     private val overlays: List<BitmapOverlay>,
     private val sources: Map<String, SourceFormat>,
     private val outputPath: String,
@@ -130,7 +134,12 @@ internal class Media3ExportJob(
         // Mixing audios in produces a new soundtrack.
         // Overlays are drawn on every frame.
         // A color filter changes every frame too (see the single-clip check below).
-        if (canvasPresentation != null || audios.isNotEmpty() || overlays.isNotEmpty()) return listOf(Mode.REENCODE)
+        // Dropping frames or encoding at a lower quality needs the frames decoded too.
+        if (canvasPresentation != null || audios.isNotEmpty() || overlays.isNotEmpty() ||
+            needsFrameDrop || options.quality == ExportQuality.LOW
+        ) {
+            return listOf(Mode.REENCODE)
+        }
         val clip = clips.singleOrNull()?.takeUnless { it.isImage || it.hasFades || it.lutAsset != null || it.speed != 1f || it.hasSpeedSteps } ?: return listOf(Mode.REENCODE)
         val source = sources.getValue(clip.sourceUri)
         return when {
@@ -185,7 +194,13 @@ internal class Media3ExportJob(
             Mode.REENCODE -> {
                 // Pictures have no bitrate of their own; videos set it.
                 val source = mainSources.maxBy { it.videoBitrate }
-                val bitrate = maxOf((source.videoBitrate * pixelRatio).toInt(), MIN_BITRATE)
+                val bitrate = ExportEncoding.bitrate(
+                    source.videoBitrate,
+                    source.frameRate,
+                    pixelRatio,
+                    options.quality,
+                    options.frameRate,
+                )
                 builder
                     .setVideoMimeType(targetVideoMimeType())
                     .setEncoderFactory(
@@ -217,7 +232,7 @@ internal class Media3ExportJob(
             val edited = if (mode == Mode.COPY) {
                 EditedMediaItem.Builder(MediaItem.fromUri(clip.sourceUri))
             } else {
-                clip.editedItem(declareDuration = false)
+                clip.editedItem(declareDuration = false, pictureFrameRate = options.frameRate)
             }
             val videoEffects = listOfNotNull(
                 // Colors the clip's own frames, before they are fitted and placed.
@@ -275,7 +290,9 @@ internal class Media3ExportJob(
                 val audioEffects = if (audios.isNotEmpty()) listOf<AudioProcessor>(MasterLimiter()) else emptyList()
                 // One effect per overlay: a single OverlayEffect with several
                 // bitmaps mixed up their textures on the device.
-                val videoEffects = overlays.map { OverlayEffect(listOf(it)) }
+                // Frame dropping goes first: it sees the composed timeline after each clip's speed,
+                // so sped-up clips and every clip boundary are handled by one effect.
+                val videoEffects = listOfNotNull(frameDropEffect) + overlays.map { OverlayEffect(listOf(it)) }
                 if (audioEffects.isNotEmpty() || videoEffects.isNotEmpty()) {
                     setEffects(Effects(audioEffects, videoEffects))
                 }
@@ -293,10 +310,24 @@ internal class Media3ExportJob(
         Presentation.createForWidthAndHeight(width, height, Presentation.LAYOUT_SCALE_TO_FIT)
     }
 
+    /** Whether some video reaches more frames per second than the chosen limit once its speed is applied. */
+    private val needsFrameDrop: Boolean by lazy {
+        ExportEncoding.needsFrameDrop(
+            clips.filterNot { it.isImage }.map {
+                ExportEncoding.timelineFrameRate(sources.getValue(it.sourceUri).frameRate, it.maxSpeed)
+            },
+            options.frameRate,
+        )
+    }
+
+    /** Keeps the frames closest to the chosen rate; null when no video is above it. */
+    private val frameDropEffect: FrameDropEffect? by lazy {
+        if (needsFrameDrop) FrameDropEffect.createDefaultFrameDropEffect(options.frameRate.toFloat()) else null
+    }
+
     /** Sources that set the output's size and bitrate: the videos, or the pictures when there are only pictures. */
     private val mainSources: List<SourceFormat> by lazy {
-        val used = clips.map { sources.getValue(it.sourceUri) }
-        used.filterNot { it.isImage }.ifEmpty { used }
+        ExportEncoding.mainSources(clips.map { sources.getValue(it.sourceUri) }) { it.isImage }
     }
 
     /** Size of the composed frame, or null when the video is written as is. */
@@ -355,7 +386,6 @@ internal class Media3ExportJob(
     private companion object {
         const val TAG = "Media3ExportJob"
         const val PROGRESS_INTERVAL_MS = 250L
-        const val MIN_BITRATE = 1_000_000
 
         /** Failures that another way of writing would not fix. */
         val NON_RETRIABLE_ERRORS = setOf(

@@ -144,6 +144,16 @@ enum class EngineErrorCode(val wireName: String) {
  */
 data class OutputFrame(val width: Int, val height: Int, val pixelRatio: Double)
 
+/** Bitrate level of an export; [factor] scales the recommended bitrate. */
+enum class ExportQuality(val factor: Double) {
+    LOW(0.5),
+    RECOMMENDED(1.0),
+    HIGH(1.5),
+}
+
+/** How every output is encoded besides its size: [frameRate] is the highest rate (30 or 60). */
+data class ExportOptions(val frameRate: Int = 30, val quality: ExportQuality = ExportQuality.RECOMMENDED)
+
 /** Something the export had to change to succeed on this device. */
 sealed interface ExportWarning {
     /** The encoder could not keep the original resolution. */

@@ -257,11 +257,25 @@ abstract class VideoPickerApi {
   void keepReadAccessOnly(List<String> uris);
 }
 
+/// Video bitrate level of an export, relative to the recommended one.
+enum ExportQualityMessage {
+  /// About half of the recommended bitrate.
+  low,
+
+  /// The bitrate of the source scaled to the output size.
+  recommended,
+
+  /// About one and a half times the recommended bitrate.
+  high,
+}
+
 /// One output of an export batch.
 class ExportTargetMessage {
   ExportTargetMessage({
     required this.targetShortSide,
     required this.fileName,
+    this.frameRate = 30,
+    this.quality = ExportQualityMessage.recommended,
     this.outputWidth = 0,
     this.outputHeight = 0,
     this.pixelRatio = 1,
@@ -279,6 +293,13 @@ class ExportTargetMessage {
   /// Output pixels over native pixels (at most 1): scales the bitrate and
   /// the space the export needs.
   double pixelRatio;
+
+  /// Highest frame rate of the output, 30 or 60: faster sources are reduced,
+  /// slower ones keep their own rate.
+  int frameRate;
+
+  /// Bitrate level of the output.
+  ExportQualityMessage quality;
 
   /// Name in the gallery; empty picks a timestamped name.
   String fileName;
@@ -314,6 +335,17 @@ abstract class EngineApi {
   /// per [stepUs] of the source, from its start.
   @async
   Uint8List audioLevels(String uri, int stepUs);
+
+  /// Estimated video bitrate in bits per second of an export of [clips] at
+  /// [frameRate] (30 or 60) and the output [pixelRatio], for the low,
+  /// recommended and high levels: the export's own rule, averaged by clip
+  /// duration.
+  @async
+  List<int> estimateBitrates(
+    List<ClipMessage> clips,
+    double pixelRatio,
+    int frameRate,
+  );
 
   /// Creates the preview player and returns the Flutter texture id.
   int createPreview();
