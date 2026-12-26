@@ -39,17 +39,29 @@ internal class FrameGrabber(
     private val context: Context,
     private val releaseScope: CoroutineScope,
 ) {
-    private class Source(val retriever: MediaMetadataRetriever, val longToShortRatio: Double) {
+    private class Source {
         val lock = Mutex()
         // Seek parameters are fixed per extractor: one for exact frames, one for the nearest sync frame.
         val extractors = arrayOfNulls<FrameExtractor>(2)
+        // The short edge each extractor scales to: another size needs another extractor.
+        val extractorEdges = IntArray(2)
         var extractorFailed = false
+
+        // Opened only when the extractor cannot serve a frame: opening reads the file. Under [lock].
+        var retriever: MediaMetadataRetriever? = null
+        var longToShortRatio = 1.0
 
         fun closeExtractors() {
             extractors.forEachIndexed { index, extractor ->
                 extractor?.close()
                 extractors[index] = null
             }
+        }
+
+        fun releaseAll() {
+            closeExtractors()
+            retriever?.release()
+            retriever = null
         }
     }
 
@@ -68,6 +80,7 @@ internal class FrameGrabber(
         return source.lock.withLock {
             coroutineContext.ensureActive()
             extract(uri, source, timeUs, minShortEdgePx, exact)?.let { return@withLock it }
+            val retriever = retrieverOf(uri, source)
             // The frame is scaled to fit a square box: its short edge becomes
             // box / ratio, whatever the orientation.
             val box = ceil(minShortEdgePx * source.longToShortRatio).toInt()
@@ -76,7 +89,7 @@ internal class FrameGrabber(
             } else {
                 MediaMetadataRetriever.OPTION_CLOSEST_SYNC
             }
-            source.retriever.getScaledFrameAtTime(timeUs, option, box, box)
+            retriever.getScaledFrameAtTime(timeUs, option, box, box)
                 ?: throw EngineException(EngineErrorCode.UNSUPPORTED_FILE, "No frame at $timeUs us in $uri")
         }
     }
@@ -91,7 +104,7 @@ internal class FrameGrabber(
         return source.lock.withLock {
             coroutineContext.ensureActive()
             extractFull(uri, timeUs)
-                ?: source.retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                ?: retrieverOf(uri, source).getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
                 ?: throw EngineException(EngineErrorCode.UNSUPPORTED_FILE, "No frame at $timeUs us in $uri")
         }
     }
@@ -121,11 +134,19 @@ internal class FrameGrabber(
         if (source.extractorFailed) return null
         return try {
             val slot = if (exact) 1 else 0
+            // The extractor scales to a fixed short edge: a different size gets a new one.
+            if (source.extractorEdges[slot] != minShortEdgePx) {
+                source.extractors[slot]?.close()
+                source.extractors[slot] = null
+            }
             val extractor = source.extractors[slot] ?: FrameExtractor.Builder(context, MediaItem.fromUri(uri))
                 .setEffects(listOf(Presentation.createForShortSide(minShortEdgePx)))
                 .setSeekParameters(if (exact) SeekParameters.EXACT else SeekParameters.CLOSEST_SYNC)
                 .build()
-                .also { source.extractors[slot] = it }
+                .also {
+                    source.extractors[slot] = it
+                    source.extractorEdges[slot] = minShortEdgePx
+                }
             extractor.getFrame(timeUs / 1000).await().bitmap
         } catch (e: CancellationException) {
             throw e
@@ -143,23 +164,11 @@ internal class FrameGrabber(
         }
     }
 
-    private fun sourceFor(uri: String): Source {
-        synchronized(sources) { sources[uri]?.let { return it } }
-        // Opening reads the file, which can be slow: thumbnails of other
-        // sources keep coming meanwhile.
-        val opened = open(uri)
-        synchronized(sources) {
-            // Opened at the same time by another thumbnail: keep one.
-            sources[uri]?.let {
-                releaseLater(opened)
-                return it
-            }
-            sources[uri] = opened
-            return opened
-        }
-    }
+    private fun sourceFor(uri: String): Source = synchronized(sources) { sources.getOrPut(uri) { Source() } }
 
-    private fun open(uri: String): Source {
+    /** The retriever of [source], opened on first use. Call with its lock held. */
+    private fun retrieverOf(uri: String, source: Source): MediaMetadataRetriever {
+        source.retriever?.let { return it }
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(context, Uri.parse(uri))
@@ -172,20 +181,18 @@ internal class FrameGrabber(
         }
         val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
         val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
-        val ratio = if (width > 0 && height > 0) {
+        source.longToShortRatio = if (width > 0 && height > 0) {
             maxOf(width, height).toDouble() / minOf(width, height)
         } else {
             1.0
         }
-        return Source(retriever, ratio)
+        source.retriever = retriever
+        return retriever
     }
 
     /** Releases after any running extraction on that source finishes. */
     private fun releaseLater(source: Source) {
-        releaseScope.launch { source.lock.withLock {
-                source.closeExtractors()
-                source.retriever.release()
-            } }
+        releaseScope.launch { source.lock.withLock { source.releaseAll() } }
     }
 
     private companion object {

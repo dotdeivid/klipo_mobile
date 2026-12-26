@@ -13,7 +13,8 @@ class VoiceoverBridge(
     private val context: Context,
     private val permission: MicPermission,
 ) : VoiceoverApi {
-    private val recorder = VoiceRecorder(context, File(context.filesDir, "voice"))
+    private val voiceDirectory = File(context.filesDir, "voice")
+    private val recorder = VoiceRecorder(context, voiceDirectory)
 
     override fun micStatus(): MicPermissionMessage = permission.status()
 
@@ -33,6 +34,15 @@ class VoiceoverBridge(
     }
 
     override suspend fun cancel() = withContext(Dispatchers.IO) { recorder.cancel() }
+
+    override suspend fun deleteTake(uri: String) = withContext(Dispatchers.IO) {
+        val path = Uri.parse(uri).takeIf { it.scheme == "file" }?.path ?: return@withContext
+        // Canonical paths, so ".." or a symlink cannot reach outside the voice directory.
+        val file = runCatching { File(path).canonicalFile }.getOrNull() ?: return@withContext
+        val root = runCatching { voiceDirectory.canonicalFile }.getOrNull() ?: return@withContext
+        if (file.parentFile == root && file.isFile) file.delete()
+        Unit
+    }
 
     fun dispose() = recorder.cancel()
 }

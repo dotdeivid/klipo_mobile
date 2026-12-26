@@ -30,6 +30,7 @@ class _Recorder implements VoiceRecorderPort {
   final _Clock clock;
   var takeUs = 5000000;
   var cancelled = 0;
+  final deleted = <String>[];
 
   @override
   Future<void> start() async => log.add('mic');
@@ -42,6 +43,9 @@ class _Recorder implements VoiceRecorderPort {
 
   @override
   Future<void> cancel() async => cancelled++;
+
+  @override
+  Future<void> deleteTake(String uri) async => deleted.add(uri);
 }
 
 class _Clock {
@@ -158,6 +162,9 @@ void main() {
     await session.stop();
     expect(added, isEmpty);
     expect(session.value.message, contains('vacía'));
+    expect(recorder.deleted, [
+      'file:///voice/a.m4a',
+    ], reason: 'the file goes now');
 
     // Permission: denied, then blocked for good (offers the settings).
     added.clear();

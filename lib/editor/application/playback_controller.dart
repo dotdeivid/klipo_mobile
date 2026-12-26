@@ -45,6 +45,14 @@ class PlaybackController extends Notifier<PlaybackViewState> {
   bool _seekQueued = false;
   bool _scrubbing = false;
 
+  /// Latest edited project waiting for a throttled reload while a slider
+  /// that changes timing is dragged; the latest edit wins.
+  Project? _pendingReload;
+  Timer? _reloadCooldown;
+
+  /// Shortest time between two reloads of a dragged slider.
+  static const _reloadGap = Duration(milliseconds: 250);
+
   PlaybackEngine get _engine => ref.read(playbackEngineProvider);
 
   @override
@@ -55,6 +63,7 @@ class PlaybackController extends Notifier<PlaybackViewState> {
       ..add(engine.videoSizes.listen(_onVideoSize))
       ..add(engine.failures.listen(_onFailure));
     ref.onDispose(() {
+      _reloadCooldown?.cancel();
       for (final subscription in _subscriptions) {
         subscription.cancel();
       }
@@ -116,6 +125,8 @@ class PlaybackController extends Notifier<PlaybackViewState> {
       _showTrimEdge(trim, next.project);
     } else if (previousTrim != null ||
         !identical(previous?.project, next.project)) {
+      // A committed project replaces any slider preview still waiting.
+      _pendingReload = null;
       final int currentUs = ref.read(playbackPositionProvider);
       var targetUs = next.focusUs ?? currentUs;
       if (previousTrim != null) {
@@ -189,42 +200,71 @@ class PlaybackController extends Notifier<PlaybackViewState> {
     });
   }
 
-  /// Applies the volumes of [plan], whose ranges are the loaded ones, and
-  /// the video mute, without reloading.
   /// Plays clip or audio [clipId] at [volume] without editing the project,
   /// so a volume slider is heard while it is dragged.
-  void previewVolume(String clipId, double volume) {
-    final project = ref.read(editorProvider).project.setVolume(clipId, volume);
-    final plan = PlaybackPlan.of(project);
-    // Only the gains change: the playlist being played stays.
-    if (plan.sameRangesAs(_requestedPlan)) {
-      _setVolumes(plan, project.videoMuted);
-    }
-  }
+  void previewVolume(String clipId, double volume) => previewProject(
+    ref.read(editorProvider).project.setVolume(clipId, volume),
+  );
 
   /// Plays clip [clipId] (every clip when null) with [adjust] without editing
   /// the project, so the sliders of the color adjustments are seen while
   /// dragged. [restoreAdjust] undoes it.
   void previewAdjust(String? clipId, ClipAdjust adjust) {
     final project = ref.read(editorProvider).project;
-    final edited = clipId == null
-        ? project.setAdjustOfAll(adjust)
-        : project.setAdjust(clipId, adjust);
-    final plan = PlaybackPlan.of(edited);
-    // Only the adjustments change: the playlist being played stays.
-    if (plan.sameRangesAs(_requestedPlan) &&
-        !plan.sameAdjustsAs(_requestedPlan)) {
-      _setAdjusts(plan);
-    }
+    previewProject(
+      clipId == null
+          ? project.setAdjustOfAll(adjust)
+          : project.setAdjust(clipId, adjust),
+    );
   }
 
   /// Plays with the adjustments the project has, undoing [previewAdjust].
-  void restoreAdjust() {
-    final plan = PlaybackPlan.of(ref.read(editorProvider).project);
-    if (plan.sameRangesAs(_requestedPlan) &&
-        !plan.sameAdjustsAs(_requestedPlan)) {
-      _setAdjusts(plan);
+  void restoreAdjust() => restorePreview();
+
+  /// Plays [edited], a draft of the editor's project, without editing it, so
+  /// a slider is seen and heard while dragged. What does not change the
+  /// playlist (filters, adjustments, fades, spans, volumes) is pushed live;
+  /// a timing change (speed, ramps) reloads the player, at most once per
+  /// [_reloadGap] with the latest draft, on the same clip. [restorePreview]
+  /// undoes it.
+  void previewProject(Project edited) {
+    if (ref.read(editorProvider).trim != null) return;
+    final plan = PlaybackPlan.of(edited);
+    final muted = edited.videoMuted;
+    if (!plan.sameRangesAs(_requestedPlan)) {
+      _pendingReload = edited;
+      if (!(_reloadCooldown?.isActive ?? false)) _flushReload();
+      return;
     }
+    // Back to the loaded playlist: a waiting reload no longer applies.
+    _pendingReload = null;
+    if (!plan.sameFiltersAs(_requestedPlan)) _setFilters(plan);
+    if (!plan.sameAdjustsAs(_requestedPlan)) _setAdjusts(plan);
+    if (!plan.sameFadesAs(_requestedPlan)) _setFades(plan);
+    if (!plan.sameSpansAs(_requestedPlan)) _setSpans(plan);
+    if (!plan.sameItemsAs(_requestedPlan) || muted != _requestedMuted) {
+      _setVolumes(plan, muted);
+    }
+  }
+
+  /// Plays the editor's project, undoing [previewProject].
+  void restorePreview() => previewProject(ref.read(editorProvider).project);
+
+  void _flushReload() {
+    final project = _pendingReload;
+    _pendingReload = null;
+    if (project == null || !ref.mounted) return;
+    _reloadCooldown = Timer(_reloadGap, _flushReload);
+    final plan = PlaybackPlan.of(project);
+    // Same clip, same offset into it, within what the new clip lasts.
+    final at = _requestedPlan.locate(ref.read(playbackPositionProvider));
+    final int positionUs = at == null || plan.items.isEmpty
+        ? ref.read(playbackPositionProvider)
+        : plan.timelinePosition(at.clipIndex, at.offsetUs);
+    if (project.videoMuted != _requestedMuted) {
+      _setVolumes(_requestedPlan, project.videoMuted);
+    }
+    _load(plan, positionUs);
   }
 
   /// Plays with the volumes the project has, undoing [previewVolume].
@@ -249,6 +289,8 @@ class PlaybackController extends Notifier<PlaybackViewState> {
     );
   }
 
+  /// Applies the volumes of [plan], whose ranges are the loaded ones, and
+  /// the video mute, without reloading.
   void _setVolumes(PlaybackPlan plan, bool muted) {
     _requestedPlan = plan;
     _requestedMuted = muted;

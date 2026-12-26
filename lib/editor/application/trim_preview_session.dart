@@ -29,10 +29,7 @@ class TrimPreviewSession {
     final index = trim.base.indexOfClip(trim.clipId);
     final clip = trim.base.clips[index];
     final clips = [...trim.base.clips];
-    clips[index] = clip.copyWith(
-      startUs: clip.limitStartUs,
-      endUs: _previewEndUs(clip),
-    );
+    clips[index] = _expanded(clip);
     return (
       plan: PlaybackPlan.ofClips(clips, merge: false),
       location: ClipLocation(index, _edgeOffsetUs(clip, clip, trim.edge)),
@@ -44,14 +41,21 @@ class TrimPreviewSession {
     final base = trim.base.clips[trim.base.indexOfClip(trim.clipId)];
     final clip = draft.clips[draft.indexOfClip(trim.clipId)];
     // A picture stretched past its bounded preview shows the preview's end.
-    final previewUs = base
-        .copyWith(startUs: base.limitStartUs, endUs: _previewEndUs(base))
-        .durationUs;
+    final previewUs = _expanded(base).durationUs;
     return ClipLocation(
       trim.base.indexOfClip(trim.clipId),
       _edgeOffsetUs(base, clip, trim.edge).clamp(0, previewUs),
     );
   }
+
+  /// [clip] as it plays while it is trimmed: its whole trimmable range at 1x.
+  /// The speed is dropped because a ramp or a speed belongs to the range the
+  /// clip has now, not to the one it is being stretched to.
+  static Clip _expanded(Clip clip) => clip.copyWith(
+    startUs: clip.limitStartUs,
+    endUs: _previewEndUs(clip),
+    speed: ClipSpeed.none,
+  );
 
   /// End of [clip]'s expanded range while it is trimmed: a picture reaches
   /// [maxPhotoTrimPreviewUs] past its end instead of the full hour.
@@ -67,14 +71,14 @@ class TrimPreviewSession {
     return anchor == null ? null : project.positionOf(anchor);
   }
 
-  /// Timeline offset, inside the expanded [base] clip, of the frame shown
-  /// for the dragged edge of [clip]. Edges are in source time, which the
-  /// clip's speed shortens or stretches on the timeline.
+  /// Offset, inside the expanded [base] clip, of the frame shown for the
+  /// dragged edge of [clip]. The expanded clip plays at 1x, so it is just the
+  /// distance in the source from where the expanded range starts.
   static int _edgeOffsetUs(Clip base, Clip clip, TrimEdge edge) {
     final sourceUs = switch (edge) {
       TrimEdge.start => clip.startUs,
       TrimEdge.end => math.max(clip.startUs, clip.endUs - 1000),
     };
-    return base.timelineOffset(sourceUs - base.limitStartUs);
+    return sourceUs - base.limitStartUs;
   }
 }

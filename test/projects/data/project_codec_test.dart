@@ -30,7 +30,7 @@ void main() {
       },
     };
     final json = <String, Object?>{
-      'version': 8,
+      'version': 9,
       'id': 'p',
       'updatedAt': '2026-01-02T03:04:05.000Z',
       'canvas': 'portrait9x16',
@@ -97,6 +97,15 @@ void main() {
     };
 
     expect(ProjectCodec.encode(ProjectCodec.decode(json)), json);
+
+    // Older versions still read (and are saved as the current one); newer ones do not.
+    final old = (jsonDecode(jsonEncode(json)) as Map<String, Object?>)
+      ..['version'] = 8;
+    expect(ProjectCodec.encode(ProjectCodec.decode(old)), json);
+    expect(
+      () => ProjectCodec.decode({...json, 'version': 10}),
+      throwsFormatException,
+    );
 
     // Adjustments: absent is neutral; bad or out-of-range fields are cleaned.
     final decoded = ProjectCodec.decode(json).project.clips;

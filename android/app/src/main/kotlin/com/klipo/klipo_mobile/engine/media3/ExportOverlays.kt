@@ -10,6 +10,8 @@ import androidx.media3.effect.BitmapOverlay
 import androidx.media3.common.OverlaySettings
 import androidx.media3.effect.StaticOverlaySettings
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 import com.klipo.klipo_mobile.engine.EngineErrorCode
 import com.klipo.klipo_mobile.engine.EngineException
 import com.klipo.klipo_mobile.engine.EngineOverlay
@@ -19,50 +21,66 @@ internal object ExportOverlays {
     /** Long side a picture overlay is reduced to; larger than any export frame needs. */
     private const val MAX_PICTURE_LONG_SIDE = 2048
 
-    /** Decodes every overlay's bitmap. Off the main thread. */
-    fun load(context: Context, overlays: List<EngineOverlay>): List<BitmapOverlay> =
-        overlays.map { overlay ->
+    /**
+     * Decodes every overlay's bitmap and groups the ones that never overlap in time into lanes: one
+     * [LaneBitmapOverlay] per lane, so the export draws one texture per lane instead of one per overlay.
+     * Off the main thread.
+     */
+    fun load(context: Context, overlays: List<EngineOverlay>): List<BitmapOverlay> {
+        val lanes = assignOverlayLanes(overlays.map { TimeSpan(it.startUs, it.startUs + it.durationUs) })
+        val items = overlays.map { overlay ->
             val bitmap = if (overlay.isImage) {
                 Pictures.decode(context, overlay.source, MAX_PICTURE_LONG_SIDE)
             } else {
                 BitmapFactory.decodeFile(overlay.source)
                     ?: throw EngineException(EngineErrorCode.EXPORT_FAILED, "Cannot read the rendered overlay ${overlay.source}")
             }
-            TimedBitmapOverlay(overlay, bitmap)
+            LaneItem(overlay, bitmap)
         }
+        return items.indices.groupBy { lanes[it] }.toSortedMap().values.map { indices ->
+            LaneBitmapOverlay(indices.map { items[it] })
+        }
+    }
 }
 
+/** One overlay with its decoded bitmap. */
+internal class LaneItem(val overlay: EngineOverlay, val bitmap: Bitmap)
+
 /**
- * Draws [bitmap] only between the overlay's start and end (fully transparent
- * outside). Placement follows [EngineOverlay]: the bitmap is scaled to
- * widthFraction * frame width, centered on (centerX, centerY) of the frame
- * (y down, possibly partly or fully outside it) and rotated clockwise.
+ * One lane of time-disjoint overlays behind a single texture slot: the bitmap switches by presentation time, and
+ * between items the last one stays bound but fully transparent. Placement of each item follows [EngineOverlay]: the
+ * bitmap is scaled to widthFraction * frame width, centered on (centerX, centerY) of the frame (y down, possibly
+ * partly or fully outside it) and rotated clockwise.
  */
 @OptIn(UnstableApi::class)
-internal class TimedBitmapOverlay(
-    private val overlay: EngineOverlay,
-    private val bitmap: Bitmap,
-) : BitmapOverlay() {
-    // Rebuilt on every configure, so a smaller frame after an encoder
-    // fallback gets the right scale.
-    @Volatile private var visibleSettings: OverlaySettings = settings(alpha = 0f, Size(1, 1))
-    @Volatile private var hiddenSettings: OverlaySettings = visibleSettings
+internal class LaneBitmapOverlay(items: List<LaneItem>) : BitmapOverlay() {
+    private val items = items.sortedBy { it.overlay.startUs }
+
+    // Rebuilt on every configure, so a smaller frame after an encoder fallback gets the right scale.
+    @Volatile private var visible: List<OverlaySettings> = emptyList()
+    @Volatile private var hidden: List<OverlaySettings> = emptyList()
     private var glReleased = false
     private var jobDone = false
 
     override fun configure(videoSize: Size) {
-        visibleSettings = settings(alpha = 1f, videoSize)
-        hiddenSettings = settings(alpha = 0f, videoSize)
+        visible = items.map { settings(it, alpha = 1f, videoSize) }
+        hidden = items.map { settings(it, alpha = 0f, videoSize) }
     }
 
-    override fun getBitmap(presentationTimeUs: Long): Bitmap = bitmap
+    /** The last item that has started, or the first one before any has. */
+    private fun indexAt(presentationTimeUs: Long): Int {
+        val last = items.indexOfLast { it.overlay.startUs <= presentationTimeUs }
+        return if (last < 0) 0 else last
+    }
 
-    override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings =
-        if (presentationTimeUs >= overlay.startUs && presentationTimeUs < overlay.startUs + overlay.durationUs) {
-            visibleSettings
-        } else {
-            hiddenSettings
-        }
+    override fun getBitmap(presentationTimeUs: Long): Bitmap = items[indexAt(presentationTimeUs)].bitmap
+
+    override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings {
+        val index = indexAt(presentationTimeUs)
+        val overlay = items[index].overlay
+        val shown = presentationTimeUs >= overlay.startUs && presentationTimeUs < overlay.startUs + overlay.durationUs
+        return (if (shown) visible else hidden)[index]
+    }
 
     override fun release() {
         super.release()
@@ -70,7 +88,7 @@ internal class TimedBitmapOverlay(
         recycleIfDone()
     }
 
-    /** The job is over: the bitmap can go once the GL side let go of it too. */
+    /** The job is over: the bitmaps can go once the GL side let go of them too. */
     fun finish() {
         synchronized(this) { jobDone = true }
         recycleIfDone()
@@ -78,16 +96,19 @@ internal class TimedBitmapOverlay(
 
     private fun recycleIfDone() {
         synchronized(this) {
-            if (glReleased && jobDone && !bitmap.isRecycled) bitmap.recycle()
+            if (glReleased && jobDone) items.forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() }
         }
     }
 
-    private fun settings(alpha: Float, frame: Size): OverlaySettings {
+    private fun settings(item: LaneItem, alpha: Float, frame: Size): OverlaySettings {
+        val overlay = item.overlay
+        val bitmap = item.bitmap
         // Media3 draws the bitmap at its own pixel size; scale it so it ends
         // up widthFraction of the frame wide.
         val scale = overlay.widthFraction * frame.width / bitmap.width
         val anchors = overlayAnchors(
             overlay.centerX, overlay.centerY, scale * bitmap.width / frame.width, scale * bitmap.height / frame.height,
+            overlay.rotationDegrees, frame.width.toFloat() / frame.height,
         )
         return StaticOverlaySettings.Builder()
             .setAlphaScale(if (anchors.outside) 0f else alpha)
@@ -111,9 +132,17 @@ internal data class OverlayAnchors(
 
 /**
  * [centerX]/[centerY] are fractions of the frame (y down, 0..1, possibly outside it); [halfWidth]/[halfHeight] the
- * bitmap's half size in frame-anchor units (frame = 2 wide). Anchors run -1..1 with y up; the frame center is (0, 0).
+ * bitmap's half size in frame-anchor units (frame = 2 wide), [rotationDegrees] its clockwise turn and [frameAspect]
+ * the frame's width / height. Anchors run -1..1 with y up; the frame center is (0, 0).
  */
-internal fun overlayAnchors(centerX: Float, centerY: Float, halfWidth: Float, halfHeight: Float): OverlayAnchors {
+internal fun overlayAnchors(
+    centerX: Float,
+    centerY: Float,
+    halfWidth: Float,
+    halfHeight: Float,
+    rotationDegrees: Float = 0f,
+    frameAspect: Float = 1f,
+): OverlayAnchors {
     val wantedX = 2 * centerX - 1
     val wantedY = 1 - 2 * centerY
     val frameX = wantedX.coerceIn(-1f, 1f)
@@ -122,6 +151,14 @@ internal fun overlayAnchors(centerX: Float, centerY: Float, halfWidth: Float, ha
     // the preview draws it.
     val anchorX = (frameX - wantedX) / halfWidth
     val anchorY = (frameY - wantedY) / halfHeight
-    // Entirely outside the frame: nothing to draw.
-    return OverlayAnchors(frameX, frameY, anchorX, anchorY, abs(anchorX) > 1f || abs(anchorY) > 1f)
+    // Entirely outside the frame: nothing to draw. The bitmap turns about its center, so what counts is the half
+    // extent of its rotated bounding box.
+    val radians = Math.toRadians(rotationDegrees.toDouble())
+    val cos = abs(cos(radians)).toFloat()
+    val sin = abs(sin(radians)).toFloat()
+    // Rotation happens in pixels, so the half sizes cross over through the frame's width / height ratio.
+    val extentX = cos * halfWidth + sin * halfHeight / frameAspect
+    val extentY = sin * halfWidth * frameAspect + cos * halfHeight
+    val outside = abs(frameX - wantedX) > extentX + 1e-6f || abs(frameY - wantedY) > extentY + 1e-6f
+    return OverlayAnchors(frameX, frameY, anchorX, anchorY, outside)
 }

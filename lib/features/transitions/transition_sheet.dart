@@ -2,8 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../editor/application/editor_controller.dart';
+import '../../editor/application/playback_controller.dart';
 import '../../editor/domain/clip.dart';
 import '../../editor/domain/project_edits.dart';
+import '../../editor/presentation/widgets/choice_tile.dart';
 import '../../editor/presentation/widgets/editor_panel.dart';
 
 /// Lets the user choose the transition from clip [clipId] into the next one
@@ -42,6 +44,15 @@ class _TransitionSheetState extends ConsumerState<_TransitionSheet> {
   /// Duration shown while the slider is dragged; committed on release.
   int? _dragging;
 
+  late final PlaybackController _playback = ref.read(playbackProvider.notifier);
+
+  @override
+  void dispose() {
+    // Dismissed mid-drag: nothing was committed, so go back to the project.
+    if (_dragging != null) _playback.restorePreview();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final project = ref.watch(editorProvider.select((s) => s.project));
@@ -68,23 +79,24 @@ class _TransitionSheetState extends ConsumerState<_TransitionSheet> {
               ),
               const SizedBox(height: 12),
               Wrap(
-                spacing: 8,
+                spacing: 12,
+                runSpacing: 12,
                 children: [
-                  ChoiceChip(
-                    label: const Text('Ninguna'),
+                  ChoiceTile(
+                    label: 'Ninguna',
                     selected: transition == null,
-                    onSelected: (_) {
+                    onTap: () {
                       setState(() => _dragging = null);
                       editor.setTransition(widget.clipId, null);
                     },
                   ),
                   for (final (type, label) in _types)
-                    ChoiceChip(
-                      label: Text(label),
+                    ChoiceTile(
+                      label: label,
                       selected: transition?.type == type,
-                      onSelected: limitUs < minTransitionUs
+                      onTap: limitUs < minTransitionUs
                           ? null
-                          : (_) => editor.setTransition(
+                          : () => editor.setTransition(
                               widget.clipId,
                               ClipTransition(
                                 type: type,
@@ -121,8 +133,15 @@ class _TransitionSheetState extends ConsumerState<_TransitionSheet> {
                         max: limitUs.toDouble(),
                         divisions: (limitUs - minTransitionUs) ~/ _stepUs,
                         label: _seconds(durationUs),
-                        onChanged: (value) =>
-                            setState(() => _dragging = value.round()),
+                        onChanged: (value) {
+                          setState(() => _dragging = value.round());
+                          _playback.previewProject(
+                            project.setTransition(
+                              widget.clipId,
+                              transition.copyWith(durationUs: value.round()),
+                            ),
+                          );
+                        },
                         onChangeEnd: (value) {
                           setState(() => _dragging = null);
                           editor.setTransition(

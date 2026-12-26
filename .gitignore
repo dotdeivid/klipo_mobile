@@ -54,3 +54,6 @@ app.*.map.json
 
 # CodeGraph local index
 .codegraph/
+
+# sed -i backups
+*-E

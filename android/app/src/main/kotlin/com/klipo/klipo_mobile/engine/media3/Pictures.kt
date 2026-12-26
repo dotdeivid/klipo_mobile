@@ -2,9 +2,7 @@ package com.klipo.klipo_mobile.engine.media3
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
-import android.media.ExifInterface
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
@@ -35,27 +33,37 @@ internal object Pictures {
         return context.contentResolver.getType(parsed)?.startsWith("image/") == true
     }
 
-    private val FILE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")
+    private val FILE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "avif")
 
-    /** Width and height as displayed, after the photo's orientation. */
+    /**
+     * Width and height as displayed, after the photo's orientation: the size [decode] sees. Read from the
+     * image header in one pass, aborting before any pixel is decoded.
+     */
     fun displaySize(context: Context, uri: String): Pair<Int, Int> {
-        val parsed = Uri.parse(uri)
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        val orientation = try {
-            context.contentResolver.openInputStream(parsed)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            context.contentResolver.openInputStream(parsed)?.use {
-                ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
-            } ?: ExifInterface.ORIENTATION_NORMAL
+        var size: Pair<Int, Int>? = null
+        try {
+            val source = ImageDecoder.createSource(context.contentResolver, Uri.parse(uri))
+            ImageDecoder.decodeBitmap(source) { _, info, _ ->
+                size = info.size.width to info.size.height
+                throw HeaderRead
+            }
+        } catch (e: HeaderRead) {
+            // Expected: the header was all that was needed.
         } catch (e: SecurityException) {
             throw EngineException(EngineErrorCode.PERMISSION_LOST, "No permission to read $uri", e)
         } catch (e: Exception) {
-            throw EngineException(EngineErrorCode.UNSUPPORTED_FILE, "Cannot open $uri", e)
+            // The abort may arrive wrapped: a recorded size is still a good one.
+            if (size == null) throw EngineException(EngineErrorCode.UNSUPPORTED_FILE, "Cannot open $uri", e)
         }
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-            throw EngineException(EngineErrorCode.UNSUPPORTED_FILE, "Not a picture: $uri")
-        }
-        val quarterTurn = orientation in QUARTER_TURNS
-        return if (quarterTurn) bounds.outHeight to bounds.outWidth else bounds.outWidth to bounds.outHeight
+        val (width, height) = size ?: throw EngineException(EngineErrorCode.UNSUPPORTED_FILE, "Not a picture: $uri")
+        if (width <= 0 || height <= 0) throw EngineException(EngineErrorCode.UNSUPPORTED_FILE, "Not a picture: $uri")
+        return width to height
+    }
+
+    /** Thrown from the header listener to stop decoding once the size is known. */
+    private object HeaderRead : RuntimeException() {
+        private fun readResolve(): Any = HeaderRead
+        override fun fillInStackTrace(): Throwable = this
     }
 
     /** The picture, upright, with its long side at most [maxLongSide]. */
@@ -78,13 +86,6 @@ internal object Pictures {
     } catch (e: Exception) {
         throw EngineException(EngineErrorCode.UNSUPPORTED_FILE, "Cannot decode $uri", e)
     }
-
-    private val QUARTER_TURNS = setOf(
-        ExifInterface.ORIENTATION_ROTATE_90,
-        ExifInterface.ORIENTATION_ROTATE_270,
-        ExifInterface.ORIENTATION_TRANSPOSE,
-        ExifInterface.ORIENTATION_TRANSVERSE,
-    )
 }
 
 /** The clip's range of its source: the trimmed video, or the picture for the clip's length. */
