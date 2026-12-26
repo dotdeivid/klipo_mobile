@@ -141,6 +141,11 @@ class VideoEngine
   Future<void> setFilters(List<String?> lutAssets) =>
       _guard(() => _api.setFilters(lutAssets));
 
+  /// Changes the color adjustments of each loaded clip, live.
+  @override
+  Future<void> setAdjusts(List<AdjustMessage> adjusts) =>
+      _guard(() => _api.setAdjusts(adjusts));
+
   @override
   Future<void> setFades(List<int> fadeInsUs, List<int> fadeOutsUs) =>
       _guard(() => _api.setFades(fadeInsUs, fadeOutsUs));

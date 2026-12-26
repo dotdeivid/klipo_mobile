@@ -51,8 +51,8 @@ extension StructureEdits on Project {
   /// frame as saved, upright and whole) lasting [defaultImageDurationUs]. The
   /// video clip there is split and the picture goes between its halves; at
   /// its very start or end, where there is nothing to split, the picture
-  /// goes before or after it. The picture takes the clip's placement and
-  /// filter, and the transition out of the clip when it goes after it.
+  /// goes before or after it. The picture takes the clip's placement,
+  /// filter and adjustments, and the transition out of the clip when it goes after it.
   /// Unchanged for a picture or a position without a clip.
   Project freezeAt(
     int positionUs,
@@ -74,6 +74,7 @@ extension StructureEdits on Project {
       isImage: true,
       transform: clip.transform,
       filter: clip.filter,
+      adjust: clip.adjust,
     );
     final split = splitAt(positionUs, newId: newId);
     final int at;
@@ -157,6 +158,7 @@ extension StructureEdits on Project {
       volume: old.volume,
       fades: old.fades,
       filter: old.filter,
+      adjust: old.adjust,
     );
     if (slot.isAudio) {
       // Keeps its start; a longer piece pushes the following audios.

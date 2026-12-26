@@ -1,7 +1,8 @@
 import 'dart:math' as math;
 
 import '../../engine/generated/engine_api.g.dart'
-    show ClipMessage, SpeedStepMessage;
+    show AdjustMessage, ClipMessage, SpeedStepMessage;
+import '../domain/clip_adjust.dart';
 import '../domain/clip_fades.dart';
 import '../domain/clip_filter.dart';
 import '../domain/clip_speed.dart';
@@ -25,6 +26,7 @@ class PlaybackItem {
     this.fades = ClipFades.none,
     this.speed = ClipSpeed.none,
     this.filter,
+    this.adjust = ClipAdjust.neutral,
     this.spans = TransitionSpans.none,
   });
 
@@ -44,6 +46,9 @@ class PlaybackItem {
 
   /// Id of the color filter drawn on the item, or null.
   final String? filter;
+
+  /// Color adjustments drawn on top of the [filter].
+  final ClipAdjust adjust;
 
   /// The LUT asset of [filter], as the engine takes it.
   String? get lutAsset => switch (filter) {
@@ -93,6 +98,7 @@ class PlaybackItem {
       ),
       speed: newSpeed,
       filter: filter,
+      adjust: adjust,
       spans: spans.joinedWithEndOf(endSpans),
     );
   }
@@ -130,8 +136,18 @@ class PlaybackItem {
       ],
       timelineStartUs: timelineStartUs,
       lutAsset: lutAsset,
+      adjust: adjustMessage,
     );
   }
+
+  /// [adjust] as the engine takes it.
+  AdjustMessage get adjustMessage => AdjustMessage(
+    brightness: adjust.brightness,
+    contrast: adjust.contrast,
+    saturation: adjust.saturation,
+    temperature: adjust.temperature,
+    vignette: adjust.vignette,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -146,6 +162,7 @@ class PlaybackItem {
       other.fades == fades &&
       other.speed == speed &&
       other.filter == filter &&
+      other.adjust == adjust &&
       other.spans == spans;
 
   @override
@@ -160,6 +177,7 @@ class PlaybackItem {
     fades,
     speed,
     filter,
+    adjust,
     spans,
   );
 }

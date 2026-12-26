@@ -462,7 +462,9 @@ data class ClipMessage (
    * Flutter asset path of the color filter's LUT image (an N x N^2 PNG), or
    * null for no filter. Only video clips and pictures carry one.
    */
-  val lutAsset: String? = null
+  val lutAsset: String? = null,
+  /** Color adjustments drawn after the filter; null means none. */
+  val adjust: AdjustMessage? = null
 )
  {
   companion object {
@@ -489,7 +491,8 @@ data class ClipMessage (
       val speedSteps = pigeonVar_list[19] as List<SpeedStepMessage>
       val timelineStartUs = pigeonVar_list[20] as Long
       val lutAsset = pigeonVar_list[21] as String?
-      return ClipMessage(sourceUri, sourceDurationUs, startUs, endUs, volume, scale, rotationDegrees, offsetX, offsetY, isImage, fadeInUs, fadeOutUs, zoomInUs, zoomOutUs, blurInUs, blurOutUs, speed, durationUs, maxSpeed, speedSteps, timelineStartUs, lutAsset)
+      val adjust = pigeonVar_list[22] as AdjustMessage?
+      return ClipMessage(sourceUri, sourceDurationUs, startUs, endUs, volume, scale, rotationDegrees, offsetX, offsetY, isImage, fadeInUs, fadeOutUs, zoomInUs, zoomOutUs, blurInUs, blurOutUs, speed, durationUs, maxSpeed, speedSteps, timelineStartUs, lutAsset, adjust)
     }
   }
   fun toList(): List<Any?> {
@@ -516,6 +519,7 @@ data class ClipMessage (
       speedSteps,
       timelineStartUs,
       lutAsset,
+      adjust,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -526,7 +530,7 @@ data class ClipMessage (
       return true
     }
     val other = other as ClipMessage
-    return EngineApiPigeonUtils.deepEquals(this.sourceUri, other.sourceUri) && EngineApiPigeonUtils.deepEquals(this.sourceDurationUs, other.sourceDurationUs) && EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.endUs, other.endUs) && EngineApiPigeonUtils.deepEquals(this.volume, other.volume) && EngineApiPigeonUtils.deepEquals(this.scale, other.scale) && EngineApiPigeonUtils.deepEquals(this.rotationDegrees, other.rotationDegrees) && EngineApiPigeonUtils.deepEquals(this.offsetX, other.offsetX) && EngineApiPigeonUtils.deepEquals(this.offsetY, other.offsetY) && EngineApiPigeonUtils.deepEquals(this.isImage, other.isImage) && EngineApiPigeonUtils.deepEquals(this.fadeInUs, other.fadeInUs) && EngineApiPigeonUtils.deepEquals(this.fadeOutUs, other.fadeOutUs) && EngineApiPigeonUtils.deepEquals(this.zoomInUs, other.zoomInUs) && EngineApiPigeonUtils.deepEquals(this.zoomOutUs, other.zoomOutUs) && EngineApiPigeonUtils.deepEquals(this.blurInUs, other.blurInUs) && EngineApiPigeonUtils.deepEquals(this.blurOutUs, other.blurOutUs) && EngineApiPigeonUtils.deepEquals(this.speed, other.speed) && EngineApiPigeonUtils.deepEquals(this.durationUs, other.durationUs) && EngineApiPigeonUtils.deepEquals(this.maxSpeed, other.maxSpeed) && EngineApiPigeonUtils.deepEquals(this.speedSteps, other.speedSteps) && EngineApiPigeonUtils.deepEquals(this.timelineStartUs, other.timelineStartUs) && EngineApiPigeonUtils.deepEquals(this.lutAsset, other.lutAsset)
+    return EngineApiPigeonUtils.deepEquals(this.sourceUri, other.sourceUri) && EngineApiPigeonUtils.deepEquals(this.sourceDurationUs, other.sourceDurationUs) && EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.endUs, other.endUs) && EngineApiPigeonUtils.deepEquals(this.volume, other.volume) && EngineApiPigeonUtils.deepEquals(this.scale, other.scale) && EngineApiPigeonUtils.deepEquals(this.rotationDegrees, other.rotationDegrees) && EngineApiPigeonUtils.deepEquals(this.offsetX, other.offsetX) && EngineApiPigeonUtils.deepEquals(this.offsetY, other.offsetY) && EngineApiPigeonUtils.deepEquals(this.isImage, other.isImage) && EngineApiPigeonUtils.deepEquals(this.fadeInUs, other.fadeInUs) && EngineApiPigeonUtils.deepEquals(this.fadeOutUs, other.fadeOutUs) && EngineApiPigeonUtils.deepEquals(this.zoomInUs, other.zoomInUs) && EngineApiPigeonUtils.deepEquals(this.zoomOutUs, other.zoomOutUs) && EngineApiPigeonUtils.deepEquals(this.blurInUs, other.blurInUs) && EngineApiPigeonUtils.deepEquals(this.blurOutUs, other.blurOutUs) && EngineApiPigeonUtils.deepEquals(this.speed, other.speed) && EngineApiPigeonUtils.deepEquals(this.durationUs, other.durationUs) && EngineApiPigeonUtils.deepEquals(this.maxSpeed, other.maxSpeed) && EngineApiPigeonUtils.deepEquals(this.speedSteps, other.speedSteps) && EngineApiPigeonUtils.deepEquals(this.timelineStartUs, other.timelineStartUs) && EngineApiPigeonUtils.deepEquals(this.lutAsset, other.lutAsset) && EngineApiPigeonUtils.deepEquals(this.adjust, other.adjust)
   }
 
   override fun hashCode(): Int {
@@ -553,10 +557,70 @@ data class ClipMessage (
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.speedSteps)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.timelineStartUs)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.lutAsset)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.adjust)
     return result
   }
   override fun toString(): String {
-    return "ClipMessage(sourceUri=$sourceUri, sourceDurationUs=$sourceDurationUs, startUs=$startUs, endUs=$endUs, volume=$volume, scale=$scale, rotationDegrees=$rotationDegrees, offsetX=$offsetX, offsetY=$offsetY, isImage=$isImage, fadeInUs=$fadeInUs, fadeOutUs=$fadeOutUs, zoomInUs=$zoomInUs, zoomOutUs=$zoomOutUs, blurInUs=$blurInUs, blurOutUs=$blurOutUs, speed=$speed, durationUs=$durationUs, maxSpeed=$maxSpeed, speedSteps=$speedSteps, timelineStartUs=$timelineStartUs, lutAsset=$lutAsset)"
+    return "ClipMessage(sourceUri=$sourceUri, sourceDurationUs=$sourceDurationUs, startUs=$startUs, endUs=$endUs, volume=$volume, scale=$scale, rotationDegrees=$rotationDegrees, offsetX=$offsetX, offsetY=$offsetY, isImage=$isImage, fadeInUs=$fadeInUs, fadeOutUs=$fadeOutUs, zoomInUs=$zoomInUs, zoomOutUs=$zoomOutUs, blurInUs=$blurInUs, blurOutUs=$blurOutUs, speed=$speed, durationUs=$durationUs, maxSpeed=$maxSpeed, speedSteps=$speedSteps, timelineStartUs=$timelineStartUs, lutAsset=$lutAsset, adjust=$adjust)"
+  }
+}
+
+/**
+ * Color adjustments of a clip, as set by the user: [brightness], [contrast],
+ * [saturation] and [temperature] go from -100 to 100 (0 changes nothing),
+ * [vignette] from 0 to 100.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class AdjustMessage (
+  val brightness: Long,
+  val contrast: Long,
+  val saturation: Long,
+  val temperature: Long,
+  val vignette: Long
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): AdjustMessage {
+      val brightness = pigeonVar_list[0] as Long
+      val contrast = pigeonVar_list[1] as Long
+      val saturation = pigeonVar_list[2] as Long
+      val temperature = pigeonVar_list[3] as Long
+      val vignette = pigeonVar_list[4] as Long
+      return AdjustMessage(brightness, contrast, saturation, temperature, vignette)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      brightness,
+      contrast,
+      saturation,
+      temperature,
+      vignette,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as AdjustMessage
+    return EngineApiPigeonUtils.deepEquals(this.brightness, other.brightness) && EngineApiPigeonUtils.deepEquals(this.contrast, other.contrast) && EngineApiPigeonUtils.deepEquals(this.saturation, other.saturation) && EngineApiPigeonUtils.deepEquals(this.temperature, other.temperature) && EngineApiPigeonUtils.deepEquals(this.vignette, other.vignette)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.brightness)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.contrast)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.saturation)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.temperature)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.vignette)
+    return result
+  }
+  override fun toString(): String {
+    return "AdjustMessage(brightness=$brightness, contrast=$contrast, saturation=$saturation, temperature=$temperature, vignette=$vignette)"
   }
 }
 
@@ -1052,40 +1116,45 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
       }
       135.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          OverlayMessage.fromList(it)
+          AdjustMessage.fromList(it)
         }
       }
       136.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          VideoSizeMessage.fromList(it)
+          OverlayMessage.fromList(it)
         }
       }
       137.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          PlaybackStateMessage.fromList(it)
+          VideoSizeMessage.fromList(it)
         }
       }
       138.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportWarningMessage.fromList(it)
+          PlaybackStateMessage.fromList(it)
         }
       }
       139.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportResultMessage.fromList(it)
+          ExportWarningMessage.fromList(it)
         }
       }
       140.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportTargetMessage.fromList(it)
+          ExportResultMessage.fromList(it)
         }
       }
       141.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportStatusMessage.fromList(it)
+          ExportTargetMessage.fromList(it)
         }
       }
       142.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          ExportStatusMessage.fromList(it)
+        }
+      }
+      143.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           AppVersionMessage.fromList(it)
         }
@@ -1119,36 +1188,40 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
         stream.write(134)
         writeValue(stream, value.toList())
       }
-      is OverlayMessage -> {
+      is AdjustMessage -> {
         stream.write(135)
         writeValue(stream, value.toList())
       }
-      is VideoSizeMessage -> {
+      is OverlayMessage -> {
         stream.write(136)
         writeValue(stream, value.toList())
       }
-      is PlaybackStateMessage -> {
+      is VideoSizeMessage -> {
         stream.write(137)
         writeValue(stream, value.toList())
       }
-      is ExportWarningMessage -> {
+      is PlaybackStateMessage -> {
         stream.write(138)
         writeValue(stream, value.toList())
       }
-      is ExportResultMessage -> {
+      is ExportWarningMessage -> {
         stream.write(139)
         writeValue(stream, value.toList())
       }
-      is ExportTargetMessage -> {
+      is ExportResultMessage -> {
         stream.write(140)
         writeValue(stream, value.toList())
       }
-      is ExportStatusMessage -> {
+      is ExportTargetMessage -> {
         stream.write(141)
         writeValue(stream, value.toList())
       }
-      is AppVersionMessage -> {
+      is ExportStatusMessage -> {
         stream.write(142)
+        writeValue(stream, value.toList())
+      }
+      is AppVersionMessage -> {
+        stream.write(143)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -1327,6 +1400,11 @@ interface EngineApi {
    * loading them again: [lutAssets] has one LUT asset (or null) per clip.
    */
   fun setFilters(lutAssets: List<String?>)
+  /**
+   * Changes the color adjustments of each clip of the last [setClips]
+   * without loading them again: [adjusts] has one entry per clip.
+   */
+  fun setAdjusts(adjusts: List<AdjustMessage>)
   /**
    * Changes the fades of each clip of the last [setClips] without loading
    * them again: [fadeInsUs] and [fadeOutsUs] have one value per clip, the
@@ -1606,6 +1684,24 @@ interface EngineApi {
             val lutAssetsArg = args[0] as List<String?>
             val wrapped: List<Any?> = try {
               api.setFilters(lutAssetsArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.setAdjusts$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val adjustsArg = args[0] as List<AdjustMessage>
+            val wrapped: List<Any?> = try {
+              api.setAdjusts(adjustsArg)
               listOf(null)
             } catch (exception: Throwable) {
               EngineApiPigeonUtils.wrapError(exception)

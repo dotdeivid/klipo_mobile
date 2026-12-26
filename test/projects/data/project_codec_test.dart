@@ -1,7 +1,9 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:klipo_mobile/editor/domain/clip_adjust.dart';
 import 'package:klipo_mobile/editor/domain/clip_transition.dart';
+import 'package:klipo_mobile/projects/data/clip_adjust_codec.dart';
 import 'package:klipo_mobile/projects/data/project_codec.dart';
 
 void main() {
@@ -52,6 +54,7 @@ void main() {
           extra: {
             'image': true,
             'filter': 'cinematic_3',
+            'adjust': {'brightness': -20, 'saturation': 35, 'vignette': 40},
             'transition': {'type': 'fadeBlack', 'durationUs': 1000000},
           },
         ),
@@ -94,6 +97,20 @@ void main() {
     };
 
     expect(ProjectCodec.encode(ProjectCodec.decode(json)), json);
+
+    // Adjustments: absent is neutral; bad or out-of-range fields are cleaned.
+    final decoded = ProjectCodec.decode(json).project.clips;
+    expect(decoded[0].adjust, ClipAdjust.neutral);
+    expect(
+      decoded[1].adjust,
+      const ClipAdjust(brightness: -20, saturation: 35, vignette: 40),
+    );
+    expect(
+      ClipAdjustCodec.decode({
+        'adjust': {'brightness': 'x', 'contrast': 500, 'vignette': -5},
+      }),
+      const ClipAdjust(contrast: 100),
+    );
 
     // Every transition type survives a round trip.
     for (final type in TransitionType.values) {

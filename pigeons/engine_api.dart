@@ -88,6 +88,7 @@ class ClipMessage {
     required this.speedSteps,
     required this.timelineStartUs,
     this.lutAsset,
+    this.adjust,
   });
 
   String sourceUri;
@@ -145,6 +146,28 @@ class ClipMessage {
   /// Flutter asset path of the color filter's LUT image (an N x N^2 PNG), or
   /// null for no filter. Only video clips and pictures carry one.
   String? lutAsset;
+
+  /// Color adjustments drawn after the filter; null means none.
+  AdjustMessage? adjust;
+}
+
+/// Color adjustments of a clip, as set by the user: [brightness], [contrast],
+/// [saturation] and [temperature] go from -100 to 100 (0 changes nothing),
+/// [vignette] from 0 to 100.
+class AdjustMessage {
+  AdjustMessage({
+    required this.brightness,
+    required this.contrast,
+    required this.saturation,
+    required this.temperature,
+    required this.vignette,
+  });
+
+  int brightness;
+  int contrast;
+  int saturation;
+  int temperature;
+  int vignette;
 }
 
 /// A text or picture drawn over the exported video, in canvas coordinates.
@@ -378,6 +401,10 @@ abstract class EngineApi {
   /// Changes the color filter of each clip of the last [setClips] without
   /// loading them again: [lutAssets] has one LUT asset (or null) per clip.
   void setFilters(List<String?> lutAssets);
+
+  /// Changes the color adjustments of each clip of the last [setClips]
+  /// without loading them again: [adjusts] has one entry per clip.
+  void setAdjusts(List<AdjustMessage> adjusts);
 
   /// Changes the fades of each clip of the last [setClips] without loading
   /// them again: [fadeInsUs] and [fadeOutsUs] have one value per clip, the

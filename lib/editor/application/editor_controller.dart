@@ -284,6 +284,14 @@ class EditorController extends Notifier<EditorState> {
         : state.project.setFilter(clipId, filter),
   );
 
+  /// Sets the color adjustments of video clip [clipId], or of every video clip
+  /// when null. One history step.
+  void setAdjust(String? clipId, ClipAdjust adjust) => _commitKeepingSelection(
+    clipId == null
+        ? state.project.setAdjustOfAll(adjust)
+        : state.project.setAdjust(clipId, adjust),
+  );
+
   /// Sets the transition of video clip [clipId] into the next one; null
   /// removes it (see [ProjectEdits.setTransition]). One history step.
   void setTransition(String clipId, ClipTransition? transition) =>

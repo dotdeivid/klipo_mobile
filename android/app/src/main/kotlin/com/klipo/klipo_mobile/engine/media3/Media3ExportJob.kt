@@ -140,7 +140,7 @@ internal class Media3ExportJob(
         ) {
             return listOf(Mode.REENCODE)
         }
-        val clip = clips.singleOrNull()?.takeUnless { it.isImage || it.hasFades || it.lutAsset != null || it.speed != 1f || it.hasSpeedSteps } ?: return listOf(Mode.REENCODE)
+        val clip = clips.singleOrNull()?.takeUnless { it.isImage || it.hasFades || it.hasLook || it.speed != 1f || it.hasSpeedSteps } ?: return listOf(Mode.REENCODE)
         val source = sources.getValue(clip.sourceUri)
         return when {
             // A copy keeps the original sound, so the volume must be unchanged.
@@ -235,8 +235,10 @@ internal class Media3ExportJob(
                 clip.editedItem(declareDuration = false, pictureFrameRate = options.frameRate)
             }
             val videoEffects = listOfNotNull(
-                // Colors the clip's own frames, before they are fitted and placed.
+                // Colors the clip's own frames (the filter, then the adjustments on top), before
+                // they are fitted and placed.
                 clip.lutEffect(context),
+            ) + clip.adjustEffects() + listOfNotNull(
                 canvasPresentation,
                 placement(clip.transform),
                 clip.zoomEffect(starts[index]),
@@ -275,8 +277,8 @@ internal class Media3ExportJob(
             // Overlays are SDR bitmaps: drawing them over HDR frames distorts
             // the colors, so with overlays HDR sources are tone-mapped to SDR.
             .setHdrMode(
-                // The LUT effect does not support HDR either.
-                if (overlays.isEmpty() && clips.none { it.lutAsset != null }) {
+                // The LUT and the adjustments do not support HDR either.
+                if (overlays.isEmpty() && clips.none { it.hasLook }) {
                     Composition.HDR_MODE_KEEP_HDR
                 } else {
                     Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL

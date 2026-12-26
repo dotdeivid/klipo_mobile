@@ -58,7 +58,12 @@ data class EngineClip(
     val maxSpeed: Float = speed,
     /** Flutter asset path of the LUT image of the clip's color filter; null for none. */
     val lutAsset: String? = null,
+    /** Color adjustments drawn after the filter. */
+    val adjust: ColorAdjust = ColorAdjust.NEUTRAL,
 ) {
+    /** Whether the clip's frames are colored by a filter or by adjustments, so they need drawing. */
+    val hasLook get() = lutAsset != null || !adjust.isNeutral
+
     /** Length of the clip's range of its source. */
     val sourceSpanUs get() = endUs - startUs
 
@@ -68,6 +73,27 @@ data class EngineClip(
     /** Timeline-to-source mapping of the clip, for the scrubbing player. */
     val curve get() = SpeedCurve(sourceSpanUs, speed, speedSteps)
     val hasFades get() = fadeInUs > 0 || fadeOutUs > 0
+}
+
+/**
+ * Color adjustments of a clip as the user set them: [brightness], [contrast], [saturation] and
+ * [temperature] from -100 to 100 (0 changes nothing), [vignette] from 0 to 100.
+ */
+data class ColorAdjust(
+    val brightness: Int = 0,
+    val contrast: Int = 0,
+    val saturation: Int = 0,
+    val temperature: Int = 0,
+    val vignette: Int = 0,
+) {
+    val isNeutral get() = this == NEUTRAL
+
+    /** Whether some adjustment is a plain color transform (everything but the vignette). */
+    val hasMatrix get() = brightness != 0 || contrast != 0 || saturation != 0 || temperature != 0
+
+    companion object {
+        val NEUTRAL = ColorAdjust()
+    }
 }
 
 /** From [startUs] of source time (from the clip's start) the clip plays at [speed], until the next step. */
