@@ -1,11 +1,17 @@
+import 'dart:async';
+import 'dart:developer' as developer;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/failure_messages.dart';
 import '../../core/features/feature_registry.dart';
 import '../../editor/application/editor_controller.dart';
+import '../../settings/application/theme_mode_controller.dart'
+    show settingsStoreProvider;
 import '../application/export_controller.dart';
 import '../domain/export_failure.dart';
+import '../domain/export_options.dart';
 import '../domain/export_events.dart';
 
 /// Asks which resolutions to export, runs them and shows their progress
@@ -23,12 +29,34 @@ Future<void> showExportDialog(BuildContext context, WidgetRef ref) async {
     if (step == null) {
       controller.start(project);
     } else {
+      final store = ref.read(settingsStoreProvider);
+      final (fps, quality) = await store.readExportOptions();
+      if (!context.mounted) return;
       final picked = await step.choose(
         context,
         controller.nativeShortSide(project),
+        ExportOptions.fromSaved(fps, quality),
+        (resolution, frameRate) =>
+            controller.estimateBitrates(project, resolution, frameRate),
       );
       if (picked == null || !context.mounted) return;
-      controller.start(project, resolutions: picked);
+      // Remembered for next time; failing to save must not stop the export.
+      unawaited(
+        store
+            .writeExportOptions(
+              picked.options.frameRate.fps,
+              picked.options.quality.name,
+            )
+            .catchError(
+              (Object error) =>
+                  developer.log('Cannot save the export options', error: error),
+            ),
+      );
+      controller.start(
+        project,
+        resolutions: picked.resolutions,
+        options: picked.options,
+      );
     }
   }
   await showDialog<void>(

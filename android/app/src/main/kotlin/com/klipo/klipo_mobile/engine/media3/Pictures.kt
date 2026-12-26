@@ -102,13 +102,16 @@ internal fun EngineClip.mediaItem(): MediaItem {
  * Starts an [EditedMediaItem] for the clip. A video declares its whole
  * source length (CompositionPlayer needs it) and plays at its speed (in steps
  * when it has speed ramps), keeping the pitch of its sound; a picture lasts the clip's length at
- * [Pictures.FRAME_RATE].
+ * [pictureFrameRate].
  */
 @OptIn(UnstableApi::class, ExperimentalApi::class)
-internal fun EngineClip.editedItem(declareDuration: Boolean): EditedMediaItem.Builder {
+internal fun EngineClip.editedItem(
+    declareDuration: Boolean,
+    pictureFrameRate: Int = Pictures.FRAME_RATE,
+): EditedMediaItem.Builder {
     val builder = EditedMediaItem.Builder(mediaItem())
     if (isImage) {
-        builder.setFrameRate(Pictures.FRAME_RATE)
+        builder.setFrameRate(pictureFrameRate)
         return builder
     }
     if (declareDuration) builder.setDurationUs(sourceDurationUs)

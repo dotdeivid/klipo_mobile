@@ -199,6 +199,24 @@ class EngineApiError (
   val details: Any? = null
 ) : RuntimeException()
 
+/** Video bitrate level of an export, relative to the recommended one. */
+enum class ExportQualityMessage(val raw: Int) {
+  /** About half of the recommended bitrate. */
+  LOW(0),
+  /** The bitrate of the source scaled to the output size. */
+  RECOMMENDED(1),
+  /** About one and a half times the recommended bitrate. */
+  HIGH(2);
+
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): ExportQualityMessage? {
+      return pigeonValues.getOrNull(raw)
+    }
+  }
+}
+
 /** How much of the device's photos and videos the app may read. */
 enum class MediaAccessMessage(val raw: Int) {
   /** All of them. */
@@ -843,6 +861,13 @@ data class ExportTargetMessage (
    * the space the export needs.
    */
   val pixelRatio: Double,
+  /**
+   * Highest frame rate of the output, 30 or 60: faster sources are reduced,
+   * slower ones keep their own rate.
+   */
+  val frameRate: Long,
+  /** Bitrate level of the output. */
+  val quality: ExportQualityMessage,
   /** Name in the gallery; empty picks a timestamped name. */
   val fileName: String
 )
@@ -853,8 +878,10 @@ data class ExportTargetMessage (
       val outputWidth = pigeonVar_list[1] as Long
       val outputHeight = pigeonVar_list[2] as Long
       val pixelRatio = pigeonVar_list[3] as Double
-      val fileName = pigeonVar_list[4] as String
-      return ExportTargetMessage(targetShortSide, outputWidth, outputHeight, pixelRatio, fileName)
+      val frameRate = pigeonVar_list[4] as Long
+      val quality = pigeonVar_list[5] as ExportQualityMessage
+      val fileName = pigeonVar_list[6] as String
+      return ExportTargetMessage(targetShortSide, outputWidth, outputHeight, pixelRatio, frameRate, quality, fileName)
     }
   }
   fun toList(): List<Any?> {
@@ -863,6 +890,8 @@ data class ExportTargetMessage (
       outputWidth,
       outputHeight,
       pixelRatio,
+      frameRate,
+      quality,
       fileName,
     )
   }
@@ -874,7 +903,7 @@ data class ExportTargetMessage (
       return true
     }
     val other = other as ExportTargetMessage
-    return EngineApiPigeonUtils.deepEquals(this.targetShortSide, other.targetShortSide) && EngineApiPigeonUtils.deepEquals(this.outputWidth, other.outputWidth) && EngineApiPigeonUtils.deepEquals(this.outputHeight, other.outputHeight) && EngineApiPigeonUtils.deepEquals(this.pixelRatio, other.pixelRatio) && EngineApiPigeonUtils.deepEquals(this.fileName, other.fileName)
+    return EngineApiPigeonUtils.deepEquals(this.targetShortSide, other.targetShortSide) && EngineApiPigeonUtils.deepEquals(this.outputWidth, other.outputWidth) && EngineApiPigeonUtils.deepEquals(this.outputHeight, other.outputHeight) && EngineApiPigeonUtils.deepEquals(this.pixelRatio, other.pixelRatio) && EngineApiPigeonUtils.deepEquals(this.frameRate, other.frameRate) && EngineApiPigeonUtils.deepEquals(this.quality, other.quality) && EngineApiPigeonUtils.deepEquals(this.fileName, other.fileName)
   }
 
   override fun hashCode(): Int {
@@ -883,11 +912,13 @@ data class ExportTargetMessage (
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.outputWidth)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.outputHeight)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.pixelRatio)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.frameRate)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.quality)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.fileName)
     return result
   }
   override fun toString(): String {
-    return "ExportTargetMessage(targetShortSide=$targetShortSide, outputWidth=$outputWidth, outputHeight=$outputHeight, pixelRatio=$pixelRatio, fileName=$fileName)"
+    return "ExportTargetMessage(targetShortSide=$targetShortSide, outputWidth=$outputWidth, outputHeight=$outputHeight, pixelRatio=$pixelRatio, frameRate=$frameRate, quality=$quality, fileName=$fileName)"
   }
 }
 
@@ -991,65 +1022,70 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
     return when (type) {
       129.toByte() -> {
         (readValue(buffer) as Long?)?.let {
-          MediaAccessMessage.ofRaw(it.toInt())
+          ExportQualityMessage.ofRaw(it.toInt())
         }
       }
       130.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          MediaInfoMessage.fromList(it)
+        (readValue(buffer) as Long?)?.let {
+          MediaAccessMessage.ofRaw(it.toInt())
         }
       }
       131.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          AudioSourceMessage.fromList(it)
+          MediaInfoMessage.fromList(it)
         }
       }
       132.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          SpeedStepMessage.fromList(it)
+          AudioSourceMessage.fromList(it)
         }
       }
       133.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ClipMessage.fromList(it)
+          SpeedStepMessage.fromList(it)
         }
       }
       134.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          OverlayMessage.fromList(it)
+          ClipMessage.fromList(it)
         }
       }
       135.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          VideoSizeMessage.fromList(it)
+          OverlayMessage.fromList(it)
         }
       }
       136.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          PlaybackStateMessage.fromList(it)
+          VideoSizeMessage.fromList(it)
         }
       }
       137.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportWarningMessage.fromList(it)
+          PlaybackStateMessage.fromList(it)
         }
       }
       138.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportResultMessage.fromList(it)
+          ExportWarningMessage.fromList(it)
         }
       }
       139.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportTargetMessage.fromList(it)
+          ExportResultMessage.fromList(it)
         }
       }
       140.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportStatusMessage.fromList(it)
+          ExportTargetMessage.fromList(it)
         }
       }
       141.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          ExportStatusMessage.fromList(it)
+        }
+      }
+      142.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           AppVersionMessage.fromList(it)
         }
@@ -1059,56 +1095,60 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
   }
   override fun writeValue(stream: ByteArrayOutputStream, value: Any?)   {
     when (value) {
-      is MediaAccessMessage -> {
+      is ExportQualityMessage -> {
         stream.write(129)
         writeValue(stream, value.raw.toLong())
       }
-      is MediaInfoMessage -> {
+      is MediaAccessMessage -> {
         stream.write(130)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw.toLong())
       }
-      is AudioSourceMessage -> {
+      is MediaInfoMessage -> {
         stream.write(131)
         writeValue(stream, value.toList())
       }
-      is SpeedStepMessage -> {
+      is AudioSourceMessage -> {
         stream.write(132)
         writeValue(stream, value.toList())
       }
-      is ClipMessage -> {
+      is SpeedStepMessage -> {
         stream.write(133)
         writeValue(stream, value.toList())
       }
-      is OverlayMessage -> {
+      is ClipMessage -> {
         stream.write(134)
         writeValue(stream, value.toList())
       }
-      is VideoSizeMessage -> {
+      is OverlayMessage -> {
         stream.write(135)
         writeValue(stream, value.toList())
       }
-      is PlaybackStateMessage -> {
+      is VideoSizeMessage -> {
         stream.write(136)
         writeValue(stream, value.toList())
       }
-      is ExportWarningMessage -> {
+      is PlaybackStateMessage -> {
         stream.write(137)
         writeValue(stream, value.toList())
       }
-      is ExportResultMessage -> {
+      is ExportWarningMessage -> {
         stream.write(138)
         writeValue(stream, value.toList())
       }
-      is ExportTargetMessage -> {
+      is ExportResultMessage -> {
         stream.write(139)
         writeValue(stream, value.toList())
       }
-      is ExportStatusMessage -> {
+      is ExportTargetMessage -> {
         stream.write(140)
         writeValue(stream, value.toList())
       }
-      is AppVersionMessage -> {
+      is ExportStatusMessage -> {
         stream.write(141)
+        writeValue(stream, value.toList())
+      }
+      is AppVersionMessage -> {
+        stream.write(142)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -1256,6 +1296,13 @@ interface EngineApi {
    * per [stepUs] of the source, from its start.
    */
   suspend fun audioLevels(uri: String, stepUs: Long): ByteArray
+  /**
+   * Estimated video bitrate in bits per second of an export of [clips] at
+   * [frameRate] (30 or 60) and the output [pixelRatio], for the low,
+   * recommended and high levels: the export's own rule, averaged by clip
+   * duration.
+   */
+  suspend fun estimateBitrates(clips: List<ClipMessage>, pixelRatio: Double, frameRate: Long): List<Long>
   /** Creates the preview player and returns the Flutter texture id. */
   fun createPreview(): Long
   /**
@@ -1382,6 +1429,27 @@ interface EngineApi {
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
                 listOf(api.audioLevels(uriArg, stepUsArg))
+              } catch (exception: Throwable) {
+                EngineApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.estimateBitrates$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val clipsArg = args[0] as List<ClipMessage>
+            val pixelRatioArg = args[1] as Double
+            val frameRateArg = args[2] as Long
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.estimateBitrates(clipsArg, pixelRatioArg, frameRateArg))
               } catch (exception: Throwable) {
                 EngineApiPigeonUtils.wrapError(exception)
               }

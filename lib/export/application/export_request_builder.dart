@@ -7,6 +7,7 @@ import '../../editor/application/playback_plan.dart';
 import '../../editor/domain/overlay.dart';
 import '../../editor/domain/project.dart';
 import '../../engine/engine_providers.dart';
+import '../domain/export_options.dart';
 import '../domain/export_resolution.dart' hide nativeShortSide;
 import '../domain/export_resolution.dart' as export_size show nativeShortSide;
 import 'overlay_renderer.dart';
@@ -46,6 +47,39 @@ class ExportRequestBuilder {
     }
   }
 
+  /// Estimated bitrate (bps) of the low, recommended and high levels for
+  /// exporting [project] at [resolution] and [frameRate], from the engine's
+  /// own bitrate rule; null when it cannot be worked out.
+  Future<List<int>?> estimateBitrates(
+    Project project,
+    ExportResolution resolution,
+    int frameRate,
+  ) async {
+    try {
+      final plan = PlaybackPlan.forExport(project);
+      final clips = [for (final item in plan.items) item.toMessage()];
+      if (clips.isEmpty) return null;
+      final infos = await probeAll([for (final clip in clips) clip.sourceUri]);
+      final output = exportOutputFor(
+        clips: clips,
+        infos: infos,
+        canvasAspectWidth: project.canvas.aspectWidth,
+        canvasAspectHeight: project.canvas.aspectHeight,
+        targetShortSide: resolution.shortSide,
+      );
+      return await _ref
+          .read(exportEngineProvider)
+          .estimateBitrates(
+            clips,
+            pixelRatio: output.pixelRatio,
+            frameRate: frameRate,
+          );
+    } on Object catch (error) {
+      developer.log('Cannot estimate the bitrates', error: error);
+      return null;
+    }
+  }
+
   /// Probe of each of [uris].
   Future<Map<String, MediaInfoMessage>> probeAll(Iterable<String> uris) async {
     final probe = _ref.read(mediaProbeProvider);
@@ -69,8 +103,9 @@ class ExportRequestBuilder {
   Future<ExportRequest> build(
     Project project,
     List<ExportResolution> resolutions,
-    List<String> fileNames,
-  ) async {
+    List<String> fileNames, [
+    ExportOptions options = const ExportOptions(),
+  ]) async {
     final overlays = await _overlayMessages(project);
     // Contiguous pieces of one source, placed alike, are a single cut.
     final plan = PlaybackPlan.forExport(project);
@@ -95,6 +130,7 @@ class ExportRequestBuilder {
               canvasAspectHeight: project.canvas.aspectHeight,
               targetShortSide: resolutions[i].shortSide,
             ),
+            options,
           ),
       ],
     );
@@ -104,12 +140,15 @@ class ExportRequestBuilder {
     ExportResolution resolution,
     String fileName,
     ExportOutput output,
+    ExportOptions options,
   ) => ExportTargetMessage(
     targetShortSide: resolution.shortSide ?? 0,
     fileName: fileName,
     outputWidth: output.width,
     outputHeight: output.height,
     pixelRatio: output.pixelRatio,
+    frameRate: options.frameRate.fps,
+    quality: ExportQualityMessage.values.byName(options.quality.name),
   );
 
   static String _timestamp(DateTime t) {

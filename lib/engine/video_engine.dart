@@ -178,6 +178,14 @@ class VideoEngine
   @override
   Future<String> projectsDirectory() => _guard(_api.projectsDirectory);
 
+  /// Estimated bitrate (bps) of the low, recommended and high levels.
+  @override
+  Future<List<int>> estimateBitrates(
+    List<ClipMessage> clips, {
+    required double pixelRatio,
+    required int frameRate,
+  }) => _guard(() => _api.estimateBitrates(clips, pixelRatio, frameRate));
+
   /// Starts exporting [clips], with [audios] mixed in, to the gallery, once
   /// per entry of [targets]; follow it in [exportEvents].
   /// The video is fitted in the black frame each target describes. Frees the

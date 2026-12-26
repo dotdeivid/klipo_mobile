@@ -31,6 +31,17 @@ class SettingsStore {
 
   Future<void> writeFlag(String key, bool value) => _write(key, value);
 
+  /// Last export options: frame rate (null when unset) and quality name.
+  Future<(int?, String?)> readExportOptions() async {
+    final json = await _read();
+    return (json['exportFps'] as int?, json['exportQuality'] as String?);
+  }
+
+  Future<void> writeExportOptions(int fps, String quality) async {
+    await _write('exportFps', fps);
+    await _write('exportQuality', quality);
+  }
+
   Future<Map<String, Object?>> _read() async {
     try {
       final file = await _file();

@@ -10,6 +10,7 @@ import 'package:klipo_mobile/engine/engine_providers.dart';
 import 'package:klipo_mobile/editor/domain/overlay.dart';
 import 'package:klipo_mobile/export/application/export_controller.dart';
 import 'package:klipo_mobile/export/application/overlay_renderer.dart';
+import 'package:klipo_mobile/export/domain/export_options.dart';
 import 'package:klipo_mobile/export/domain/export_resolution.dart';
 
 import '../../helpers/clip_faker.dart';
@@ -139,6 +140,37 @@ void main() {
                       (t.outputWidth, t.outputHeight, t.pixelRatio),
                   ],
                   [(0, 0, 1.0), (0, 0, 1.0), (1280, 720, 4 / 9)],
+                );
+              },
+          'sends the frame rate and quality to every target':
+              (engine, container) async {
+                final controller = container.read(exportProvider.notifier);
+                await controller.start(
+                  Project([fakeClip()]),
+                  resolutions: [
+                    ExportResolution.original,
+                    ExportResolution.p720,
+                  ],
+                  options: const ExportOptions(
+                    frameRate: ExportFrameRate.fps30,
+                    quality: ExportQuality.high,
+                  ),
+                );
+                engine.emit(const ExportCompleted('content://a', []));
+                engine.emit(const ExportCompleted('content://b', []));
+                controller.dismiss();
+                // Without options: 60 fps (keeps the original), recommended.
+                await controller.start(Project([fakeClip()]));
+                expect(
+                  [
+                    for (final request in engine.exportRequests)
+                      for (final t in request.targets) (t.frameRate, t.quality),
+                  ],
+                  [
+                    (30, ExportQualityMessage.high),
+                    (30, ExportQualityMessage.high),
+                    (60, ExportQualityMessage.recommended),
+                  ],
                 );
               },
           'reports a failure to start': (engine, container) async {
