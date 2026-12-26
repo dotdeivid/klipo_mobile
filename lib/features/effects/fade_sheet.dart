@@ -4,12 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../editor/application/editor_controller.dart';
+import '../../editor/application/playback_controller.dart';
 import '../../core/time/time_format.dart';
-import '../../editor/domain/speed_curve.dart';
 
-import 'package:flutter/painting.dart' as painting;
 
 import '../../editor/domain/project_edits.dart';
+import '../../editor/domain/speed_curve.dart';
+import '../../editor/presentation/widgets/choice_tile.dart';
 import '../../editor/presentation/widgets/editor_panel.dart';
 
 /// Fade length used when a fade is turned on.
@@ -52,8 +53,12 @@ class _FadeSheetState extends ConsumerState<_FadeSheet>
   /// it is released.
   final Map<String, int> _dragging = {};
 
+  late final PlaybackController _playback = ref.read(playbackProvider.notifier);
+
   @override
   void dispose() {
+    // Dismissed mid-drag: nothing was committed, so go back to the project.
+    if (_dragging.isNotEmpty) _playback.restorePreview();
     _tabs.dispose();
     super.dispose();
   }
@@ -76,29 +81,12 @@ class _FadeSheetState extends ConsumerState<_FadeSheet>
         clip.durationUs - (atStart ? clip.fades.outUs : clip.fades.inUs),
       ),
     );
-    // Speeds a ramp would have: its own, or the default of a new one.
-    final inSpeed = clip.speed.rampInUs > 0
-        ? clip.speed.rampInSpeed
-        : (clip.speed.base != 1 ? clip.speed.base : 2.0);
-    final outSpeed = clip.speed.rampOutUs > 0 ? clip.speed.rampOutSpeed : 1.0;
+    // The same speeds and limits setSpeedRamps applies.
+    final limits = speedRampLimits(clip);
+    final inSpeed = limits.inSpeed;
+    final outSpeed = limits.outSpeed;
     final rampMaxUs = _maxFor(
-      math.min(
-        maxFadeUs,
-        atStart
-            ? SpeedCurve.maxRampInUs(
-                sourceSpanUs: clip.sourceSpanUs,
-                inSpeed: inSpeed,
-                outUs: clip.speed.rampOutUs,
-                outSpeed: outSpeed,
-              )
-            : SpeedCurve.maxRampOutUs(
-                sourceSpanUs: clip.sourceSpanUs,
-                speed: clip.speed.base,
-                inUs: clip.speed.rampInUs,
-                inSpeed: inSpeed,
-                outSpeed: outSpeed,
-              ),
-      ),
+      math.min(maxFadeUs, atStart ? limits.maxInUs : limits.maxOutUs),
     );
     const speedKey = 'Velocidad: velocidad';
     final rampSpeed = atStart ? inSpeed : outSpeed;
@@ -113,7 +101,14 @@ class _FadeSheetState extends ConsumerState<_FadeSheet>
         maxUs: fadeMaxUs,
         defaultUs: defaultFadeUs,
         hint: 'El clip es demasiado corto',
-        onChanged: (value) => drag(fadeName, value),
+        onChanged: (value) {
+          drag(fadeName, value);
+          _playback.previewProject(
+            atStart
+                ? project.setFades(clip.id, fadeInUs: value)
+                : project.setFades(clip.id, fadeOutUs: value),
+          );
+        },
         onCommit: (value) {
           if (atStart) {
             editor.setFades(clip.id, fadeInUs: value);
@@ -133,7 +128,14 @@ class _FadeSheetState extends ConsumerState<_FadeSheet>
           defaultUs: defaultSpeedRampUs,
           hint: 'El clip es demasiado corto',
           speedStop: _dragging[speedKey] ?? nearestSpeedStop(rampSpeed),
-          onSpeedChanged: (stop) => drag(speedKey, stop),
+          onSpeedChanged: (stop) {
+            drag(speedKey, stop);
+            _playback.previewProject(
+              atStart
+                  ? project.setSpeedRamps(clip.id, inSpeed: speedStops[stop])
+                  : project.setSpeedRamps(clip.id, outSpeed: speedStops[stop]),
+            );
+          },
           onSpeedCommit: (stop) {
             if (atStart) {
               editor.setSpeedRamps(clip.id, inSpeed: speedStops[stop]);
@@ -142,7 +144,14 @@ class _FadeSheetState extends ConsumerState<_FadeSheet>
             }
             done(speedKey);
           },
-          onChanged: (value) => drag(rampName, value),
+          onChanged: (value) {
+            drag(rampName, value);
+            _playback.previewProject(
+              atStart
+                  ? project.setSpeedRamps(clip.id, inUs: value)
+                  : project.setSpeedRamps(clip.id, outUs: value),
+            );
+          },
           onCommit: (value) {
             if (atStart) {
               editor.setSpeedRamps(clip.id, inUs: value);
@@ -245,13 +254,13 @@ class _EdgeEffects extends StatelessWidget {
           spacing: 12,
           runSpacing: 12,
           children: [
-            _EffectTile(
+            ChoiceTile(
               label: 'Ninguno',
               selected: effects.every((effect) => !effect.on),
               onTap: onClear,
             ),
             for (final effect in effects)
-              _EffectTile(
+              ChoiceTile(
                 label: effect.name,
                 selected: effect.on,
                 onTap: effect.available
@@ -374,56 +383,4 @@ class _LengthSlider extends StatelessWidget {
   /// "0,5 s".
   static String _seconds(int us) =>
       '${(us / 1e6).toStringAsFixed(1).replaceAll('.', ',')} s';
-}
-
-/// A square effect choice with its name in the middle; disabled without
-/// [onTap].
-class _EffectTile extends StatelessWidget {
-  const _EffectTile({required this.label, required this.selected, this.onTap});
-
-  static const _sizePx = 76.0;
-
-  final String label;
-  final bool selected;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final enabled = onTap != null;
-    return Semantics(
-      button: true,
-      selected: selected,
-      enabled: enabled,
-      child: Material(
-        color: colors.surfaceContainerHighest,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(
-            color: selected ? colors.primary : Colors.transparent,
-            width: 2,
-          ),
-        ),
-        clipBehavior: painting.Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: SizedBox.square(
-            dimension: _sizePx,
-            child: Center(
-              child: Text(
-                label,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: enabled
-                      ? (selected ? colors.primary : colors.onSurface)
-                      : colors.onSurface.withValues(alpha: 0.38),
-                  fontWeight: selected ? FontWeight.w600 : null,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

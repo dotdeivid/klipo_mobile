@@ -34,6 +34,15 @@ class _SpeedSheetState extends ConsumerState<_SpeedSheet> {
   /// Stop shown while dragging; committed when the finger lifts.
   int? _dragging;
 
+  late final PlaybackController _playback = ref.read(playbackProvider.notifier);
+
+  @override
+  void dispose() {
+    // Dismissed mid-drag: nothing was committed, so go back to the project.
+    if (_dragging != null) _playback.restorePreview();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final project = ref.watch(editorProvider.select((s) => s.project));
@@ -79,8 +88,15 @@ class _SpeedSheetState extends ConsumerState<_SpeedSheet> {
                     max: (speedStops.length - 1).toDouble(),
                     divisions: speedStops.length - 1,
                     label: formatSpeed(speedStops[stop]),
-                    onChanged: (value) =>
-                        setState(() => _dragging = value.round()),
+                    onChanged: (value) {
+                      setState(() => _dragging = value.round());
+                      final speed = speedStops[value.round()];
+                      _playback.previewProject(
+                        clipId == null
+                            ? project.setSpeedOfAll(speed)
+                            : project.setSpeed(clipId, speed),
+                      );
+                    },
                     onChangeEnd: (value) {
                       _commit(speedStops[value.round()]);
                       setState(() => _dragging = null);

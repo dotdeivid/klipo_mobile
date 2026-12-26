@@ -37,6 +37,9 @@ class _FakeGalleryRepository implements GalleryRepository {
 
   @override
   Future<Uint8List?> thumbnail(String uri) async => null;
+
+  @override
+  void cancelThumbnail(String uri) {}
 }
 
 void main() {

@@ -9,12 +9,16 @@ import android.os.Bundle
 import android.provider.MediaStore
 import android.util.Size
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
 /** Reads the device's photos and videos from MediaStore for the in-app gallery. */
 class GalleryBridge(context: Context) : GalleryApi {
     private val resolver: ContentResolver = context.contentResolver
+    // At most this many thumbnails decode at once, so a fast scroll does not flood the IO threads.
+    private val thumbnailSlots = Semaphore(MAX_PARALLEL_THUMBNAILS)
     private val files: Uri = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
 
     override suspend fun listFolders(): List<GalleryFolderMessage> = withContext(Dispatchers.IO) {
@@ -68,16 +72,21 @@ class GalleryBridge(context: Context) : GalleryApi {
         }
 
     override suspend fun thumbnail(uri: String, sizePx: Long): ByteArray? = withContext(Dispatchers.IO) {
-        try {
-            val size = sizePx.toInt()
-            val bitmap = resolver.loadThumbnail(Uri.parse(uri), Size(size, size), null)
-            ByteArrayOutputStream().use { out ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
-                out.toByteArray()
+        thumbnailSlots.withPermit {
+            var bitmap: Bitmap? = null
+            try {
+                val size = sizePx.toInt()
+                bitmap = resolver.loadThumbnail(Uri.parse(uri), Size(size, size), null)
+                ByteArrayOutputStream().use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
+                    out.toByteArray()
+                }
+            } catch (_: Exception) {
+                // Deleted or unreadable file: the gallery shows a placeholder.
+                null
+            } finally {
+                bitmap?.recycle()
             }
-        } catch (_: Exception) {
-            // Deleted or unreadable file: the gallery shows a placeholder.
-            null
         }
     }
 
@@ -112,5 +121,6 @@ class GalleryBridge(context: Context) : GalleryApi {
                 "(${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}, ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})"
         const val UNKNOWN_FOLDER = "Sin nombre"
         const val JPEG_QUALITY = 80
+        const val MAX_PARALLEL_THUMBNAILS = 4
     }
 }

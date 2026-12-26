@@ -290,7 +290,7 @@ internal class Media3ExportJob(
                 // coordinates. Without overlays nothing is added.
                 // The master limiter only matters when audios are summed in.
                 val audioEffects = if (audios.isNotEmpty()) listOf<AudioProcessor>(MasterLimiter()) else emptyList()
-                // One effect per overlay: a single OverlayEffect with several
+                // One effect per lane of time-disjoint overlays: a single OverlayEffect with several
                 // bitmaps mixed up their textures on the device.
                 // Frame dropping goes first: it sees the composed timeline after each clip's speed,
                 // so sped-up clips and every clip boundary are handled by one effect.
@@ -361,7 +361,7 @@ internal class Media3ExportJob(
 
     /** Lets go of the overlay bitmaps; each is recycled once the GL side has too. */
     private fun releaseOverlays() {
-        overlays.forEach { (it as? TimedBitmapOverlay)?.finish() }
+        overlays.forEach { (it as? LaneBitmapOverlay)?.finish() }
     }
 
     private inline fun finish(report: () -> Unit) {

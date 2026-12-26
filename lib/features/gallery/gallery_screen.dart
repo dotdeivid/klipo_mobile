@@ -8,7 +8,9 @@ import 'generated/gallery_api.g.dart';
 
 const _pageSize = 120;
 
-final galleryRepositoryProvider = Provider<GalleryRepository>(
+/// Auto-disposed: the thumbnail cache goes when the gallery closes (the screen
+/// watches it while open).
+final galleryRepositoryProvider = Provider.autoDispose<GalleryRepository>(
   (ref) => NativeGalleryRepository(),
 );
 
@@ -50,6 +52,9 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(
+      galleryRepositoryProvider,
+    ); // keeps the thumbnail cache while open
     final folder = _folder;
     return PopScope(
       canPop: folder == null,
@@ -248,6 +253,14 @@ class _FolderGridState extends ConsumerState<_FolderGrid> {
     _loadMore();
   }
 
+  /// Pagination never starts inside build: it waits for the frame to end.
+  void _loadMoreAfterBuild() {
+    if (_loading || _done) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _loadMore();
+    });
+  }
+
   Future<void> _loadMore() async {
     if (_loading || _done) return;
     _loading = true;
@@ -280,7 +293,7 @@ class _FolderGridState extends ConsumerState<_FolderGrid> {
       ),
       itemCount: _items.length,
       itemBuilder: (context, index) {
-        if (index >= _items.length - 30) _loadMore();
+        if (index >= _items.length - 30) _loadMoreAfterBuild();
         final item = _items[index];
         return GestureDetector(
           onTap: () => widget.onTap(item.uri),
@@ -329,16 +342,24 @@ class _Thumbnail extends ConsumerStatefulWidget {
 }
 
 class _ThumbnailState extends ConsumerState<_Thumbnail> {
-  late Future<Uint8List?> _bytes = ref
-      .read(galleryRepositoryProvider)
-      .thumbnail(widget.uri);
+  late final GalleryRepository _repository = ref.read(
+    galleryRepositoryProvider,
+  );
+  late Future<Uint8List?> _bytes = _repository.thumbnail(widget.uri);
 
   @override
   void didUpdateWidget(_Thumbnail old) {
     super.didUpdateWidget(old);
     if (old.uri != widget.uri) {
-      _bytes = ref.read(galleryRepositoryProvider).thumbnail(widget.uri);
+      _repository.cancelThumbnail(old.uri);
+      _bytes = _repository.thumbnail(widget.uri);
     }
+  }
+
+  @override
+  void dispose() {
+    _repository.cancelThumbnail(widget.uri);
+    super.dispose();
   }
 
   @override

@@ -79,7 +79,8 @@ class Media3VideoEngine(context: Context) : VideoEngine {
         minShortEdgePx: Int,
         exact: Boolean,
     ): ByteArray {
-        val key = "$uri|$timeUs|$minShortEdgePx|$exact"
+        // "|png" keeps these apart from older JPEG entries, which lost the alpha of pictures.
+        val key = "$uri|$timeUs|$minShortEdgePx|$exact|png"
         // Cached frames do not wait behind frames being decoded.
         withContext(Dispatchers.IO) { thumbnailCache.get(key) }?.let { return it }
         return withContext(thumbnailDispatcher) { extractThumbnail(key, uri, timeUs, minShortEdgePx, exact) }
@@ -97,7 +98,12 @@ class Media3VideoEngine(context: Context) : VideoEngine {
         try {
             ensureActive()
             val bytes = ByteArrayOutputStream().use { out ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
+                // Pictures with transparency (image overlays) stay lossless so the alpha survives.
+                if (bitmap.hasAlpha()) {
+                    bitmap.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, out)
+                } else {
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
+                }
                 out.toByteArray()
             }
             thumbnailCache.put(key, bytes)
@@ -148,5 +154,6 @@ class Media3VideoEngine(context: Context) : VideoEngine {
 
     private companion object {
         const val JPEG_QUALITY = 75
+        const val PNG_QUALITY = 100
     }
 }

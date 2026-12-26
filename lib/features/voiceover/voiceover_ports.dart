@@ -35,6 +35,9 @@ abstract interface class VoiceRecorderPort {
 
   /// Stops and deletes the recording in progress, if any.
   Future<void> cancel();
+
+  /// Deletes a take returned by [stop] that was discarded.
+  Future<void> deleteTake(String uri);
 }
 
 /// Both ports over the Kotlin side.
@@ -63,6 +66,9 @@ class NativeVoiceover implements MicPermissionPort, VoiceRecorderPort {
 
   @override
   Future<void> cancel() => _api.cancel();
+
+  @override
+  Future<void> deleteTake(String uri) => _api.deleteTake(uri);
 
   static MicPermission _map(MicPermissionMessage message) => switch (message) {
     MicPermissionMessage.granted => MicPermission.granted,

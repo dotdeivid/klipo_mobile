@@ -29,4 +29,20 @@ class OverlayAnchorsTest {
             assertEquals(label, c.outside, a.outside)
         }
     }
+
+    @Test
+    fun overlayAnchors_outsideUsesRotatedBoundingBox() {
+        // A wide bitmap (half 0.5 x 0.1) whose center is 0.4 frame units past the right edge (cx = 1.2).
+        assertEquals(false, overlayAnchors(1.2f, 0.5f, 0.5f, 0.1f, 0f).outside) // reaches 0.5 back in
+        assertEquals(true, overlayAnchors(1.2f, 0.5f, 0.5f, 0.1f, 90f).outside) // turned, only 0.1 wide
+        // The same overshoot below the frame: flat it is out, turned upright it reaches 0.5 back in.
+        assertEquals(true, overlayAnchors(0.5f, 1.2f, 0.5f, 0.1f, 0f).outside)
+        assertEquals(false, overlayAnchors(0.5f, 1.2f, 0.5f, 0.1f, 90f).outside)
+        // Diagonal: extent is cos45 * (0.5 + 0.1) = 0.424.
+        assertEquals(false, overlayAnchors(1.2f, 0.5f, 0.5f, 0.1f, 45f).outside)
+        assertEquals(true, overlayAnchors(1.25f, 0.5f, 0.5f, 0.1f, 45f).outside)
+        // A 2:1 frame shrinks the height's share of the horizontal extent: 0.424 instead of 0.495 (excess 0.48).
+        assertEquals(false, overlayAnchors(1.24f, 0.5f, 0.5f, 0.2f, 45f).outside)
+        assertEquals(true, overlayAnchors(1.24f, 0.5f, 0.5f, 0.2f, 45f, frameAspect = 2f).outside)
+    }
 }

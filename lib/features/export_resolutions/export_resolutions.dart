@@ -124,6 +124,7 @@ class _ResolutionChooserState extends State<_ResolutionChooser> {
           ? _quality
           : ExportQuality.recommended;
       return AlertDialog(
+        scrollable: true,
         title: const Text('Exportar'),
         // Wide enough for each row of chips on one line.
         content: ConstrainedBox(

@@ -13,8 +13,9 @@ abstract final class ProjectCodec {
   /// audios (older ones play back to back from 0); 6 added overlays (older
   /// ones have none); 7 added the speed ramps of clips, with their speeds (older ones
   /// have none); 8 added the speed a ramp in starts from (older ones start
-  /// at 1x).
-  static const version = 8;
+  /// at 1x); 9 added clip filters, color adjustments and transitions (older
+  /// ones have none).
+  static const version = 9;
 
   static Map<String, Object?> encode(SavedProject saved) => {
     'version': version,

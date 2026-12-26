@@ -244,6 +244,7 @@ internal class Media3Preview(
         }
         val positionMs = timeline.globalMs(clipIndex, positionInClipUs)
         slot?.exec {
+            clearRedrawAnchor()
             player.seekTo(positionMs)
             emitState()
         }
@@ -273,6 +274,7 @@ internal class Media3Preview(
             val positionMs = target?.let { timeline.globalMs(it.first, it.second) }
             val current = slot
             current?.exec {
+                clearRedrawAnchor()
                 if (positionMs != null) player.seekTo(positionMs)
                 attach(output, size)
                 if (fromScrubber) awaitFirstFrame { geometry.emit(PreviewGeometry.canvasGeometry(size)) }

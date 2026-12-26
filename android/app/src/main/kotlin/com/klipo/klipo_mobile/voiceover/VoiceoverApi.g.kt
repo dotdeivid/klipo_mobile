@@ -313,6 +313,11 @@ interface VoiceoverApi {
   suspend fun stop(): VoiceTakeMessage
   /** Stops and deletes the recording in progress, if any. */
   suspend fun cancel()
+  /**
+   * Deletes a take returned by [stop] that was discarded. Only files inside
+   * the app's voice-over directory are touched; anything else is ignored.
+   */
+  suspend fun deleteTake(uri: String)
 
   companion object {
     /** The codec used by VoiceoverApi. */
@@ -413,6 +418,26 @@ interface VoiceoverApi {
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
                 api.cancel()
+                listOf(null)
+              } catch (exception: Throwable) {
+                VoiceoverApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.VoiceoverApi.deleteTake$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val uriArg = args[0] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.deleteTake(uriArg)
                 listOf(null)
               } catch (exception: Throwable) {
                 VoiceoverApiPigeonUtils.wrapError(exception)
