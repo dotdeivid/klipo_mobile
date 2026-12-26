@@ -491,6 +491,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
             onPressed: _trimming ? null : () => addVideos(context, ref),
           ),
         ),
+        ..._buildJunctionButtons(stripLeftPx),
         // Like the video "+": one at the end of every row, past its strip.
         for (final r in _rows)
           Positioned(
@@ -509,6 +510,50 @@ class _TimelineViewState extends ConsumerState<TimelineView>
           ),
       ],
     );
+  }
+
+  /// The feature's button at each junction between two video clips, centered
+  /// on the cut.
+  List<Widget> _buildJunctionButtons(double stripLeftPx) {
+    final action = ref.read(featureRegistryProvider).junctionAction;
+    final project = _layout.project;
+    if (action == null || _trimming) return const [];
+    const size = TimelineMetrics.junctionButtonSizePx;
+    return [
+      for (var i = 0; i < project.clips.length - 1; i++)
+        if (_junctionVisible(stripLeftPx, project, i))
+          Positioned(
+            key: ValueKey('junction-${project.clips[i].id}'),
+            left:
+                stripLeftPx +
+                project.clipStartUs(i + 1) * _layout.pxPerUs -
+                size / 2,
+            top:
+                TimelineMetrics.stripTop +
+                (TimelineMetrics.stripHeight - size) / 2,
+            width: size,
+            height: size,
+            child: JunctionButton(
+              icon: (action.isActive?.call(project.clips[i]) ?? false)
+                  ? (action.activeIcon ?? action.icon)
+                  : action.icon,
+              label: action.label,
+              active: action.isActive?.call(project.clips[i]) ?? false,
+              onPressed: () => action.onPressed(
+                context,
+                ref,
+                project.clips[i],
+                project.clips[i + 1],
+              ),
+            ),
+          ),
+    ];
+  }
+
+  bool _junctionVisible(double stripLeftPx, Project project, int index) {
+    final x = stripLeftPx + project.clipStartUs(index + 1) * _layout.pxPerUs;
+    return x > -TimelineMetrics.junctionButtonSizePx &&
+        x < _scroll.viewportWidth + TimelineMetrics.junctionButtonSizePx;
   }
 
   /// The clips as squares in a row, the held one under the finger and the

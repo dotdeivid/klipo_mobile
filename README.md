@@ -59,8 +59,22 @@ preview layers and overlay renderers. The core never imports `lib/features/`.
   `flutter run --dart-define=KLIPO_DISABLED_FEATURES=speed,effects`
   (ids: audio, text_overlay, image_overlay, speed, effects, volume, canvas,
   replace, duplicate, fullscreen, layout_toggle, theme_toggle,
-  export_resolutions). Project data of a disabled feature is kept; only its
+  export_resolutions, filters, transitions). Project data of a disabled feature is kept; only its
   editing UI disappears.
+
+### Color filters (LUTs)
+
+The "Filtros" feature bundles `assets/filters/` (about 3 MB): a manifest, one
+N x N^2 LUT PNG and one thumbnail per filter, and the sample picture. They are
+generated from `.cube` files and committed; to rebuild them (from `mobile/`):
+
+```sh
+dart run tool/build_filters.dart [<luts-dir>] [<sample.jpeg>]
+```
+
+Defaults are `../ON1_All_LUTs` (its "For Other Programs" folders) and
+`../img_filtro.jpeg`. The engine loads the LUT PNG of a clip's filter and
+applies it with Media3's `SingleColorLut`, in the preview and the export.
 
 ## Development
 

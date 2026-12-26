@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../../engine/generated/engine_api.g.dart'
     show ClipMessage, SpeedStepMessage;
 import '../domain/clip_fades.dart';
+import '../domain/clip_filter.dart';
 import '../domain/clip_speed.dart';
 import '../domain/clip_transform.dart';
 import '../domain/speed_curve.dart';
@@ -22,6 +23,7 @@ class PlaybackItem {
     this.isImage = false,
     this.fades = ClipFades.none,
     this.speed = ClipSpeed.none,
+    this.filter,
   });
 
   final String sourceUri;
@@ -34,6 +36,15 @@ class PlaybackItem {
   final bool isImage;
   final ClipFades fades;
   final ClipSpeed speed;
+
+  /// Id of the color filter drawn on the item, or null.
+  final String? filter;
+
+  /// The LUT asset of [filter], as the engine takes it.
+  String? get lutAsset => switch (filter) {
+    final id? => filterLutAsset(id),
+    null => null,
+  };
 
   /// Speed of the middle of the item (see [ClipSpeed.bodySpeed]).
   double get bodySpeed => speed.bodySpeed;
@@ -75,6 +86,7 @@ class PlaybackItem {
         outUs: fadeOut,
       ),
       speed: newSpeed,
+      filter: filter,
     );
   }
 
@@ -106,6 +118,7 @@ class PlaybackItem {
           SpeedStepMessage(startUs: step.startUs, speed: step.speed),
       ],
       timelineStartUs: timelineStartUs,
+      lutAsset: lutAsset,
     );
   }
 
@@ -120,7 +133,8 @@ class PlaybackItem {
       other.volume == volume &&
       other.isImage == isImage &&
       other.fades == fades &&
-      other.speed == speed;
+      other.speed == speed &&
+      other.filter == filter;
 
   @override
   int get hashCode => Object.hash(
@@ -133,5 +147,6 @@ class PlaybackItem {
     isImage,
     fades,
     speed,
+    filter,
   );
 }

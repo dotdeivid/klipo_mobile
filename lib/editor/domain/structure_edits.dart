@@ -19,7 +19,8 @@ extension StructureEdits on Project {
     ];
     return slot.isAudio
         ? copyWith(audios: remaining)
-        : copyWith(clips: remaining);
+        // The clip before it now meets another one: its transition goes.
+        : copyWith(clips: _withoutTransitionAt(remaining, slot.index - 1));
   }
 
   /// Places a copy of clip or audio [clipId] right after it. The audios it
@@ -35,7 +36,12 @@ extension StructureEdits on Project {
       );
       return copyWith(audios: placeAudio(audios, copy, relocate: false));
     }
-    final edited = _duplicateIn(slot.track, slot.index, newId);
+    // The copy goes on to the next clip with the transition; the original
+    // now meets its copy with a plain cut.
+    final edited = _withoutTransitionAt(
+      _duplicateIn(slot.track, slot.index, newId),
+      slot.index,
+    );
     return slot.isAudio ? copyWith(audios: edited) : copyWith(clips: edited);
   }
 
@@ -93,6 +99,7 @@ extension StructureEdits on Project {
       transform: old.transform,
       volume: old.volume,
       fades: old.fades,
+      filter: old.filter,
     );
     if (slot.isAudio) {
       // Keeps its start; a longer piece pushes the following audios.
@@ -113,8 +120,18 @@ extension StructureEdits on Project {
     final rest = [...clips.take(index), ...clips.skip(index + 1)];
     final target = toIndex.clamp(0, rest.length);
     if (target == index) return this;
+    // Every junction the move touches is plain again: the clip's own, and
+    // those of the clips that were and are now before it.
+    final moved = [
+      ...rest.take(target),
+      clips[index].copyWith(clearTransition: true),
+      ...rest.skip(target),
+    ];
     return copyWith(
-      clips: [...rest.take(target), clips[index], ...rest.skip(target)],
+      clips: _withoutTransitionAt(
+        _withoutTransitionAt(moved, target - 1),
+        index - 1 < target ? index - 1 : index,
+      ),
     );
   }
 
@@ -127,4 +144,15 @@ extension StructureEdits on Project {
 List<Clip> _duplicateIn(List<Clip> track, int index, String Function() newId) {
   final copy = track[index].copyWith(id: newId());
   return [...track.take(index + 1), copy, ...track.skip(index + 1)];
+}
+
+/// [track] with the transition of the clip at [index] removed; unchanged when
+/// [index] is out of range.
+List<Clip> _withoutTransitionAt(List<Clip> track, int index) {
+  if (index < 0 || index >= track.length) return track;
+  return [
+    ...track.take(index),
+    track[index].copyWith(clearTransition: true),
+    ...track.skip(index + 1),
+  ];
 }

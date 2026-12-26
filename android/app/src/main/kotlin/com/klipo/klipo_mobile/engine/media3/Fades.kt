@@ -19,17 +19,28 @@ internal fun fadeGain(positionUs: Long, durationUs: Long, fadeInUs: Long, fadeOu
 }
 
 /**
- * Darkens [clip]'s frames to black at its fades. Frames arrive with timeline
+ * The fades of one clip of [durationUs]. [inUs] and [outUs] are read on every
+ * frame or buffer, so the preview can change them while playing; the export
+ * takes them from the clip once ([of]).
+ */
+internal class FadeSource(val durationUs: Long, val inUs: () -> Long, val outUs: () -> Long) {
+    companion object {
+        fun of(clip: EngineClip) = FadeSource(clip.durationUs, { clip.fadeInUs }, { clip.fadeOutUs })
+    }
+}
+
+/**
+ * Darkens a clip's frames to black at its fades. Frames arrive with timeline
  * times, in the preview and in the export alike, so the clip's position is
  * the frame time minus where the clip starts on the timeline,
  * [timelineStartUs].
  */
 @OptIn(UnstableApi::class)
-internal class FadeToBlack(private val clip: EngineClip, private val timelineStartUs: Long) : RgbMatrix {
+internal class FadeToBlack(private val fades: FadeSource, private val timelineStartUs: Long) : RgbMatrix {
     private val matrix = FloatArray(16).apply { this[15] = 1f }
 
     override fun getMatrix(presentationTimeUs: Long, useHdr: Boolean): FloatArray {
-        val gain = fadeGain(presentationTimeUs - timelineStartUs, clip.durationUs, clip.fadeInUs, clip.fadeOutUs)
+        val gain = fadeGain(presentationTimeUs - timelineStartUs, fades.durationUs, fades.inUs(), fades.outUs())
         matrix[0] = gain
         matrix[5] = gain
         matrix[10] = gain
@@ -40,7 +51,7 @@ internal class FadeToBlack(private val clip: EngineClip, private val timelineSta
 /** The video effect for the fades of [this] clip, placed at [timelineStartUs]; null without fades. */
 @OptIn(UnstableApi::class)
 internal fun EngineClip.fadeEffect(timelineStartUs: Long): Effect? =
-    if (hasFades) FadeToBlack(this, timelineStartUs) else null
+    if (hasFades) FadeToBlack(FadeSource.of(this), timelineStartUs) else null
 
 /** Where each of [clips] starts when they play back to back from 0. */
 internal fun timelineStarts(clips: List<EngineClip>): LongArray =

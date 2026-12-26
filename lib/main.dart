@@ -12,6 +12,7 @@ import 'features/canvas/canvas.dart';
 import 'features/duplicate/duplicate.dart';
 import 'features/effects/effects.dart';
 import 'features/export_resolutions/export_resolutions.dart';
+import 'features/filters/filters.dart';
 import 'features/fullscreen/fullscreen.dart';
 import 'features/image_overlay/image_overlay.dart';
 import 'features/layout_toggle/layout_toggle.dart';
@@ -19,6 +20,7 @@ import 'features/replace/replace.dart';
 import 'features/speed/speed.dart';
 import 'features/text_overlay/text_overlay.dart';
 import 'features/theme_toggle/theme_toggle.dart';
+import 'features/transitions/transitions.dart';
 import 'features/volume/volume.dart';
 import 'settings/application/theme_mode_controller.dart';
 
@@ -33,6 +35,8 @@ Future<void> main() async {
     imageOverlayFeature,
     speedFeature,
     effectsFeature,
+    filtersFeature,
+    transitionsFeature,
     volumeFeature,
     canvasFeature,
     replaceFeature,

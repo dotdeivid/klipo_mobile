@@ -1,6 +1,7 @@
 import '../domain/clip.dart';
 import '../domain/clip_transform.dart';
 import '../domain/project.dart';
+import '../domain/project_queries.dart';
 import 'playback_item.dart';
 
 export 'playback_item.dart';
@@ -21,13 +22,16 @@ class PlaybackPlan {
   /// For the preview, which draws each clip's transform itself and applies
   /// the project's video mute live: items carry neither, so moving a clip or
   /// muting does not reload the player.
-  factory PlaybackPlan.of(Project project) =>
-      PlaybackPlan.ofClips(project.clips, merge: true, audios: project.audios);
+  factory PlaybackPlan.of(Project project) => PlaybackPlan.ofClips(
+    project.clipsAsPlayed,
+    merge: true,
+    audios: project.audios,
+  );
 
   /// For the export: contiguous clips are joined only when they are placed
   /// the same way, and each item carries its transform.
   factory PlaybackPlan.forExport(Project project) => PlaybackPlan.ofClips(
-    project.clips,
+    project.clipsAsPlayed,
     merge: true,
     withTransforms: true,
     videoMuted: project.videoMuted,
@@ -77,11 +81,16 @@ class PlaybackPlan {
       _sameLists(items, other.items, (a, b) => a == b) &&
       _sameLists(audioItems, other.audioItems, (a, b) => a == b);
 
-  /// Whether both plans play the same ranges, whatever their volumes: then
-  /// a volume change can be applied without loading the player again.
+  /// Whether both plans play the same ranges, whatever their volumes,
+  /// filters and clip fades: then those can be applied without loading the
+  /// player again. The fades of audios are part of their range.
   bool sameRangesAs(PlaybackPlan other) =>
       _sameLists(items, other.items, _sameRange) &&
-      _sameLists(audioItems, other.audioItems, _sameRange);
+      _sameLists(
+        audioItems,
+        other.audioItems,
+        (a, b) => _sameRange(a, b) && a.fades == b.fades,
+      );
 
   static double _ownVolume(Clip clip) => clip.volume;
 
@@ -92,8 +101,16 @@ class PlaybackPlan {
       a.timelineStartUs == b.timelineStartUs &&
       a.transform == b.transform &&
       a.isImage == b.isImage &&
-      a.fades == b.fades &&
       a.speed == b.speed;
+
+  /// Whether both plans fade the clips the same way, item by item (the
+  /// user's fades and the transitions together).
+  bool sameFadesAs(PlaybackPlan other) =>
+      _sameLists(items, other.items, (a, b) => a.fades == b.fades);
+
+  /// Whether both plans draw the same color filters, item by item.
+  bool sameFiltersAs(PlaybackPlan other) =>
+      _sameLists(items, other.items, (a, b) => a.filter == b.filter);
 
   static bool _sameLists(
     List<PlaybackItem> a,
@@ -134,6 +151,7 @@ class PlaybackPlan {
           last.sourceUri == clip.sourceUri &&
           last.endUs == clip.startUs &&
           last.bodySpeed == clip.speed.bodySpeed &&
+          last.filter == clip.filter &&
           last.volume == volume &&
           (!withTransforms || last.transform == clip.transform)) {
         items.last = last.cutAt(
@@ -155,6 +173,7 @@ class PlaybackPlan {
             isImage: clip.isImage,
             fades: clip.fades,
             speed: clip.speed,
+            filter: clip.filter,
           ),
         );
       }

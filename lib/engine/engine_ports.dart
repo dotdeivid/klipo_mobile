@@ -50,6 +50,13 @@ abstract interface class PlaybackEngine {
     required bool muted,
   });
 
+  /// Changes the color filter (LUT asset or null) of each loaded clip, live.
+  Future<void> setFilters(List<String?> lutAssets);
+
+  /// Changes the fades (microseconds from and to black) of each loaded clip,
+  /// live.
+  Future<void> setFades(List<int> fadeInsUs, List<int> fadeOutsUs);
+
   Future<void> disposePreview();
 }
 

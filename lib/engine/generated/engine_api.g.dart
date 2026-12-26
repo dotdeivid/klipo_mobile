@@ -321,6 +321,7 @@ class ClipMessage {
     required this.maxSpeed,
     required this.speedSteps,
     required this.timelineStartUs,
+    this.lutAsset,
   });
 
   String sourceUri;
@@ -374,6 +375,10 @@ class ClipMessage {
   /// gaps; for video clips, which play back to back, it is informational.
   int timelineStartUs;
 
+  /// Flutter asset path of the color filter's LUT image (an N x N^2 PNG), or
+  /// null for no filter. Only video clips and pictures carry one.
+  String? lutAsset;
+
   List<Object?> _toList() {
     return <Object?>[
       sourceUri,
@@ -393,6 +398,7 @@ class ClipMessage {
       maxSpeed,
       speedSteps,
       timelineStartUs,
+      lutAsset,
     ];
   }
 
@@ -420,6 +426,7 @@ class ClipMessage {
       maxSpeed: result[14]! as double,
       speedSteps: (result[15]! as List<Object?>).cast<SpeedStepMessage>(),
       timelineStartUs: result[16]! as int,
+      lutAsset: result[17] as String?,
     );
   }
 
@@ -448,7 +455,8 @@ class ClipMessage {
         _deepEquals(durationUs, other.durationUs) &&
         _deepEquals(maxSpeed, other.maxSpeed) &&
         _deepEquals(speedSteps, other.speedSteps) &&
-        _deepEquals(timelineStartUs, other.timelineStartUs);
+        _deepEquals(timelineStartUs, other.timelineStartUs) &&
+        _deepEquals(lutAsset, other.lutAsset);
   }
 
   @override
@@ -457,7 +465,7 @@ class ClipMessage {
 
   @override
   String toString() {
-    return 'ClipMessage(sourceUri: $sourceUri, sourceDurationUs: $sourceDurationUs, startUs: $startUs, endUs: $endUs, volume: $volume, scale: $scale, rotationDegrees: $rotationDegrees, offsetX: $offsetX, offsetY: $offsetY, isImage: $isImage, fadeInUs: $fadeInUs, fadeOutUs: $fadeOutUs, speed: $speed, durationUs: $durationUs, maxSpeed: $maxSpeed, speedSteps: $speedSteps, timelineStartUs: $timelineStartUs)';
+    return 'ClipMessage(sourceUri: $sourceUri, sourceDurationUs: $sourceDurationUs, startUs: $startUs, endUs: $endUs, volume: $volume, scale: $scale, rotationDegrees: $rotationDegrees, offsetX: $offsetX, offsetY: $offsetY, isImage: $isImage, fadeInUs: $fadeInUs, fadeOutUs: $fadeOutUs, speed: $speed, durationUs: $durationUs, maxSpeed: $maxSpeed, speedSteps: $speedSteps, timelineStartUs: $timelineStartUs, lutAsset: $lutAsset)';
   }
 }
 
@@ -1382,6 +1390,49 @@ class EngineApi {
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
       <Object?>[volumes, audioVolumes, muted],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
+  /// Changes the color filter of each clip of the last [setClips] without
+  /// loading them again: [lutAssets] has one LUT asset (or null) per clip.
+  Future<void> setFilters(List<String?> lutAssets) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.setFilters$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[lutAssets],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
+  /// Changes the fades of each clip of the last [setClips] without loading
+  /// them again: [fadeInsUs] and [fadeOutsUs] have one value per clip, the
+  /// time it takes to come from and to black.
+  Future<void> setFades(List<int> fadeInsUs, List<int> fadeOutsUs) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.setFades$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[fadeInsUs, fadeOutsUs],
     );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(

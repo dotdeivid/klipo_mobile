@@ -414,7 +414,12 @@ data class ClipMessage (
    * Where the item starts on the timeline. Audios use it to leave silent
    * gaps; for video clips, which play back to back, it is informational.
    */
-  val timelineStartUs: Long
+  val timelineStartUs: Long,
+  /**
+   * Flutter asset path of the color filter's LUT image (an N x N^2 PNG), or
+   * null for no filter. Only video clips and pictures carry one.
+   */
+  val lutAsset: String? = null
 )
  {
   companion object {
@@ -436,7 +441,8 @@ data class ClipMessage (
       val maxSpeed = pigeonVar_list[14] as Double
       val speedSteps = pigeonVar_list[15] as List<SpeedStepMessage>
       val timelineStartUs = pigeonVar_list[16] as Long
-      return ClipMessage(sourceUri, sourceDurationUs, startUs, endUs, volume, scale, rotationDegrees, offsetX, offsetY, isImage, fadeInUs, fadeOutUs, speed, durationUs, maxSpeed, speedSteps, timelineStartUs)
+      val lutAsset = pigeonVar_list[17] as String?
+      return ClipMessage(sourceUri, sourceDurationUs, startUs, endUs, volume, scale, rotationDegrees, offsetX, offsetY, isImage, fadeInUs, fadeOutUs, speed, durationUs, maxSpeed, speedSteps, timelineStartUs, lutAsset)
     }
   }
   fun toList(): List<Any?> {
@@ -458,6 +464,7 @@ data class ClipMessage (
       maxSpeed,
       speedSteps,
       timelineStartUs,
+      lutAsset,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -468,7 +475,7 @@ data class ClipMessage (
       return true
     }
     val other = other as ClipMessage
-    return EngineApiPigeonUtils.deepEquals(this.sourceUri, other.sourceUri) && EngineApiPigeonUtils.deepEquals(this.sourceDurationUs, other.sourceDurationUs) && EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.endUs, other.endUs) && EngineApiPigeonUtils.deepEquals(this.volume, other.volume) && EngineApiPigeonUtils.deepEquals(this.scale, other.scale) && EngineApiPigeonUtils.deepEquals(this.rotationDegrees, other.rotationDegrees) && EngineApiPigeonUtils.deepEquals(this.offsetX, other.offsetX) && EngineApiPigeonUtils.deepEquals(this.offsetY, other.offsetY) && EngineApiPigeonUtils.deepEquals(this.isImage, other.isImage) && EngineApiPigeonUtils.deepEquals(this.fadeInUs, other.fadeInUs) && EngineApiPigeonUtils.deepEquals(this.fadeOutUs, other.fadeOutUs) && EngineApiPigeonUtils.deepEquals(this.speed, other.speed) && EngineApiPigeonUtils.deepEquals(this.durationUs, other.durationUs) && EngineApiPigeonUtils.deepEquals(this.maxSpeed, other.maxSpeed) && EngineApiPigeonUtils.deepEquals(this.speedSteps, other.speedSteps) && EngineApiPigeonUtils.deepEquals(this.timelineStartUs, other.timelineStartUs)
+    return EngineApiPigeonUtils.deepEquals(this.sourceUri, other.sourceUri) && EngineApiPigeonUtils.deepEquals(this.sourceDurationUs, other.sourceDurationUs) && EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.endUs, other.endUs) && EngineApiPigeonUtils.deepEquals(this.volume, other.volume) && EngineApiPigeonUtils.deepEquals(this.scale, other.scale) && EngineApiPigeonUtils.deepEquals(this.rotationDegrees, other.rotationDegrees) && EngineApiPigeonUtils.deepEquals(this.offsetX, other.offsetX) && EngineApiPigeonUtils.deepEquals(this.offsetY, other.offsetY) && EngineApiPigeonUtils.deepEquals(this.isImage, other.isImage) && EngineApiPigeonUtils.deepEquals(this.fadeInUs, other.fadeInUs) && EngineApiPigeonUtils.deepEquals(this.fadeOutUs, other.fadeOutUs) && EngineApiPigeonUtils.deepEquals(this.speed, other.speed) && EngineApiPigeonUtils.deepEquals(this.durationUs, other.durationUs) && EngineApiPigeonUtils.deepEquals(this.maxSpeed, other.maxSpeed) && EngineApiPigeonUtils.deepEquals(this.speedSteps, other.speedSteps) && EngineApiPigeonUtils.deepEquals(this.timelineStartUs, other.timelineStartUs) && EngineApiPigeonUtils.deepEquals(this.lutAsset, other.lutAsset)
   }
 
   override fun hashCode(): Int {
@@ -490,10 +497,11 @@ data class ClipMessage (
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.maxSpeed)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.speedSteps)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.timelineStartUs)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.lutAsset)
     return result
   }
   override fun toString(): String {
-    return "ClipMessage(sourceUri=$sourceUri, sourceDurationUs=$sourceDurationUs, startUs=$startUs, endUs=$endUs, volume=$volume, scale=$scale, rotationDegrees=$rotationDegrees, offsetX=$offsetX, offsetY=$offsetY, isImage=$isImage, fadeInUs=$fadeInUs, fadeOutUs=$fadeOutUs, speed=$speed, durationUs=$durationUs, maxSpeed=$maxSpeed, speedSteps=$speedSteps, timelineStartUs=$timelineStartUs)"
+    return "ClipMessage(sourceUri=$sourceUri, sourceDurationUs=$sourceDurationUs, startUs=$startUs, endUs=$endUs, volume=$volume, scale=$scale, rotationDegrees=$rotationDegrees, offsetX=$offsetX, offsetY=$offsetY, isImage=$isImage, fadeInUs=$fadeInUs, fadeOutUs=$fadeOutUs, speed=$speed, durationUs=$durationUs, maxSpeed=$maxSpeed, speedSteps=$speedSteps, timelineStartUs=$timelineStartUs, lutAsset=$lutAsset)"
   }
 }
 
@@ -1222,6 +1230,17 @@ interface EngineApi {
    */
   fun setVolumes(volumes: List<Double>, audioVolumes: List<Double>, muted: Boolean)
   /**
+   * Changes the color filter of each clip of the last [setClips] without
+   * loading them again: [lutAssets] has one LUT asset (or null) per clip.
+   */
+  fun setFilters(lutAssets: List<String?>)
+  /**
+   * Changes the fades of each clip of the last [setClips] without loading
+   * them again: [fadeInsUs] and [fadeOutsUs] have one value per clip, the
+   * time it takes to come from and to black.
+   */
+  fun setFades(fadeInsUs: List<Long>, fadeOutsUs: List<Long>)
+  /**
    * Returns a JPEG thumbnail of the frame at [timeUs] of the source video,
    * with its short edge at least [minShortEdgePx]. When [exact] is false the
    * nearest key frame is used (much faster).
@@ -1436,6 +1455,43 @@ interface EngineApi {
             val mutedArg = args[2] as Boolean
             val wrapped: List<Any?> = try {
               api.setVolumes(volumesArg, audioVolumesArg, mutedArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.setFilters$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val lutAssetsArg = args[0] as List<String?>
+            val wrapped: List<Any?> = try {
+              api.setFilters(lutAssetsArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              EngineApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.setFades$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val fadeInsUsArg = args[0] as List<Long>
+            val fadeOutsUsArg = args[1] as List<Long>
+            val wrapped: List<Any?> = try {
+              api.setFades(fadeInsUsArg, fadeOutsUsArg)
               listOf(null)
             } catch (exception: Throwable) {
               EngineApiPigeonUtils.wrapError(exception)

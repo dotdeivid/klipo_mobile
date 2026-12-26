@@ -112,3 +112,42 @@ class AddButton extends StatelessWidget {
     );
   }
 }
+
+/// The small button between two clips; it shows [active] when the junction
+/// has something set.
+class JunctionButton extends StatelessWidget {
+  const JunctionButton({
+    required this.icon,
+    required this.label,
+    required this.active,
+    required this.onPressed,
+    super.key,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool active;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: label,
+      child: Material(
+        color: active ? scheme.primary : scheme.surfaceContainerHighest,
+        elevation: 2,
+        shape: const CircleBorder(),
+        child: InkWell(
+          onTap: onPressed,
+          customBorder: const CircleBorder(),
+          child: Icon(
+            icon,
+            size: 16,
+            color: active ? scheme.onPrimary : scheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+  }
+}

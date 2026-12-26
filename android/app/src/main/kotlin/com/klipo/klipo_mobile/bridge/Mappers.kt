@@ -65,6 +65,7 @@ internal fun ClipMessage.toEngineClip() = EngineClip(
     timelineStartUs = timelineStartUs,
     durationUs = durationUs,
     maxSpeed = maxSpeed.toFloat(),
+    lutAsset = lutAsset,
 )
 
 internal fun OverlayMessage.toEngineOverlay() = EngineOverlay(

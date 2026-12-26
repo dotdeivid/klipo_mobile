@@ -41,6 +41,11 @@ class FeatureRegistry {
   List<TimelineRow> get timelineRows =>
       _sorted(_all((f) => f.timelineRows), (a) => a.order);
 
+  /// The button of the junctions between video clips, if a feature provides
+  /// one (the first registered wins).
+  JunctionAction? get junctionAction =>
+      _all((f) => f.junctionActions).firstOrNull;
+
   /// Layers over the preview; one per id, the first registered wins.
   List<PreviewLayer> get previewLayers {
     final seen = <String>{};

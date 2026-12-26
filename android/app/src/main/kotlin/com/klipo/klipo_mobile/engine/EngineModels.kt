@@ -51,6 +51,8 @@ data class EngineClip(
     val durationUs: Long = if (speed == 1f) endUs - startUs else ((endUs - startUs) / speed.toDouble()).roundToLong(),
     /** Fastest speed anywhere along the clip. */
     val maxSpeed: Float = speed,
+    /** Flutter asset path of the LUT image of the clip's color filter; null for none. */
+    val lutAsset: String? = null,
 ) {
     /** Length of the clip's range of its source. */
     val sourceSpanUs get() = endUs - startUs
