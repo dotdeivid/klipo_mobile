@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/media_picker/media_selector.dart';
+import '../../core/media_picker/media_selector_provider.dart';
 import '../../engine/engine_providers.dart';
 import '../domain/clip.dart';
 
@@ -44,24 +46,24 @@ Future<List<R>> mapConcurrently<T, R>(
   return [for (final result in results) result as R];
 }
 
-/// Picks videos and pictures with the system picker and turns them into
+/// Picks videos and pictures with the app's media selector and turns them into
 /// clips: a whole video, or a picture shown for [defaultImageDurationUs].
 class VideoImporter {
   VideoImporter(this._picker, this._probe);
 
-  final MediaPickerPort _picker;
+  final MediaSelector _picker;
   final MediaProbe _probe;
 
   /// One video or picture, or null when the user cancels.
   Future<ImportedVideos?> pickOne() async {
-    final uri = await _picker.pickMedia();
+    final uri = await _picker.pickOne();
     return uri == null ? null : _load([uri]);
   }
 
   /// Several videos and pictures in the order chosen, or null when the user
   /// cancels.
   Future<ImportedVideos?> pickMany() async {
-    final uris = await _picker.pickManyMedia();
+    final uris = await _picker.pickMany();
     return uris.isEmpty ? null : _load(uris);
   }
 
@@ -99,7 +101,7 @@ class VideoImporter {
 
 final videoImporterProvider = Provider<VideoImporter>(
   (ref) => VideoImporter(
-    ref.watch(mediaPickerProvider),
+    ref.watch(mediaSelectorProvider),
     ref.watch(mediaProbeProvider),
   ),
 );
