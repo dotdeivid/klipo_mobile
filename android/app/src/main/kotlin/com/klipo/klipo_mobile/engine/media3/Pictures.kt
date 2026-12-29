@@ -30,8 +30,11 @@ internal object Pictures {
         val parsed = Uri.parse(uri)
         // A file:// picture (a saved freeze frame) has no content type: go by its extension.
         if (parsed.scheme == "file") return parsed.path.orEmpty().substringAfterLast('.').lowercase() in FILE_EXTENSIONS
-        return context.contentResolver.getType(parsed)?.startsWith("image/") == true
+        return UriTypes.of(context, uri)?.startsWith("image/") == true
     }
+
+    /** Forgets the cached content types (memory pressure). */
+    fun clearCaches() = UriTypes.clear()
 
     private val FILE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "avif")
 

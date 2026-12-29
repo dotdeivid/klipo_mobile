@@ -18,6 +18,8 @@ import com.klipo.klipo_mobile.engine.VideoPreview
 import com.klipo.klipo_mobile.engine.thumbnails.ThumbnailCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -26,8 +28,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
-/** [VideoEngine] backed by Jetpack Media3. */
-class Media3VideoEngine(context: Context) : VideoEngine {
+/** [VideoEngine] backed by Jetpack Media3: the composition root of every engine role. */
+class Media3VideoEngine internal constructor(context: Context, private val filterLuts: FilterLuts) : VideoEngine {
     private val appContext = context.applicationContext
     private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -37,6 +39,7 @@ class Media3VideoEngine(context: Context) : VideoEngine {
     // Waveforms decode whole audio tracks: on their own worker they never
     // hold up the thumbnails.
     private val levelsDispatcher = Dispatchers.IO.limitedParallelism(1)
+    private val prober = MediaProber(appContext)
     private val frameGrabber = FrameGrabber(appContext, backgroundScope)
     private val thumbnailCache = ThumbnailCache(File(appContext.cacheDir, "thumbnails"))
     private val audioLevels = AudioLevels(appContext, File(appContext.cacheDir, "levels"))
@@ -51,13 +54,13 @@ class Media3VideoEngine(context: Context) : VideoEngine {
     }
 
     override suspend fun probe(uri: String): MediaInfo =
-        withContext(Dispatchers.IO) { MediaProber.probe(appContext, uri) }
+        withContext(Dispatchers.IO) { prober.probe(uri) }
 
     override suspend fun estimateBitrates(clips: List<EngineClip>, pixelRatio: Double, frameRate: Int): List<Int> =
         withContext(Dispatchers.IO) {
             ExportEncoding.estimate(
                 clips.map {
-                    val source = SourceFormat.read(appContext, it.sourceUri)
+                    val source = prober.sourceFormat(it.sourceUri)
                     ExportEncoding.Source(source.videoBitrate, source.frameRate, source.isImage)
                 },
                 pixelRatio,
@@ -66,13 +69,13 @@ class Media3VideoEngine(context: Context) : VideoEngine {
         }
 
     override suspend fun probeAudio(uri: String): AudioSource =
-        withContext(Dispatchers.IO) { MediaProber.probeAudio(appContext, uri) }
+        withContext(Dispatchers.IO) { prober.probeAudio(uri) }
 
     override suspend fun audioLevels(uri: String, stepUs: Long): ByteArray =
         withContext(levelsDispatcher) { audioLevels.read(uri, stepUs) }
 
     override fun createPreview(surface: PreviewSurface, listener: PreviewListener): VideoPreview =
-        Media3Preview(appContext, surface, listener)
+        Media3Preview(appContext, filterLuts, surface, listener)
 
     override suspend fun thumbnail(
         uri: String,
@@ -80,25 +83,32 @@ class Media3VideoEngine(context: Context) : VideoEngine {
         minShortEdgePx: Int,
         exact: Boolean,
     ): ByteArray {
-        // "|png" keeps these apart from older JPEG entries, which lost the alpha of pictures.
-        val key = "$uri|$timeUs|$minShortEdgePx|$exact|png"
-        // Cached frames do not wait behind frames being decoded.
+        // The file's stamp keeps an edited file from being served its old frames. "|png" keeps these apart from
+        // older JPEG entries, which lost the alpha of pictures.
+        val key = withContext(Dispatchers.IO) { "$uri|${prober.stamp(uri)}|$timeUs|$minShortEdgePx|$exact|png" }
+        // Cached frames do not wait behind frames being decoded, and the disk is never read from inside a decoder slot.
         withContext(Dispatchers.IO) { thumbnailCache.get(key) }?.let { return it }
-        return withContext(thumbnailDispatcher) { extractThumbnail(key, uri, timeUs, minShortEdgePx, exact) }
+        val bytes = withContext(thumbnailDispatcher) {
+            // A request for the same frame may have finished while this one waited for a slot (memory only).
+            thumbnailCache.getFromMemory(key)
+                ?: extractThumbnail(uri, timeUs, minShortEdgePx, exact).also { thumbnailCache.putMemory(key, it) }
+        }
+        // A cancelled caller must not throw away a decoded frame before it reaches the disk.
+        withContext(NonCancellable + Dispatchers.IO) { thumbnailCache.put(key, bytes) }
+        return bytes
     }
 
+    /** Decodes and encodes the frame; runs inside a decoder slot, so it does no disk IO of its own. */
     private suspend fun extractThumbnail(
-        key: String,
         uri: String,
         timeUs: Long,
         minShortEdgePx: Int,
         exact: Boolean,
-    ): ByteArray = withContext(thumbnailDispatcher) {
-        thumbnailCache.get(key)?.let { return@withContext it }
+    ): ByteArray {
         val bitmap = frameGrabber.grab(uri, timeUs, minShortEdgePx, exact)
         try {
-            ensureActive()
-            val bytes = ByteArrayOutputStream().use { out ->
+            currentCoroutineContext().ensureActive()
+            return ByteArrayOutputStream().use { out ->
                 // Pictures with transparency (image overlays) stay lossless so the alpha survives.
                 if (bitmap.hasAlpha()) {
                     bitmap.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, out)
@@ -107,8 +117,6 @@ class Media3VideoEngine(context: Context) : VideoEngine {
                 }
                 out.toByteArray()
             }
-            thumbnailCache.put(key, bytes)
-            bytes
         } finally {
             bitmap.recycle()
         }
@@ -146,10 +154,10 @@ class Media3VideoEngine(context: Context) : VideoEngine {
         listener: ExportListener,
     ): ExportJob {
         val sources = withContext(Dispatchers.IO) {
-            clips.map { it.sourceUri }.distinct().associateWith { SourceFormat.read(appContext, it) }
+            clips.map { it.sourceUri }.distinct().associateWith { prober.sourceFormat(it) }
         }
         val overlayEffects = withContext(Dispatchers.IO) { preparedOverlaysFor(overlays).newOverlays() }
-        return Media3ExportJob(appContext, clips, audios, frame, options, overlayEffects, sources, outputPath, listener).also { it.start() }
+        return Media3ExportJob(appContext, filterLuts, clips, audios, frame, options, overlayEffects, sources, outputPath, listener).also { it.start() }
     }
 
     /** The overlays of the running batch, decoded once; keyed by the list the batch's targets share. */
@@ -172,9 +180,9 @@ class Media3VideoEngine(context: Context) : VideoEngine {
         // Idle extractors and retrievers close once their running extraction ends.
         frameGrabber.release()
         thumbnailCache.clearMemory()
-        MediaProber.clearCaches()
-        SourceFormat.clearCache()
-        FilterLuts.clear()
+        prober.clearCaches()
+        Pictures.clearCaches()
+        filterLuts.clear()
     }
 
     override fun release() {
