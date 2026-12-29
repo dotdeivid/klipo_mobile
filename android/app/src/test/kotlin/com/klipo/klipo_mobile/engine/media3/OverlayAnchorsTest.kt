@@ -1,5 +1,7 @@
 package com.klipo.klipo_mobile.engine.media3
 
+import com.klipo.klipo_mobile.engine.EngineLyricsScene
+import com.klipo.klipo_mobile.engine.EngineOverlay
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -44,5 +46,36 @@ class OverlayAnchorsTest {
         // A 2:1 frame shrinks the height's share of the horizontal extent: 0.424 instead of 0.495 (excess 0.48).
         assertEquals(false, overlayAnchors(1.24f, 0.5f, 0.5f, 0.2f, 45f).outside)
         assertEquals(true, overlayAnchors(1.24f, 0.5f, 0.5f, 0.2f, 45f, frameAspect = 2f).outside)
+    }
+
+    @Test
+    fun overlayAnchors_offEdgeDisplacementFollowsRotatedAxes() {
+        // x, y, halfW, halfH, rotation, aspect -> anchorX, anchorY (bitmap axes, so a turn swaps the displacement)
+        data class Rotated(val cx: Float, val cy: Float, val hw: Float, val hh: Float, val deg: Float, val aspect: Float, val ax: Float, val ay: Float)
+        listOf(
+            Rotated(1.04f, 0.5f, 0.5f, 0.1f, 90f, 1f, 0f, -0.8f), // upright wide banner: the edge crossing runs along its height
+            Rotated(1.04f, 0.5f, 0.5f, 0.1f, 0f, 1f, -0.16f, 0f), // unrotated stays as before
+            Rotated(1.1f, 0.5f, 0.5f, 0.3f, 45f, 1f, -0.2828f, -0.4714f), // diagonal splits across both axes
+            Rotated(1.04f, 0.5f, 0.5f, 0.1f, 90f, 2f, 0f, -1.6f), // pixel space: a 2:1 frame doubles the horizontal displacement
+        ).forEach { c ->
+            val a = overlayAnchors(c.cx, c.cy, c.hw, c.hh, c.deg, c.aspect)
+            assertEquals(c.toString(), c.ax, a.anchorX, 1e-3f)
+            assertEquals(c.toString(), c.ay, a.anchorY, 1e-3f)
+        }
+    }
+
+    @Test
+    fun drawRuns_keepsProjectOrderBetweenStillAndLyricsOverlays() {
+        fun overlay(id: String, lyrics: Boolean) = EngineOverlay(
+            isImage = false, startUs = 0, durationUs = 1, centerX = 0.5f, centerY = 0.5f, widthFraction = 1f,
+            rotationDegrees = 0f, source = id,
+            lyrics = if (lyrics) EngineLyricsScene(1, 1, emptyList(), emptyList()) else null,
+        )
+        val input = listOf(
+            overlay("pic", false), overlay("title", false), overlay("lyr1", true), overlay("lyr2", true), overlay("caption", false),
+        )
+        val runs = ExportOverlays.drawRuns(input).map { run -> run.map { it.source } }
+        assertEquals(listOf(listOf("pic", "title"), listOf("lyr1", "lyr2"), listOf("caption")), runs)
+        assertEquals(emptyList<List<EngineOverlay>>(), ExportOverlays.drawRuns(emptyList()))
     }
 }
