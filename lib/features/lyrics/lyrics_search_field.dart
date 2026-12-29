@@ -9,21 +9,31 @@ import 'lrclib_client.dart';
 /// The lyrics search the app uses; tests override it.
 final lyricsSearchProvider = Provider<LyricsSearch>((ref) {
   final info = ref.watch(appInfoProvider);
-  return LrclibClient(version: () async => (await info.version()).name);
+  final client = LrclibClient(version: () async => (await info.version()).name);
+  ref.onDispose(client.close);
+  return client;
 });
 
 /// A search field with live results (synced lyrics only) that waits
-/// [debounce] after the last key; pops with the chosen song.
-class LyricsSearchSheet extends ConsumerStatefulWidget {
-  const LyricsSearchSheet({super.key});
+/// [debounce] after the last key. Once a song is [selected] it shows only
+/// that song, with a button to search again ([onSelected] with null).
+class LyricsSearchField extends ConsumerStatefulWidget {
+  const LyricsSearchField({
+    required this.selected,
+    required this.onSelected,
+    super.key,
+  });
 
   static const debounce = Duration(milliseconds: 400);
 
+  final LyricsMatch? selected;
+  final ValueChanged<LyricsMatch?> onSelected;
+
   @override
-  ConsumerState<LyricsSearchSheet> createState() => _LyricsSearchSheetState();
+  ConsumerState<LyricsSearchField> createState() => _LyricsSearchFieldState();
 }
 
-class _LyricsSearchSheetState extends ConsumerState<LyricsSearchSheet> {
+class _LyricsSearchFieldState extends ConsumerState<LyricsSearchField> {
   Timer? _timer;
   int _query = 0;
   bool _loading = false;
@@ -48,7 +58,7 @@ class _LyricsSearchSheetState extends ConsumerState<LyricsSearchSheet> {
       });
       return;
     }
-    _timer = Timer(LyricsSearchSheet.debounce, () => _search(query));
+    _timer = Timer(LyricsSearchField.debounce, () => _search(query));
   }
 
   Future<void> _search(String query) async {
@@ -82,69 +92,66 @@ class _LyricsSearchSheetState extends ConsumerState<LyricsSearchSheet> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.only(
-          left: 16,
-          right: 16,
-          bottom: MediaQuery.viewInsetsOf(context).bottom + 8,
+    if (widget.selected case final match?) {
+      return ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.lyrics_outlined),
+        title: Text(match.track, maxLines: 1),
+        subtitle: Text(_subtitle(match), maxLines: 1),
+        trailing: IconButton(
+          tooltip: 'Buscar otra',
+          icon: const Icon(Icons.close),
+          onPressed: () => widget.onSelected(null),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextField(
-              autofocus: true,
-              textInputAction: TextInputAction.search,
-              decoration: InputDecoration(
-                hintText: 'Canción o artista',
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: _loading
-                    ? const Padding(
-                        padding: EdgeInsets.all(14),
-                        child: SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                      )
-                    : null,
-              ),
-              onChanged: _changed,
-            ),
-            const SizedBox(height: 8),
-            if (_message case final message?)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                child: Text(
-                  message,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: scheme.onSurfaceVariant),
-                ),
-              ),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 320),
-              child: ListView.builder(
-                shrinkWrap: true,
-                itemCount: _results.length,
-                itemBuilder: (context, i) {
-                  final match = _results[i];
-                  return ListTile(
-                    leading: const Icon(Icons.lyrics_outlined),
-                    title: Text(match.track, maxLines: 1),
-                    subtitle: Text(
-                      '${match.artist} · ${_duration(match.durationSeconds)}',
-                      maxLines: 1,
+      );
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
+            hintText: 'Canción o artista',
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: _loading
+                ? const Padding(
+                    padding: EdgeInsets.all(14),
+                    child: SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
                     ),
-                    onTap: () => Navigator.pop(context, match),
-                  );
-                },
-              ),
-            ),
-          ],
+                  )
+                : null,
+          ),
+          onChanged: _changed,
         ),
-      ),
+        if (_message case final message?)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Text(
+              message,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+          ),
+        for (final match in _results.take(_shown))
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.lyrics_outlined),
+            title: Text(match.track, maxLines: 1),
+            subtitle: Text(_subtitle(match), maxLines: 1),
+            onTap: () => widget.onSelected(match),
+          ),
+      ],
     );
   }
+
+  /// Results listed at once; the panel scrolls.
+  static const _shown = 8;
+
+  static String _subtitle(LyricsMatch match) =>
+      '${match.artist} · ${_duration(match.durationSeconds)}';
 
   static String _duration(double seconds) {
     final total = seconds.round();

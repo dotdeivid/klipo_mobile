@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../projects/application/projects_controller.dart';
@@ -485,8 +483,8 @@ class EditorController extends Notifier<EditorState> {
   }
 
   /// Adds [audio] at [startUs] (see [AudioEdits.addAudioAt]) and an
-  /// overlay with [content] over the span where the audio lands, cut to the
-  /// video's end; selects the overlay and returns its id. One history step.
+  /// overlay with [content] over the whole span where the audio lands (what
+  /// passes the video's end is not exported); selects the overlay and returns its id. One history step.
   /// Null, changing nothing, while a trim is in progress or when the audio
   /// would land at or past the video's end.
   String? addAudioWithOverlay(
@@ -498,17 +496,13 @@ class EditorController extends Notifier<EditorState> {
     final withAudio = state.project.addAudioAt(audio, startUs);
     final placed = withAudio.audios.firstWhere((a) => a.id == audio.id);
     if (placed.timelineStartUs >= withAudio.durationUs) return null;
-    final endUs = math.min(
-      placed.timelineStartUs + placed.durationUs,
-      withAudio.durationUs,
-    );
     final id = newClipId();
     state = EditorState(
       history: state.history.commit(
         withAudio.addOverlay(
           content,
           startUs: placed.timelineStartUs,
-          durationUs: endUs - placed.timelineStartUs,
+          durationUs: placed.durationUs,
           newId: () => id,
         ),
       ),

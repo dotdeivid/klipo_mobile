@@ -1,5 +1,6 @@
 // Optional feature module: animations over the video, starting with synced
-// lyrics searched on lrclib.net ("Animación" button).
+// lyrics searched on lrclib.net ("Animación" button), and text for a chosen
+// audio: its lyrics or a plain text (uses the text_overlay module's sheet).
 //
 // The core only knows the `KlipoFeature` contributions (lib/core/features/).
 // To remove this module: delete this folder and its entry in lib/main.dart.
@@ -11,15 +12,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/features/klipo_feature.dart';
 import '../../editor/application/editor_controller.dart';
 import '../../editor/application/playback_controller.dart';
-import '../../editor/domain/lyrics.dart';
+import '../../editor/domain/clip.dart';
 import '../../editor/domain/overlay.dart';
-import '../../editor/presentation/audio_picker.dart';
 import '../../editor/presentation/editor_actions.dart';
 import '../../editor/presentation/widgets/editor_panel.dart';
+import '../text_overlay/text_overlay.dart';
 import 'animation_panel.dart';
-import 'lrclib_client.dart';
-import 'lyrics_search_sheet.dart';
-import 'lyrics_style_preview.dart';
 
 final lyricsFeature = KlipoFeature(
   id: 'lyrics',
@@ -31,70 +29,126 @@ final lyricsFeature = KlipoFeature(
       placements: const {EditorContext.idle: 35},
       onPressed: (context, ref, _) => addAnimation(context, ref),
     ),
+    EditorTool(
+      id: 'audio_text',
+      icon: Icons.lyrics_outlined,
+      label: 'Texto',
+      placements: const {EditorContext.audio: 35},
+      onPressed: (context, ref, tool) {
+        if (tool.clip case final audio?) addTextToAudio(context, ref, audio);
+      },
+    ),
   ],
 );
 
-/// One tile per lyrics style; the names stay in English.
-final _lyricsOptions = [
-  for (final style in LyricsStyle.values)
-    AnimationOption(
-      id: style.name,
-      label: switch (style) {
-        LyricsStyle.block => 'Block',
-        LyricsStyle.typewriter => 'Typewriter',
-        LyricsStyle.teleprompter => 'Teleprompter',
-        LyricsStyle.wheel => 'Wheel',
-      },
-      preview: (_) => LyricsStylePreview(style: style),
-      needsInternet: true,
-    ),
-];
-
-/// Opens the animations; a lyrics style searches a song, asks for
-/// its audio and adds both at the playhead, the audio in the audio row and
+/// Opens the animations panel; with a lyrics style, a song and its audio
+/// chosen there, adds both at the playhead: the audio in the audio row and
 /// the lyrics over the same span. The lyrics follow the audio, so they are
 /// synced by moving it.
 Future<void> addAnimation(BuildContext context, WidgetRef ref) async {
   await ref.read(playbackProvider.notifier).pause();
   if (!context.mounted) return;
-  final online = await ref.read(lyricsSearchProvider).reachable();
-  if (!context.mounted) return;
-  final option = await showEditorPanel<AnimationOption>(
-    context,
-    builder: (panel) => AnimationPanel(
-      options: _lyricsOptions,
-      online: online,
-      onOffline: () =>
-          showEditorMessage(context, 'Necesitás conexión a internet'),
-    ),
-  );
-  if (option == null || !context.mounted) return;
-  final match = await showEditorPanel<LyricsMatch>(
-    context,
-    isScrollControlled: true,
-    builder: (_) => const LyricsSearchSheet(),
-  );
-  if (match == null || !context.mounted) return;
-  showEditorMessage(context, 'Elegí el audio de "${match.track}"');
-  final audios = await pickAudios(context, ref);
-  if (audios == null || audios.isEmpty || !context.mounted) return;
-  final audio = audios.first;
-  final style = LyricsStyle.values.byName(option.id);
+  final choice = await _chooseLyrics(context, ref);
+  if (choice == null || !context.mounted) return;
   final added = ref
       .read(editorProvider.notifier)
       .addAudioWithOverlay(
-        audio,
-        LyricsContent(
-          lrc: match.lrc,
-          style: style,
-          font: LyricsContent.fontFor(style),
-          sizeFraction: LyricsContent.sizeFor(style),
-          songOffsetUs: audio.startUs,
-          audioId: audio.id,
-        ),
+        choice.audio,
+        _lyricsOf(choice),
         startUs: ref.read(playbackPositionProvider),
       );
   if (added == null) {
     showEditorMessage(context, 'Mové el cursor antes del final del video.');
   }
+}
+
+/// Offers, for [audio] already on the timeline, its synced lyrics or a
+/// plain text, both from where the audio starts: the lyrics last as long as
+/// the audio (what passes the video's end shows dimmed, not exported); the
+/// text, the default overlay length.
+Future<void> addTextToAudio(
+  BuildContext context,
+  WidgetRef ref,
+  Clip audio,
+) async {
+  await ref.read(playbackProvider.notifier).pause();
+  if (!context.mounted) return;
+  final videoUs = ref.read(editorProvider).project.durationUs;
+  if (audio.timelineStartUs >= videoUs) {
+    showEditorMessage(
+      context,
+      'Ese audio empieza después del final del video.',
+    );
+    return;
+  }
+  final kind = await showEditorPanel<_AudioText>(
+    context,
+    builder: (panel) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: const Icon(Icons.lyrics_outlined),
+            title: const Text('Letra sincronizada'),
+            subtitle: const Text('Buscá la letra de la canción'),
+            onTap: () => Navigator.pop(panel, _AudioText.lyrics),
+          ),
+          ListTile(
+            leading: const Icon(Icons.title),
+            title: const Text('Texto'),
+            subtitle: const Text('Escribí o pegá un texto'),
+            onTap: () => Navigator.pop(panel, _AudioText.text),
+          ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    ),
+  );
+  if (kind == null || !context.mounted) return;
+  switch (kind) {
+    case _AudioText.text:
+      await addTextOverlay(context, ref, startUs: audio.timelineStartUs);
+    case _AudioText.lyrics:
+      final choice = await _chooseLyrics(context, ref, audio: audio);
+      if (choice == null) return;
+      ref
+          .read(editorProvider.notifier)
+          .addOverlay(
+            _lyricsOf(choice),
+            startUs: audio.timelineStartUs,
+            durationUs: audio.durationUs,
+          );
+  }
+}
+
+enum _AudioText { lyrics, text }
+
+/// The animation panel (for [audio] when it is already placed).
+Future<LyricsChoice?> _chooseLyrics(
+  BuildContext context,
+  WidgetRef ref, {
+  Clip? audio,
+}) async {
+  return showEditorPanel<LyricsChoice>(
+    context,
+    isScrollControlled: true,
+    builder: (panel) => AnimationPanel(
+      audio: audio,
+      onOffline: () =>
+          showEditorMessage(context, 'Necesitás conexión a internet'),
+    ),
+  );
+}
+
+/// Lyrics of the chosen song in the chosen style, following its audio.
+LyricsContent _lyricsOf(LyricsChoice choice) {
+  final (:style, :match, :audio) = choice;
+  return LyricsContent(
+    lrc: match.lrc,
+    style: style,
+    font: LyricsContent.fontFor(style),
+    sizeFraction: LyricsContent.sizeFor(style),
+    songOffsetUs: audio.startUs,
+    audioId: audio.id,
+  );
 }
