@@ -18,7 +18,19 @@ class RowMoveGesture {
   /// Where the piece ends up on drop, once neighbours are pushed aside.
   int landingUs = 0;
 
+  /// The point the piece is snapped to now; null when it moves freely.
+  int? snappedToUs;
+
   bool get active => pieceId != null;
+
+  /// Records the point the piece is snapped to now and tells whether it has
+  /// just locked onto it (it was free or on another point): the moment to
+  /// give feedback, once per lock.
+  bool lockOnto(int? pointUs) {
+    final locked = pointUs != null && pointUs != snappedToUs;
+    snappedToUs = pointUs;
+    return locked;
+  }
 
   void begin({
     required String id,
@@ -33,12 +45,14 @@ class RowMoveGesture {
     this.fingerX = fingerX;
     startUs = pieceStartUs;
     landingUs = pieceStartUs;
+    snappedToUs = null;
   }
 
   /// Timeline start of a piece of [durationUs] held at [grabUs] with the
   /// finger at [fingerUs]: never before 0, and its start or end snapped to a
   /// point of [snapPointsUs] closer than [radiusUs] (the nearest wins).
-  static int startAt({
+  /// [snappedToUs] is that point, or null when the piece moves freely.
+  static ({int startUs, int? snappedToUs}) startAt({
     required int fingerUs,
     required int grabUs,
     required int durationUs,
@@ -47,16 +61,18 @@ class RowMoveGesture {
   }) {
     final free = math.max(0, fingerUs - grabUs);
     var best = free;
+    int? snappedTo;
     var bestDistance = radiusUs + 1;
     for (final point in snapPointsUs) {
       for (final candidate in [point, point - durationUs]) {
         final distance = (candidate - free).abs();
         if (candidate >= 0 && distance < bestDistance) {
           best = candidate;
+          snappedTo = point;
           bestDistance = distance;
         }
       }
     }
-    return best;
+    return (startUs: best, snappedToUs: snappedTo);
   }
 }

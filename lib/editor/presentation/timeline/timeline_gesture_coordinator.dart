@@ -11,6 +11,7 @@ import '../../application/playback_controller.dart';
 import '../../application/reorder_controller.dart';
 import '../../domain/project.dart';
 import '../../domain/project_edits.dart';
+import '../../domain/timeline_snapping.dart';
 import 'timeline_constants.dart';
 import 'timeline_layout.dart';
 import 'timeline_reorder_gesture.dart';
@@ -26,7 +27,7 @@ typedef RowPiece = ({String id, int durationUs, int startUs});
 class RowMoveFlow {
   RowMoveFlow({
     required this.locate,
-    required this.snapPoints,
+    required this.rowEdges,
     required this.place,
     required this.commit,
   });
@@ -42,9 +43,9 @@ class RowMoveFlow {
   )
   locate;
 
-  /// Edges worth snapping to, given the playhead position.
-  final List<int> Function(Project project, String id, int playheadUs)
-  snapPoints;
+  /// Edges of the row's other pieces, worth snapping to besides the shared
+  /// targets of [TimelineSnapping].
+  final Iterable<int> Function(Project project, String id) rowEdges;
 
   /// Where the piece is drawn and where it lands for a snapped [startUs].
   final ({int startUs, int landingUs}) Function(
@@ -85,11 +86,7 @@ class TimelineGestureCoordinator {
           startUs: audio.timelineStartUs,
         );
       },
-      snapPoints: (project, id, playheadUs) => [
-        playheadUs,
-        0,
-        for (var i = 0; i < project.clips.length; i++)
-          project.clipStartUs(i) + project.clips[i].durationUs,
+      rowEdges: (project, id) => [
         for (final other in project.audios)
           if (other.id != id) ...[
             other.timelineStartUs,
@@ -121,10 +118,7 @@ class TimelineGestureCoordinator {
           startUs: overlay.startUs,
         );
       },
-      snapPoints: (project, id, playheadUs) => [
-        playheadUs,
-        0,
-        project.durationUs,
+      rowEdges: (project, id) => [
         for (final other in project.overlays)
           if (other.id != id) ...[other.startUs, other.endUs],
       ],
@@ -356,7 +350,8 @@ class TimelineGestureCoordinator {
   }
 
   /// Places the held piece under the finger (snapped to the playhead, the
-  /// video's cuts and other pieces) and works out where it would land.
+  /// video's cuts and other pieces) and works out where it would land. A
+  /// light tick marks each time it locks onto a point.
   void _updateRowMove(RowMoveFlow flow) {
     final gesture = flow.gesture;
     final id = gesture.pieceId;
@@ -365,18 +360,19 @@ class TimelineGestureCoordinator {
     final pxPerUs = layout.pxPerUs;
     final fingerUs = (scroll.timelineX(Offset(gesture.fingerX, 0)) / pxPerUs)
         .round();
-    final start = RowMoveGesture.startAt(
+    final snapped = RowMoveGesture.startAt(
       fingerUs: fingerUs,
       grabUs: gesture.grabUs,
       durationUs: gesture.durationUs,
-      snapPointsUs: flow.snapPoints(
-        layout.project,
-        id,
-        (scroll.scrollPx.value / pxPerUs).round(),
+      snapPointsUs: TimelineSnapping.targetsUs(
+        project: layout.project,
+        playheadUs: (scroll.scrollPx.value / pxPerUs).round(),
+        rowEdgesUs: flow.rowEdges(layout.project, id),
       ),
-      radiusUs: (TimelineMetrics.audioSnapPx / pxPerUs).round(),
+      radiusUs: (TimelineMetrics.rowSnapPx / pxPerUs).round(),
     );
-    final placed = flow.place(layout.project, id, start);
+    if (gesture.lockOnto(snapped.snappedToUs)) HapticFeedback.selectionClick();
+    final placed = flow.place(layout.project, id, snapped.startUs);
     notify(() {
       gesture.startUs = placed.startUs;
       gesture.landingUs = placed.landingUs;
