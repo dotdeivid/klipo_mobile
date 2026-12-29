@@ -50,65 +50,95 @@ class _PreviewViewState extends ConsumerState<PreviewView> {
     });
     if (textureId == null || geometry == null) return const SizedBox.expand();
 
-    return Padding(
-      padding: const EdgeInsets.all(12),
-      child: Center(
-        child: AspectRatio(
-          aspectRatio: canvasAspectRatio,
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final size = box.biggest;
-              // A raw listener spots taps without joining the gesture arena,
-              // so it cannot delay the scale recognizer below.
-              return Listener(
-                behavior: HitTestBehavior.translucent,
-                onPointerDown: (event) => _tapDown(event),
-                onPointerMove: _tapMove,
-                onPointerUp: (event) => _tapUp(event, size),
-                onPointerCancel: (_) => _tapPointer = null,
-                child: GestureDetector(
-                  onScaleStart: (details) => _start(details, size),
-                  onScaleUpdate: (details) => _update(details, size),
-                  onScaleEnd: (_) => _end(),
-                  child: ClipRect(
-                    child: ColoredBox(
-                      color: Colors.black,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          PreviewVideo(
-                            textureId: textureId,
-                            geometry: geometry,
-                            transform: transform,
-                            canvas: size,
-                          ),
-                          OverlayLayer(canvas: size),
-                          for (final layer
-                              in ref
-                                  .watch(featureRegistryProvider)
-                                  .previewLayers)
-                            layer.builder(context, ref, size),
-                          if (snapped != null)
-                            IgnorePointer(
-                              child: CustomPaint(
-                                painter: _CenterGuidesPainter(
-                                  vertical: snapped.centeredHorizontally,
-                                  horizontal: snapped.centeredVertically,
-                                  color: Theme.of(context).colorScheme.primary,
+    // Taps around the canvas (its margin and letterbox) clear the selection.
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: _outsideDown,
+      onPointerUp: _outsideUp,
+      onPointerCancel: (_) => _outsidePointer = null,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Center(
+          child: AspectRatio(
+            aspectRatio: canvasAspectRatio,
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final size = box.biggest;
+                // A raw listener spots taps without joining the gesture arena,
+                // so it cannot delay the scale recognizer below.
+                return Listener(
+                  behavior: HitTestBehavior.translucent,
+                  onPointerDown: (event) => _tapDown(event),
+                  onPointerMove: _tapMove,
+                  onPointerUp: (event) => _tapUp(event, size),
+                  onPointerCancel: (_) => _tapPointer = null,
+                  child: GestureDetector(
+                    onScaleStart: (details) => _start(details, size),
+                    onScaleUpdate: (details) => _update(details, size),
+                    onScaleEnd: (_) => _end(),
+                    child: ClipRect(
+                      child: ColoredBox(
+                        color: Colors.black,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            PreviewVideo(
+                              textureId: textureId,
+                              geometry: geometry,
+                              transform: transform,
+                              canvas: size,
+                            ),
+                            OverlayLayer(canvas: size),
+                            for (final layer
+                                in ref
+                                    .watch(featureRegistryProvider)
+                                    .previewLayers)
+                              layer.builder(context, ref, size),
+                            if (snapped != null)
+                              IgnorePointer(
+                                child: CustomPaint(
+                                  painter: _CenterGuidesPainter(
+                                    vertical: snapped.centeredHorizontally,
+                                    horizontal: snapped.centeredVertically,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .primary,
+                                  ),
                                 ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ),
     );
+  }
+
+  /// The pointer of a tap that started outside the canvas.
+  int? _outsidePointer;
+  Offset _outsideFrom = Offset.zero;
+  DateTime _outsideAt = DateTime.now();
+
+  void _outsideDown(PointerDownEvent event) {
+    // The canvas listener sees its pointers first and claims them.
+    _outsidePointer = _tapPointer == null ? event.pointer : null;
+    _outsideFrom = event.localPosition;
+    _outsideAt = DateTime.now();
+  }
+
+  void _outsideUp(PointerUpEvent event) {
+    final isTap =
+        _outsidePointer == event.pointer &&
+        (event.localPosition - _outsideFrom).distance <= _tapSlop &&
+        DateTime.now().difference(_outsideAt) < _tapMax;
+    _outsidePointer = null;
+    if (isTap) ref.read(editorProvider.notifier).toggleSelection(null);
   }
 
   int? _tapPointer;
