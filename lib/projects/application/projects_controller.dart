@@ -1,20 +1,21 @@
-import 'dart:async';
 import 'dart:developer' as developer;
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/features/feature_registry.dart';
+import '../../core/async/fire_and_log.dart';
+import '../../core/features/contracts/feature_contracts.dart';
 import '../../editor/domain/project.dart';
 import '../../engine/engine_providers.dart';
 import '../data/project_repository.dart';
+import '../domain/open_project_files.dart';
 import '../domain/saved_project.dart';
 
 final projectRepositoryProvider = Provider<ProjectRepository>((ref) {
   final engine = ref.watch(projectStorageProvider);
   return ProjectRepository(
     () async => Directory(await engine.projectsDirectory()),
-    codecs: ref.watch(featureRegistryProvider).overlayKinds.codecs,
+    codecs: ref.watch(overlayCodecsProvider),
   );
 });
 
@@ -22,10 +23,11 @@ final projectRepositoryProvider = Provider<ProjectRepository>((ref) {
 class ProjectsController extends AsyncNotifier<List<SavedProject>> {
   @override
   Future<List<SavedProject>> build() async {
-    final projects = await ref.watch(projectRepositoryProvider).list();
+    final loaded = await ref.watch(projectRepositoryProvider).loadAll();
+    if (!ref.mounted) return loaded.projects;
     // Read when the app starts, before any project is open.
-    unawaited(_releaseUnusedAccess());
-    return projects;
+    fireAndLog(_releaseUnusedAccess(loaded.uris), 'Release unused access');
+    return loaded.projects;
   }
 
   Future<void> save(String id, Project project) async {
@@ -34,29 +36,47 @@ class ProjectsController extends AsyncNotifier<List<SavedProject>> {
       updatedAt: DateTime.now(),
       project: project,
     );
+    // Not before the initial load ends: it would overwrite this save.
+    await _loaded();
+    if (!ref.mounted) return;
     await ref.read(projectRepositoryProvider).save(saved);
-    final others = [
-      for (final item in state.value ?? const <SavedProject>[])
-        if (item.id != id) item,
-    ];
-    state = AsyncData([saved, ...others]);
+    if (!ref.mounted) return;
+    state = AsyncData([saved, ..._without(id)]);
   }
 
   Future<void> delete(String id) async {
+    await _loaded();
+    if (!ref.mounted) return;
     await ref.read(projectRepositoryProvider).delete(id);
-    state = AsyncData([
-      for (final item in state.value ?? const <SavedProject>[])
-        if (item.id != id) item,
-    ]);
-    unawaited(_releaseUnusedAccess());
+    if (!ref.mounted) return;
+    state = AsyncData(_without(id));
+    fireAndLog(_releaseUnusedAccess(), 'Release unused access');
   }
 
-  /// Gives back the read access to picked files, and deletes the saved freeze
-  /// frames, no saved project uses.
-  Future<void> _releaseUnusedAccess() async {
+  /// Completes when the initial load did, even if it failed.
+  Future<void> _loaded() async {
     try {
-      final uris = await ref.read(projectRepositoryProvider).sourceUris();
-      if (uris == null) return;
+      await future;
+    } on Object {
+      // The list starts empty; the error is already in the state.
+    }
+  }
+
+  List<SavedProject> _without(String id) => [
+    for (final item in state.value ?? const <SavedProject>[])
+      if (item.id != id) item,
+  ];
+
+  /// Gives back the read access to picked files, and deletes the saved freeze
+  /// frames, no saved project uses. The project open in the editor counts as
+  /// used: its debounced save may not have reached the disk yet. [saved] is
+  /// the files of the saved projects when the caller already read them.
+  Future<void> _releaseUnusedAccess([Set<String>? saved]) async {
+    try {
+      final onDisk =
+          saved ?? await ref.read(projectRepositoryProvider).sourceUris();
+      if (onDisk == null || !ref.mounted) return;
+      final uris = {...onDisk, ...ref.read(openProjectFilesProvider)()};
       await ref.read(mediaPickerProvider).keepReadAccessOnly(uris);
       // Freeze frames are private files: they go once no project uses them.
       await ref.read(projectStorageProvider).deleteUnusedFrames(uris);

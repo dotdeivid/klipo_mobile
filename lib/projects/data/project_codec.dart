@@ -4,7 +4,7 @@ import '../../editor/domain/project.dart';
 import '../domain/saved_project.dart';
 import 'clip_codec.dart';
 import 'overlay_codec.dart';
-import 'overlay_content_codec.dart';
+import '../../core/features/contracts/overlay_content_codec.dart';
 
 /// JSON form of a [SavedProject]. Bump [version] when the shape changes and
 /// keep reading the older ones.
@@ -86,12 +86,12 @@ abstract final class ProjectCodec {
 
   /// Audios before version 5 have no start: they play back to back from 0.
   static List<AudioClip> _decodeAudios(List<Object?> json) {
-    var endUs = 0;
+    var end = TimelineUs.zero;
     return [
       for (final audio in json.cast<Map<String, Object?>>())
         () {
-          final decoded = ClipCodec.decodeAudio(audio, defaultStartUs: endUs);
-          endUs = decoded.timelineStartUs + decoded.durationUs;
+          final decoded = ClipCodec.decodeAudio(audio, defaultStartUs: end);
+          end = decoded.timelineStartUs + decoded.durationUs;
           return decoded;
         }(),
     ];

@@ -32,18 +32,19 @@ abstract final class ClipCodec {
     ..._encodeSpan(clip),
     'sourceAspectRatio': _audioAspectRatio,
     if (clip.name != null) 'name': clip.name,
-    if (clip.timelineStartUs != 0) 'timelineStartUs': clip.timelineStartUs,
+    if (!clip.timelineStartUs.isZero)
+      'timelineStartUs': clip.timelineStartUs.us,
     'transform': ClipTransformCodec.encode(ClipTransform.identity),
   };
 
   static VisualClip decodeVisual(Map<String, Object?> json) => VisualClip(
     id: json['id'] as String,
     sourceUri: json['sourceUri'] as String,
-    sourceDurationUs: json['sourceDurationUs'] as int,
-    startUs: json['startUs'] as int,
-    endUs: json['endUs'] as int,
-    limitStartUs: json['limitStartUs'] as int,
-    limitEndUs: json['limitEndUs'] as int,
+    sourceDurationUs: SourceUs(json['sourceDurationUs'] as int),
+    startUs: SourceUs(json['startUs'] as int),
+    endUs: SourceUs(json['endUs'] as int),
+    limitStartUs: SourceUs(json['limitStartUs'] as int),
+    limitEndUs: SourceUs(json['limitEndUs'] as int),
     volume: _volume(json),
     fades: ClipFadesCodec.decode(json),
     speed: ClipSpeedCodec.decode(json),
@@ -61,30 +62,32 @@ abstract final class ClipCodec {
   /// saved before audios had one).
   static AudioClip decodeAudio(
     Map<String, Object?> json, {
-    required int defaultStartUs,
+    required TimelineUs defaultStartUs,
   }) => AudioClip(
     id: json['id'] as String,
     sourceUri: json['sourceUri'] as String,
-    sourceDurationUs: json['sourceDurationUs'] as int,
-    startUs: json['startUs'] as int,
-    endUs: json['endUs'] as int,
-    limitStartUs: json['limitStartUs'] as int,
-    limitEndUs: json['limitEndUs'] as int,
+    sourceDurationUs: SourceUs(json['sourceDurationUs'] as int),
+    startUs: SourceUs(json['startUs'] as int),
+    endUs: SourceUs(json['endUs'] as int),
+    limitStartUs: SourceUs(json['limitStartUs'] as int),
+    limitEndUs: SourceUs(json['limitEndUs'] as int),
     volume: _volume(json),
     fades: ClipFadesCodec.decode(json),
     speed: ClipSpeedCodec.decode(json),
     name: json['name'] as String?,
-    timelineStartUs: json['timelineStartUs'] as int? ?? defaultStartUs,
+    timelineStartUs: TimelineUs(
+      json['timelineStartUs'] as int? ?? defaultStartUs.us,
+    ),
   );
 
   static Map<String, Object?> _encodeSpan(Clip clip) => {
     'id': clip.id,
     'sourceUri': clip.sourceUri,
-    'sourceDurationUs': clip.sourceDurationUs,
-    'startUs': clip.startUs,
-    'endUs': clip.endUs,
-    'limitStartUs': clip.limitStartUs,
-    'limitEndUs': clip.limitEndUs,
+    'sourceDurationUs': clip.sourceDurationUs.us,
+    'startUs': clip.startUs.us,
+    'endUs': clip.endUs.us,
+    'limitStartUs': clip.limitStartUs.us,
+    'limitEndUs': clip.limitEndUs.us,
     'volume': clip.volume,
     ...ClipFadesCodec.encode(clip.fades),
     ...ClipSpeedCodec.encode(clip.speed),
