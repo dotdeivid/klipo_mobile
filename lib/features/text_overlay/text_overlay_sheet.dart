@@ -81,22 +81,35 @@ class _TextOverlaySheet extends StatefulWidget {
 class _TextOverlaySheetState extends State<_TextOverlaySheet> {
   late final TextEditingController _text = TextEditingController(
     text: widget.initial?.text ?? '',
-  )..addListener(() => setState(() {}));
+  )..addListener(_publish);
   late TextContent _style = widget.initial ?? const TextContent(text: '');
   late OverlayFontGroup _group = _style.font.group;
+
+  /// The content as edited; only the preview and the "Listo" button listen,
+  /// so a keystroke does not rebuild the whole panel.
+  late final ValueNotifier<TextContent> _content = ValueNotifier(_current);
 
   @override
   void dispose() {
     _text.dispose();
+    _content.dispose();
     super.dispose();
   }
 
-  TextContent get _content => _style.copyWith(text: _text.text);
+  TextContent get _current => _style.copyWith(text: _text.text);
 
-  @override
-  void setState(VoidCallback fn) {
-    super.setState(fn);
-    widget.onChanged?.call(_content);
+  /// Tells the listeners and the `onChanged` callback about an edit.
+  void _publish() {
+    final content = _current;
+    if (content == _content.value) return;
+    _content.value = content;
+    widget.onChanged?.call(content);
+  }
+
+  /// Applies a change of style: it rebuilds the controls that show it.
+  void _restyle(TextContent style) {
+    setState(() => _style = style);
+    _publish();
   }
 
   @override
@@ -120,7 +133,10 @@ class _TextOverlaySheetState extends State<_TextOverlaySheet> {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 12),
-              _Preview(content: _content),
+              ValueListenableBuilder(
+                valueListenable: _content,
+                builder: (_, content, _) => _Preview(content: content),
+              ),
               const SizedBox(height: 12),
               TextField(
                 controller: _text,
@@ -157,9 +173,8 @@ class _TextOverlaySheetState extends State<_TextOverlaySheet> {
                           style: TextStyle(fontFamily: font.family),
                         ),
                         selected: _style.font == font,
-                        onSelected: (_) => setState(
-                          () => _style = _style.copyWith(font: font),
-                        ),
+                        onSelected: (_) =>
+                            _restyle(_style.copyWith(font: font)),
                       ),
                 ],
               ),
@@ -171,9 +186,8 @@ class _TextOverlaySheetState extends State<_TextOverlaySheet> {
                       value: _style.sizeFraction.clamp(_minSize, _maxSize),
                       min: _minSize,
                       max: _maxSize,
-                      onChanged: (value) => setState(
-                        () => _style = _style.copyWith(sizeFraction: value),
-                      ),
+                      onChanged: (value) =>
+                          _restyle(_style.copyWith(sizeFraction: value)),
                     ),
                   ),
                 ],
@@ -183,8 +197,7 @@ class _TextOverlaySheetState extends State<_TextOverlaySheet> {
               _Swatches(
                 colors: _textColors,
                 selected: _style.color,
-                onSelected: (color) =>
-                    setState(() => _style = _style.copyWith(color: color)),
+                onSelected: (color) => _restyle(_style.copyWith(color: color)),
               ),
               const SizedBox(height: 12),
               Text('Fondo', style: Theme.of(context).textTheme.labelLarge),
@@ -192,8 +205,8 @@ class _TextOverlaySheetState extends State<_TextOverlaySheet> {
               _Swatches(
                 colors: _backgroundColors,
                 selected: _style.background,
-                onSelected: (color) => setState(
-                  () => _style = color == null
+                onSelected: (color) => _restyle(
+                  color == null
                       ? _style.copyWith(clearBackground: true)
                       : _style.copyWith(background: color),
                 ),
@@ -202,11 +215,14 @@ class _TextOverlaySheetState extends State<_TextOverlaySheet> {
               const SizedBox(height: 16),
               Align(
                 alignment: Alignment.centerRight,
-                child: FilledButton(
-                  onPressed: _text.text.trim().isEmpty
-                      ? null
-                      : () => Navigator.pop(context, _content),
-                  child: const Text('Listo'),
+                child: ValueListenableBuilder(
+                  valueListenable: _content,
+                  builder: (context, content, _) => FilledButton(
+                    onPressed: content.text.trim().isEmpty
+                        ? null
+                        : () => Navigator.pop(context, content),
+                    child: const Text('Listo'),
+                  ),
                 ),
               ),
             ],

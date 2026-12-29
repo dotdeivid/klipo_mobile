@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../editor/application/editor_controller.dart';
 import '../../editor/application/playback_controller.dart';
+import '../../editor/domain/media_time.dart';
 import '../../editor/presentation/widgets/editor_panel.dart';
+import '../../editor/presentation/widgets/sheet_scaffold.dart';
 import 'voiceover_ports.dart';
 import 'voiceover_session.dart';
 
@@ -40,10 +42,10 @@ class EditorVoiceoverPlayback implements VoiceoverPlayback {
   PlaybackController get _controller => _ref.read(playbackProvider.notifier);
 
   @override
-  int get positionUs => _ref.read(playbackPositionProvider);
+  TimelineUs get positionUs => _ref.read(playbackPositionProvider);
 
   @override
-  int get videoEndUs => _ref.read(editorProvider).project.durationUs;
+  TimelineUs get videoEndUs => _ref.read(editorProvider).project.durationUs;
 
   @override
   Stream<void> get stopped => _stopped.stream;
@@ -70,7 +72,7 @@ class EditorVoiceoverPlayback implements VoiceoverPlayback {
   void silence() => _controller.silencePreview();
 
   @override
-  void restoreSound() => _controller.restoreVolume();
+  void restoreSound() => _controller.restorePreview();
 
   void dispose() {
     _subscription.close();
@@ -101,7 +103,7 @@ class _VoiceoverPanelState extends ConsumerState<_VoiceoverPanel> {
       audioNames: () =>
           ref.read(editorProvider).project.audios.map((a) => a.name),
       onRecorded: (clip, startUs) =>
-          ref.read(editorProvider.notifier).addAudioAt(clip, startUs),
+          ref.read(editorProvider.notifier).audios.addAudioAt(clip, startUs),
     )..addListener(_onChanged);
   }
 
@@ -122,23 +124,24 @@ class _VoiceoverPanelState extends ConsumerState<_VoiceoverPanel> {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-        child: ValueListenableBuilder<VoiceoverState>(
-          valueListenable: _session,
-          builder: (context, state, _) => _Body(
-            state: state,
-            startUs: _session.startUs,
-            onStart: _session.start,
-            onStop: _session.stop,
-            onCancel: () async {
-              await _session.cancel();
-            },
-            onOpenSettings: _session.openSettings,
+    return SheetScaffold(
+      children: [
+        Center(
+          child: ValueListenableBuilder<VoiceoverState>(
+            valueListenable: _session,
+            builder: (context, state, _) => _Body(
+              state: state,
+              startUs: _session.startUs,
+              onStart: _session.start,
+              onStop: _session.stop,
+              onCancel: () async {
+                await _session.cancel();
+              },
+              onOpenSettings: _session.openSettings,
+            ),
           ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -154,7 +157,7 @@ class _Body extends StatelessWidget {
   });
 
   final VoiceoverState state;
-  final int startUs;
+  final TimelineUs startUs;
   final VoidCallback onStart;
   final VoidCallback onStop;
   final VoidCallback onCancel;
@@ -230,15 +233,12 @@ class _Body extends StatelessWidget {
 class _Elapsed extends ConsumerWidget {
   const _Elapsed({required this.startUs});
 
-  final int startUs;
+  final TimelineUs startUs;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final us = (ref.watch(playbackPositionProvider) - startUs).clamp(
-      0,
-      1 << 60,
-    );
-    final seconds = us ~/ 1000000;
+    final elapsed = ref.watch(playbackPositionProvider) - startUs;
+    final seconds = elapsed.max(TimelineUs.zero).us ~/ 1000000;
     final text =
         '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
     return Row(

@@ -9,6 +9,8 @@ import '../../editor/domain/clip.dart';
 import '../../editor/domain/project_edits.dart';
 import '../../editor/presentation/widgets/choice_tile.dart';
 import '../../editor/presentation/widgets/editor_panel.dart';
+import '../../editor/presentation/widgets/live_preview_draft.dart';
+import '../../editor/presentation/widgets/sheet_scaffold.dart';
 
 /// Lets the user choose the transition from clip [clipId] into the next one
 /// and how long it lasts. Every change is applied at once.
@@ -42,18 +44,26 @@ class _TransitionSheet extends ConsumerStatefulWidget {
   ConsumerState<_TransitionSheet> createState() => _TransitionSheetState();
 }
 
-class _TransitionSheetState extends ConsumerState<_TransitionSheet> {
-  /// Duration shown while the slider is dragged; committed on release.
-  int? _dragging;
-
+class _TransitionSheetState extends ConsumerState<_TransitionSheet>
+    with LivePreviewDraft<_TransitionSheet, int> {
   late final PlaybackController _playback = ref.read(playbackProvider.notifier);
 
+  /// Previews the transition of the clip with [durationUs].
   @override
-  void dispose() {
-    // Dismissed mid-drag: nothing was committed, so go back to the project.
-    if (_dragging != null) _playback.restorePreview();
-    super.dispose();
+  void preview(int durationUs) {
+    final project = ref.read(editorProvider).project;
+    final transition = project.findVisual(widget.clipId)?.transition;
+    if (transition == null) return;
+    _playback.previewProject(
+      project.setTransition(
+        widget.clipId,
+        transition.copyWith(durationUs: durationUs),
+      ),
+    );
   }
+
+  @override
+  void restore() => _playback.restorePreview();
 
   @override
   Widget build(BuildContext context) {
@@ -63,118 +73,85 @@ class _TransitionSheetState extends ConsumerState<_TransitionSheet> {
     final transition = project.clips[index].transition;
     final limitUs = project.transitionLimitAt(index) ~/ _stepUs * _stepUs;
     final editor = ref.read(editorProvider.notifier);
-    final durationUs = _dragging ?? transition?.durationUs ?? 0;
+    final durationUs = draft ?? transition?.durationUs ?? 0;
 
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-        // Full width, so the content hugs the left edge in every state.
-        child: SizedBox(
-          width: double.infinity,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Transición',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  ChoiceTile(
-                    label: 'Ninguna',
-                    selected: transition == null,
-                    onTap: () {
-                      setState(() => _dragging = null);
-                      editor.setTransition(widget.clipId, null);
-                    },
-                  ),
-                  for (final (type, label) in _types)
-                    ChoiceTile(
-                      label: label,
-                      selected: transition?.type == type,
-                      onTap: limitUs < minTransitionUs
-                          ? null
-                          : () => editor.setTransition(
-                              widget.clipId,
-                              ClipTransition(
-                                type: type,
-                                durationUs:
-                                    transition?.durationUs ??
-                                    _defaultFor(limitUs),
-                              ),
-                            ),
-                    ),
-                ],
-              ),
-              if (limitUs < minTransitionUs)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text(
-                    'Los clips son demasiado cortos',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-              if (transition != null && limitUs > minTransitionUs) ...[
-                const SizedBox(height: 12),
-                Text(
-                  'Duración',
-                  style: Theme.of(context).textTheme.labelMedium,
-                ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Slider(
-                        value: durationUs
-                            .clamp(minTransitionUs, limitUs)
-                            .toDouble(),
-                        min: minTransitionUs.toDouble(),
-                        max: limitUs.toDouble(),
-                        divisions: (limitUs - minTransitionUs) ~/ _stepUs,
-                        label: formatSeconds(durationUs),
-                        onChanged: (value) {
-                          setState(() => _dragging = value.round());
-                          _playback.previewProject(
-                            project.setTransition(
-                              widget.clipId,
-                              transition.copyWith(durationUs: value.round()),
-                            ),
-                          );
-                        },
-                        onChangeEnd: (value) {
-                          setState(() => _dragging = null);
-                          editor.setTransition(
-                            widget.clipId,
-                            transition.copyWith(durationUs: value.round()),
-                          );
-                        },
-                      ),
-                    ),
-                    SizedBox(
-                      width: 48,
-                      child: Text(
-                        formatSeconds(durationUs),
-                        textAlign: TextAlign.end,
-                        style: const TextStyle(
-                          fontFeatures: [FontFeature.tabularFigures()],
+    return SheetScaffold(
+      title: 'Transición',
+      headerGap: 12,
+      children: [
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            ChoiceTile(
+              label: 'Ninguna',
+              selected: transition == null,
+              onTap: () =>
+                  commit(() => editor.clips.setTransition(widget.clipId, null)),
+            ),
+            for (final (type, label) in _types)
+              ChoiceTile(
+                label: label,
+                selected: transition?.type == type,
+                onTap: limitUs < minTransitionUs
+                    ? null
+                    : () => editor.clips.setTransition(
+                        widget.clipId,
+                        ClipTransition(
+                          type: type,
+                          durationUs:
+                              transition?.durationUs ?? _defaultFor(limitUs),
                         ),
                       ),
+              ),
+          ],
+        ),
+        if (limitUs < minTransitionUs)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(
+              'Los clips son demasiado cortos',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+        if (transition != null && limitUs > minTransitionUs) ...[
+          const SizedBox(height: 12),
+          Text('Duración', style: Theme.of(context).textTheme.labelMedium),
+          Row(
+            children: [
+              Expanded(
+                child: Slider(
+                  value: durationUs.clamp(minTransitionUs, limitUs).toDouble(),
+                  min: minTransitionUs.toDouble(),
+                  max: limitUs.toDouble(),
+                  divisions: (limitUs - minTransitionUs) ~/ _stepUs,
+                  label: formatSeconds(durationUs),
+                  onChanged: (value) => update(value.round()),
+                  onChangeEnd: (value) => commit(
+                    () => editor.clips.setTransition(
+                      widget.clipId,
+                      transition.copyWith(durationUs: value.round()),
                     ),
-                  ],
+                  ),
                 ),
-              ],
+              ),
+              SizedBox(
+                width: 48,
+                child: Text(
+                  formatSeconds(durationUs),
+                  textAlign: TextAlign.end,
+                  style: const TextStyle(
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
             ],
           ),
-        ),
-      ),
+        ],
+      ],
     );
   }
 
   /// One second, or what fits.
   static int _defaultFor(int limitUs) => limitUs < 1000000 ? limitUs : 1000000;
-
-  /// "0,5 s".
 }
