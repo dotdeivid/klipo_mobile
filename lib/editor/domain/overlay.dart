@@ -139,8 +139,9 @@ class ImageContent extends OverlayContent {
   int get hashCode => Object.hash(sourceUri, aspectRatio);
 }
 
-/// Lyrics read from [lrc], animated by [style]. [songOffsetUs] is the song
-/// time shown at the overlay's start. Text is drawn uppercase and bold with
+/// Lyrics read from [lrc], animated by [style], in sync with audio
+/// [audioId] or, without it, showing song time [songOffsetUs] at the
+/// overlay's start (see [LyricsClock]). Text is drawn uppercase and bold with
 /// [font], [sizeFraction] of the canvas height and [color] (ARGB), in rows
 /// at most [widthEms] font sizes wide.
 class LyricsContent extends OverlayContent {
@@ -151,6 +152,7 @@ class LyricsContent extends OverlayContent {
     this.sizeFraction = defaultSizeFraction,
     this.color = 0xFFFFFFFF,
     this.songOffsetUs = 0,
+    this.audioId,
   });
 
   /// A copy that reuses the already parsed [lines] of the same [lrc].
@@ -161,6 +163,7 @@ class LyricsContent extends OverlayContent {
     required this.sizeFraction,
     required this.color,
     required this.songOffsetUs,
+    required this.audioId,
   }) : lrc = from.lrc,
        _parsed = from.lines;
 
@@ -175,6 +178,9 @@ class LyricsContent extends OverlayContent {
   final double sizeFraction;
   final int color;
   final int songOffsetUs;
+
+  /// The audio of the song: the lyrics follow it (see [LyricsClock]).
+  final String? audioId;
 
   List<LyricLine>? _parsed;
 
@@ -192,6 +198,7 @@ class LyricsContent extends OverlayContent {
     double? sizeFraction,
     int? color,
     int? songOffsetUs,
+    String? audioId,
   }) => lrc != null && lrc != this.lrc
       ? LyricsContent(
           lrc: lrc,
@@ -200,6 +207,7 @@ class LyricsContent extends OverlayContent {
           sizeFraction: sizeFraction ?? this.sizeFraction,
           color: color ?? this.color,
           songOffsetUs: songOffsetUs ?? this.songOffsetUs,
+          audioId: audioId ?? this.audioId,
         )
       : LyricsContent._sameLrc(
           this,
@@ -208,6 +216,7 @@ class LyricsContent extends OverlayContent {
           sizeFraction: sizeFraction ?? this.sizeFraction,
           color: color ?? this.color,
           songOffsetUs: songOffsetUs ?? this.songOffsetUs,
+          audioId: audioId ?? this.audioId,
         );
 
   @override
@@ -218,11 +227,12 @@ class LyricsContent extends OverlayContent {
       other.font == font &&
       other.sizeFraction == sizeFraction &&
       other.color == color &&
-      other.songOffsetUs == songOffsetUs;
+      other.songOffsetUs == songOffsetUs &&
+      other.audioId == audioId;
 
   @override
   int get hashCode =>
-      Object.hash(lrc, style, font, sizeFraction, color, songOffsetUs);
+      Object.hash(lrc, style, font, sizeFraction, color, songOffsetUs, audioId);
 }
 
 /// Where an overlay sits on the canvas: its center as fractions of the canvas

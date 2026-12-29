@@ -1,7 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/editor/application/lyrics_frame.dart';
+import 'package:klipo_mobile/editor/domain/clip_speed.dart';
 import 'package:klipo_mobile/editor/domain/lyrics.dart';
 import 'package:klipo_mobile/editor/domain/overlay.dart';
+
+import '../../helpers/clip_faker.dart';
 
 void main() {
   test('lyrics frames reveal by the coarser granularity and fade in', () {
@@ -50,9 +53,29 @@ void main() {
       durationUs: 4000000,
     );
     expect(
-      lyricsFrameAt(overlay, overlay.content as LyricsContent, 6075000),
+      lyricsFrameAt(overlay, overlay.content as LyricsContent, 6075000, []),
       frame(1, whole, [0.5]),
       reason: 'timeline 6.075 s is song 3.075 s',
     );
+
+    // Linked to an audio, the lyrics follow it wherever it is moved,
+    // even partly before 0, at its speed.
+    final linked = content.copyWith(audioId: 'song');
+    final linkedOverlay = overlay.copyWith(content: linked);
+    for (final (audioStartUs, speed, timelineUs) in [
+      (2000000, 1.0, 5075000), // song 3.075 s
+      (-1000000, 1.0, 2075000),
+      (0, 2.0, 1537500), // twice as fast: 3.075 s of song in 1.5375 s
+    ]) {
+      final audio = fakeClip(id: 'song', sourceDurationUs: 20000000).copyWith(
+        timelineStartUs: audioStartUs,
+        speed: ClipSpeed(base: speed),
+      );
+      expect(
+        lyricsFrameAt(linkedOverlay, linked, timelineUs, [audio]),
+        frame(1, whole, [0.5]),
+        reason: 'audio at $audioStartUs, ${speed}x',
+      );
+    }
   });
 }

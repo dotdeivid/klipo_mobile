@@ -34,6 +34,7 @@ abstract final class OverlayCodec {
         :final sizeFraction,
         :final color,
         :final songOffsetUs,
+        :final audioId,
       ) =>
         {
           'type': 'lyrics',
@@ -43,6 +44,7 @@ abstract final class OverlayCodec {
           'sizeFraction': sizeFraction,
           'color': color,
           'songOffsetUs': songOffsetUs,
+          'audioId': ?audioId,
         },
       ImageContent(:final sourceUri, :final aspectRatio) => {
         'type': 'image',
@@ -71,6 +73,7 @@ abstract final class OverlayCodec {
         sizeFraction: (json['sizeFraction'] as num).toDouble(),
         color: json['color'] as int,
         songOffsetUs: json['songOffsetUs'] as int,
+        audioId: json['audioId'] as String?,
       ),
       'image' => ImageContent(
         sourceUri: json['sourceUri'] as String,

@@ -11,6 +11,7 @@ import '../../application/overlay_gesture_controller.dart';
 import '../../application/overlay_text_layout.dart';
 import '../../application/playback_controller.dart';
 import '../../application/text_draft_controller.dart';
+import '../../domain/clip.dart';
 import '../../domain/overlay.dart' as domain;
 import '../timeline/thumbnail_tile.dart';
 
@@ -33,6 +34,7 @@ class OverlayLayer extends ConsumerWidget {
       editorProvider.select((s) => s.selectedClipId),
     );
     final positionUs = ref.watch(playbackPositionProvider);
+    final audios = ref.watch(editorProvider.select((s) => s.project.audios));
     final gesture = ref.watch(overlayGestureProvider);
     final draft = ref.watch(textDraftProvider);
     final shown = [
@@ -65,6 +67,7 @@ class OverlayLayer extends ConsumerWidget {
                   ? gesture!.placement
                   : null,
               positionUs: positionUs,
+              audios: audios,
               selected: overlay.id == selectedId,
               frameColor: frame,
             ),
@@ -92,6 +95,7 @@ class _OverlayView extends StatelessWidget {
     required this.selected,
     required this.frameColor,
     required this.positionUs,
+    required this.audios,
     super.key,
   });
 
@@ -103,6 +107,9 @@ class _OverlayView extends StatelessWidget {
 
   /// Timeline time shown, for content that changes with it (lyrics).
   final int positionUs;
+
+  /// The project's audios, which linked lyrics follow.
+  final List<Clip> audios;
 
   @override
   Widget build(BuildContext context) {
@@ -120,7 +127,7 @@ class _OverlayView extends StatelessWidget {
         size: box.size,
         painter: LyricsOverlayPainter(
           content,
-          lyricsFrameAt(overlay, content, positionUs),
+          lyricsFrameAt(overlay, content, positionUs, audios),
           content.sizeFraction * canvas.height * at.scale,
         ),
       ),

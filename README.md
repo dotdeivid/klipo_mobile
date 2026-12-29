@@ -1,6 +1,6 @@
 # Klipo
 
-Simple, offline Android video editor. No watermark, no accounts, no internet.
+Simple, offline Android video editor. No watermark, no accounts. The only network use is the optional synced lyrics search (lrclib.net), which sends just the search text.
 
 Phase 1: import, preview, trim, split, delete and export to the gallery.
 

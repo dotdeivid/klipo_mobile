@@ -1,11 +1,10 @@
-// Optional feature module: animated lyrics over the video.
+// Optional feature module: animations over the video, starting with synced
+// lyrics searched on lrclib.net ("Animación" button).
 //
-// For now it only offers, in development builds, a sample to try the lyrics
-// overlay; the "Animación" panel with the lrclib search comes later.
+// The core only knows the `KlipoFeature` contributions (lib/core/features/).
 // To remove this module: delete this folder and its entry in lib/main.dart.
 // To turn it off without deleting it: --dart-define=KLIPO_DISABLED_FEATURES=<id>.
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -13,33 +12,74 @@ import '../../core/features/klipo_feature.dart';
 import '../../editor/application/editor_controller.dart';
 import '../../editor/application/playback_controller.dart';
 import '../../editor/domain/overlay.dart';
-import 'sample_lrc.dart';
+import '../../editor/presentation/audio_picker.dart';
+import '../../editor/presentation/editor_actions.dart';
+import '../../editor/presentation/widgets/editor_panel.dart';
+import 'animation_panel.dart';
+import 'lrclib_client.dart';
+import 'lyrics_search_sheet.dart';
 
 final lyricsFeature = KlipoFeature(
   id: 'lyrics',
   editorTools: [
-    if (kDebugMode)
-      EditorTool(
-        id: 'sample_lyrics',
-        icon: Icons.lyrics_outlined,
-        label: 'Letra (dev)',
-        placements: const {EditorContext.idle: 35},
-        onPressed: (context, ref, _) => addSampleLyrics(ref),
-      ),
+    EditorTool(
+      id: 'animation',
+      icon: Icons.animation,
+      label: 'Animación',
+      placements: const {EditorContext.idle: 35},
+      onPressed: (context, ref, _) => addAnimation(context, ref),
+    ),
   ],
 );
 
-/// Adds the sample lyrics at the playhead, lasting until their last line
-/// ends.
-Future<void> addSampleLyrics(WidgetRef ref) async {
+const _lyricsOption = AnimationOption(
+  id: 'lyrics',
+  icon: Icons.lyrics_outlined,
+  label: 'Letra',
+  needsInternet: true,
+);
+
+/// Opens the animations; the synced lyrics one searches a song, asks for
+/// its audio and adds both at the playhead, the audio in the audio row and
+/// the lyrics over the same span. The lyrics follow the audio, so they are
+/// synced by moving it.
+Future<void> addAnimation(BuildContext context, WidgetRef ref) async {
   await ref.read(playbackProvider.notifier).pause();
-  final content = LyricsContent(lrc: sampleLrc);
-  final lastStartUs = content.lines.isEmpty ? 0 : content.lines.last.startUs;
-  ref
+  if (!context.mounted) return;
+  final online = await ref.read(lyricsSearchProvider).reachable();
+  if (!context.mounted) return;
+  final option = await showEditorPanel<AnimationOption>(
+    context,
+    builder: (panel) => AnimationPanel(
+      options: const [_lyricsOption],
+      online: online,
+      onOffline: () =>
+          showEditorMessage(context, 'Necesitás conexión a internet'),
+    ),
+  );
+  if (option == null || !context.mounted) return;
+  final match = await showEditorPanel<LyricsMatch>(
+    context,
+    isScrollControlled: true,
+    builder: (_) => const LyricsSearchSheet(),
+  );
+  if (match == null || !context.mounted) return;
+  showEditorMessage(context, 'Elegí el audio de "${match.track}"');
+  final audios = await pickAudios(context, ref);
+  if (audios == null || audios.isEmpty || !context.mounted) return;
+  final audio = audios.first;
+  final added = ref
       .read(editorProvider.notifier)
-      .addOverlay(
-        content,
+      .addAudioWithOverlay(
+        audio,
+        LyricsContent(
+          lrc: match.lrc,
+          songOffsetUs: audio.startUs,
+          audioId: audio.id,
+        ),
         startUs: ref.read(playbackPositionProvider),
-        durationUs: lastStartUs + 2000000,
       );
+  if (added == null) {
+    showEditorMessage(context, 'Mové el cursor antes del final del video.');
+  }
 }

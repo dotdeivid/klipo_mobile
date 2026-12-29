@@ -10,9 +10,9 @@ import 'package:flutter/services.dart';
 import 'package:meta/meta.dart' show immutable, protected, visibleForTesting;
 
 Object? _extractReplyValueOrThrow(
-    List<Object?>? replyList,
-    String channelName, {
-    required bool isNullValid,
+  List<Object?>? replyList,
+  String channelName, {
+  required bool isNullValid,
 }) {
   if (replyList == null) {
     throw PlatformException(
@@ -34,8 +34,11 @@ Object? _extractReplyValueOrThrow(
   return replyList.firstOrNull;
 }
 
-
-List<Object?> wrapResponse({Object? result, PlatformException? error, bool empty = false}) {
+List<Object?> wrapResponse({
+  Object? result,
+  PlatformException? error,
+  bool empty = false,
+}) {
   if (empty) {
     return <Object?>[];
   }
@@ -44,6 +47,7 @@ List<Object?> wrapResponse({Object? result, PlatformException? error, bool empty
   }
   return <Object?>[error.code, error.message, error.details];
 }
+
 bool _deepEquals(Object? a, Object? b) {
   if (identical(a, b)) {
     return true;
@@ -56,8 +60,9 @@ bool _deepEquals(Object? a, Object? b) {
   }
   if (a is List && b is List) {
     return a.length == b.length &&
-        a.indexed
-            .every(((int, dynamic) item) => _deepEquals(item.$2, b[item.$1]));
+        a.indexed.every(
+          ((int, dynamic) item) => _deepEquals(item.$2, b[item.$1]),
+        );
   }
   if (a is Map && b is Map) {
     if (a.length != b.length) {
@@ -106,24 +111,26 @@ int _deepHash(Object? value) {
   return value.hashCode;
 }
 
-
 /// Video bitrate level of an export, relative to the recommended one.
 enum ExportQualityMessage {
   /// About half of the recommended bitrate.
   low,
+
   /// The bitrate of the source scaled to the output size.
   recommended,
+
   /// About one and a half times the recommended bitrate.
-  high;
+  high,
 }
 
 /// How much of the device's photos and videos the app may read.
 enum MediaAccessMessage {
   /// All of them.
   full,
+
   /// Only the ones the user chose (Android 14 partial access).
   partial,
-  denied;
+  denied,
 }
 
 /// Technical description of a source video or picture. Times are in
@@ -168,7 +175,8 @@ class MediaInfoMessage {
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static MediaInfoMessage decode(Object result) {
     result as List<Object?>;
@@ -192,7 +200,13 @@ class MediaInfoMessage {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(uri, other.uri) && _deepEquals(durationUs, other.durationUs) && _deepEquals(width, other.width) && _deepEquals(height, other.height) && _deepEquals(rotationDegrees, other.rotationDegrees) && _deepEquals(hasAudio, other.hasAudio) && _deepEquals(isImage, other.isImage);
+    return _deepEquals(uri, other.uri) &&
+        _deepEquals(durationUs, other.durationUs) &&
+        _deepEquals(width, other.width) &&
+        _deepEquals(height, other.height) &&
+        _deepEquals(rotationDegrees, other.rotationDegrees) &&
+        _deepEquals(hasAudio, other.hasAudio) &&
+        _deepEquals(isImage, other.isImage);
   }
 
   @override
@@ -221,15 +235,12 @@ class AudioSourceMessage {
   int durationUs;
 
   List<Object?> _toList() {
-    return <Object?>[
-      uri,
-      name,
-      durationUs,
-    ];
+    return <Object?>[uri, name, durationUs];
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static AudioSourceMessage decode(Object result) {
     result as List<Object?>;
@@ -249,7 +260,9 @@ class AudioSourceMessage {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(uri, other.uri) && _deepEquals(name, other.name) && _deepEquals(durationUs, other.durationUs);
+    return _deepEquals(uri, other.uri) &&
+        _deepEquals(name, other.name) &&
+        _deepEquals(durationUs, other.durationUs);
   }
 
   @override
@@ -265,24 +278,19 @@ class AudioSourceMessage {
 /// A piece of a stepped speed curve: from [startUs] of source time (from the
 /// start of the clip) the clip plays at [speed], until the next step.
 class SpeedStepMessage {
-  SpeedStepMessage({
-    required this.startUs,
-    required this.speed,
-  });
+  SpeedStepMessage({required this.startUs, required this.speed});
 
   int startUs;
 
   double speed;
 
   List<Object?> _toList() {
-    return <Object?>[
-      startUs,
-      speed,
-    ];
+    return <Object?>[startUs, speed];
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static SpeedStepMessage decode(Object result) {
     result as List<Object?>;
@@ -301,7 +309,8 @@ class SpeedStepMessage {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(startUs, other.startUs) && _deepEquals(speed, other.speed);
+    return _deepEquals(startUs, other.startUs) &&
+        _deepEquals(speed, other.speed);
   }
 
   @override
@@ -439,7 +448,8 @@ class ClipMessage {
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static ClipMessage decode(Object result) {
     result as List<Object?>;
@@ -479,7 +489,29 @@ class ClipMessage {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(sourceUri, other.sourceUri) && _deepEquals(sourceDurationUs, other.sourceDurationUs) && _deepEquals(startUs, other.startUs) && _deepEquals(endUs, other.endUs) && _deepEquals(volume, other.volume) && _deepEquals(scale, other.scale) && _deepEquals(rotationDegrees, other.rotationDegrees) && _deepEquals(offsetX, other.offsetX) && _deepEquals(offsetY, other.offsetY) && _deepEquals(isImage, other.isImage) && _deepEquals(fadeInUs, other.fadeInUs) && _deepEquals(fadeOutUs, other.fadeOutUs) && _deepEquals(zoomInUs, other.zoomInUs) && _deepEquals(zoomOutUs, other.zoomOutUs) && _deepEquals(blurInUs, other.blurInUs) && _deepEquals(blurOutUs, other.blurOutUs) && _deepEquals(speed, other.speed) && _deepEquals(durationUs, other.durationUs) && _deepEquals(maxSpeed, other.maxSpeed) && _deepEquals(speedSteps, other.speedSteps) && _deepEquals(timelineStartUs, other.timelineStartUs) && _deepEquals(lutAsset, other.lutAsset) && _deepEquals(adjust, other.adjust);
+    return _deepEquals(sourceUri, other.sourceUri) &&
+        _deepEquals(sourceDurationUs, other.sourceDurationUs) &&
+        _deepEquals(startUs, other.startUs) &&
+        _deepEquals(endUs, other.endUs) &&
+        _deepEquals(volume, other.volume) &&
+        _deepEquals(scale, other.scale) &&
+        _deepEquals(rotationDegrees, other.rotationDegrees) &&
+        _deepEquals(offsetX, other.offsetX) &&
+        _deepEquals(offsetY, other.offsetY) &&
+        _deepEquals(isImage, other.isImage) &&
+        _deepEquals(fadeInUs, other.fadeInUs) &&
+        _deepEquals(fadeOutUs, other.fadeOutUs) &&
+        _deepEquals(zoomInUs, other.zoomInUs) &&
+        _deepEquals(zoomOutUs, other.zoomOutUs) &&
+        _deepEquals(blurInUs, other.blurInUs) &&
+        _deepEquals(blurOutUs, other.blurOutUs) &&
+        _deepEquals(speed, other.speed) &&
+        _deepEquals(durationUs, other.durationUs) &&
+        _deepEquals(maxSpeed, other.maxSpeed) &&
+        _deepEquals(speedSteps, other.speedSteps) &&
+        _deepEquals(timelineStartUs, other.timelineStartUs) &&
+        _deepEquals(lutAsset, other.lutAsset) &&
+        _deepEquals(adjust, other.adjust);
   }
 
   @override
@@ -515,17 +547,12 @@ class AdjustMessage {
   int vignette;
 
   List<Object?> _toList() {
-    return <Object?>[
-      brightness,
-      contrast,
-      saturation,
-      temperature,
-      vignette,
-    ];
+    return <Object?>[brightness, contrast, saturation, temperature, vignette];
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static AdjustMessage decode(Object result) {
     result as List<Object?>;
@@ -547,7 +574,11 @@ class AdjustMessage {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(brightness, other.brightness) && _deepEquals(contrast, other.contrast) && _deepEquals(saturation, other.saturation) && _deepEquals(temperature, other.temperature) && _deepEquals(vignette, other.vignette);
+    return _deepEquals(brightness, other.brightness) &&
+        _deepEquals(contrast, other.contrast) &&
+        _deepEquals(saturation, other.saturation) &&
+        _deepEquals(temperature, other.temperature) &&
+        _deepEquals(vignette, other.vignette);
   }
 
   @override
@@ -620,7 +651,8 @@ class OverlayMessage {
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static OverlayMessage decode(Object result) {
     result as List<Object?>;
@@ -646,7 +678,15 @@ class OverlayMessage {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(isImage, other.isImage) && _deepEquals(startUs, other.startUs) && _deepEquals(durationUs, other.durationUs) && _deepEquals(centerX, other.centerX) && _deepEquals(centerY, other.centerY) && _deepEquals(widthFraction, other.widthFraction) && _deepEquals(rotationDegrees, other.rotationDegrees) && _deepEquals(source, other.source) && _deepEquals(lyricsLines, other.lyricsLines);
+    return _deepEquals(isImage, other.isImage) &&
+        _deepEquals(startUs, other.startUs) &&
+        _deepEquals(durationUs, other.durationUs) &&
+        _deepEquals(centerX, other.centerX) &&
+        _deepEquals(centerY, other.centerY) &&
+        _deepEquals(widthFraction, other.widthFraction) &&
+        _deepEquals(rotationDegrees, other.rotationDegrees) &&
+        _deepEquals(source, other.source) &&
+        _deepEquals(lyricsLines, other.lyricsLines);
   }
 
   @override
@@ -679,16 +719,12 @@ class LyricsLineMessage {
   List<LyricsUnitMessage> units;
 
   List<Object?> _toList() {
-    return <Object?>[
-      png,
-      startUs,
-      endUs,
-      units,
-    ];
+    return <Object?>[png, startUs, endUs, units];
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static LyricsLineMessage decode(Object result) {
     result as List<Object?>;
@@ -709,7 +745,10 @@ class LyricsLineMessage {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(png, other.png) && _deepEquals(startUs, other.startUs) && _deepEquals(endUs, other.endUs) && _deepEquals(units, other.units);
+    return _deepEquals(png, other.png) &&
+        _deepEquals(startUs, other.startUs) &&
+        _deepEquals(endUs, other.endUs) &&
+        _deepEquals(units, other.units);
   }
 
   @override
@@ -740,15 +779,12 @@ class LyricsUnitMessage {
   List<double> rects;
 
   List<Object?> _toList() {
-    return <Object?>[
-      startUs,
-      fadeUs,
-      rects,
-    ];
+    return <Object?>[startUs, fadeUs, rects];
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static LyricsUnitMessage decode(Object result) {
     result as List<Object?>;
@@ -768,7 +804,9 @@ class LyricsUnitMessage {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(startUs, other.startUs) && _deepEquals(fadeUs, other.fadeUs) && _deepEquals(rects, other.rects);
+    return _deepEquals(startUs, other.startUs) &&
+        _deepEquals(fadeUs, other.fadeUs) &&
+        _deepEquals(rects, other.rects);
   }
 
   @override
@@ -810,7 +848,8 @@ class VideoSizeMessage {
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static VideoSizeMessage decode(Object result) {
     result as List<Object?>;
@@ -831,7 +870,13 @@ class VideoSizeMessage {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(width, other.width) && _deepEquals(height, other.height) && _deepEquals(rotationCorrectionDegrees, other.rotationCorrectionDegrees) && _deepEquals(pixelAspectRatio, other.pixelAspectRatio);
+    return _deepEquals(width, other.width) &&
+        _deepEquals(height, other.height) &&
+        _deepEquals(
+          rotationCorrectionDegrees,
+          other.rotationCorrectionDegrees,
+        ) &&
+        _deepEquals(pixelAspectRatio, other.pixelAspectRatio);
   }
 
   @override
@@ -862,16 +907,12 @@ class PlaybackStateMessage {
   bool ended;
 
   List<Object?> _toList() {
-    return <Object?>[
-      isPlaying,
-      clipIndex,
-      positionInClipUs,
-      ended,
-    ];
+    return <Object?>[isPlaying, clipIndex, positionInClipUs, ended];
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static PlaybackStateMessage decode(Object result) {
     result as List<Object?>;
@@ -892,7 +933,10 @@ class PlaybackStateMessage {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(isPlaying, other.isPlaying) && _deepEquals(clipIndex, other.clipIndex) && _deepEquals(positionInClipUs, other.positionInClipUs) && _deepEquals(ended, other.ended);
+    return _deepEquals(isPlaying, other.isPlaying) &&
+        _deepEquals(clipIndex, other.clipIndex) &&
+        _deepEquals(positionInClipUs, other.positionInClipUs) &&
+        _deepEquals(ended, other.ended);
   }
 
   @override
@@ -908,24 +952,19 @@ class PlaybackStateMessage {
 /// Something the export had to change, e.g. `resolution_reduced` (value:
 /// output height) or `hdr_to_sdr`.
 class ExportWarningMessage {
-  ExportWarningMessage({
-    required this.code,
-    this.value,
-  });
+  ExportWarningMessage({required this.code, this.value});
 
   String code;
 
   int? value;
 
   List<Object?> _toList() {
-    return <Object?>[
-      code,
-      value,
-    ];
+    return <Object?>[code, value];
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static ExportWarningMessage decode(Object result) {
     result as List<Object?>;
@@ -958,10 +997,7 @@ class ExportWarningMessage {
 }
 
 class ExportResultMessage {
-  ExportResultMessage({
-    required this.uri,
-    required this.warnings,
-  });
+  ExportResultMessage({required this.uri, required this.warnings});
 
   /// content:// URI of the saved video in the gallery.
   String uri;
@@ -969,14 +1005,12 @@ class ExportResultMessage {
   List<ExportWarningMessage> warnings;
 
   List<Object?> _toList() {
-    return <Object?>[
-      uri,
-      warnings,
-    ];
+    return <Object?>[uri, warnings];
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static ExportResultMessage decode(Object result) {
     result as List<Object?>;
@@ -1057,7 +1091,8 @@ class ExportTargetMessage {
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static ExportTargetMessage decode(Object result) {
     result as List<Object?>;
@@ -1081,7 +1116,13 @@ class ExportTargetMessage {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(targetShortSide, other.targetShortSide) && _deepEquals(outputWidth, other.outputWidth) && _deepEquals(outputHeight, other.outputHeight) && _deepEquals(pixelRatio, other.pixelRatio) && _deepEquals(frameRate, other.frameRate) && _deepEquals(quality, other.quality) && _deepEquals(fileName, other.fileName);
+    return _deepEquals(targetShortSide, other.targetShortSide) &&
+        _deepEquals(outputWidth, other.outputWidth) &&
+        _deepEquals(outputHeight, other.outputHeight) &&
+        _deepEquals(pixelRatio, other.pixelRatio) &&
+        _deepEquals(frameRate, other.frameRate) &&
+        _deepEquals(quality, other.quality) &&
+        _deepEquals(fileName, other.fileName);
   }
 
   @override
@@ -1111,15 +1152,12 @@ class ExportStatusMessage {
   int percent;
 
   List<Object?> _toList() {
-    return <Object?>[
-      targets,
-      index,
-      percent,
-    ];
+    return <Object?>[targets, index, percent];
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static ExportStatusMessage decode(Object result) {
     result as List<Object?>;
@@ -1139,7 +1177,9 @@ class ExportStatusMessage {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(targets, other.targets) && _deepEquals(index, other.index) && _deepEquals(percent, other.percent);
+    return _deepEquals(targets, other.targets) &&
+        _deepEquals(index, other.index) &&
+        _deepEquals(percent, other.percent);
   }
 
   @override
@@ -1154,24 +1194,19 @@ class ExportStatusMessage {
 
 /// Installed app version.
 class AppVersionMessage {
-  AppVersionMessage({
-    required this.name,
-    required this.build,
-  });
+  AppVersionMessage({required this.name, required this.build});
 
   String name;
 
   int build;
 
   List<Object?> _toList() {
-    return <Object?>[
-      name,
-      build,
-    ];
+    return <Object?>[name, build];
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static AppVersionMessage decode(Object result) {
     result as List<Object?>;
@@ -1203,7 +1238,6 @@ class AppVersionMessage {
   }
 }
 
-
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
   @override
@@ -1211,55 +1245,55 @@ class _PigeonCodec extends StandardMessageCodec {
     if (value is int) {
       buffer.putUint8(4);
       buffer.putInt64(value);
-    }    else if (value is ExportQualityMessage) {
+    } else if (value is ExportQualityMessage) {
       buffer.putUint8(129);
       writeValue(buffer, value.index);
-    }    else if (value is MediaAccessMessage) {
+    } else if (value is MediaAccessMessage) {
       buffer.putUint8(130);
       writeValue(buffer, value.index);
-    }    else if (value is MediaInfoMessage) {
+    } else if (value is MediaInfoMessage) {
       buffer.putUint8(131);
       writeValue(buffer, value.encode());
-    }    else if (value is AudioSourceMessage) {
+    } else if (value is AudioSourceMessage) {
       buffer.putUint8(132);
       writeValue(buffer, value.encode());
-    }    else if (value is SpeedStepMessage) {
+    } else if (value is SpeedStepMessage) {
       buffer.putUint8(133);
       writeValue(buffer, value.encode());
-    }    else if (value is ClipMessage) {
+    } else if (value is ClipMessage) {
       buffer.putUint8(134);
       writeValue(buffer, value.encode());
-    }    else if (value is AdjustMessage) {
+    } else if (value is AdjustMessage) {
       buffer.putUint8(135);
       writeValue(buffer, value.encode());
-    }    else if (value is OverlayMessage) {
+    } else if (value is OverlayMessage) {
       buffer.putUint8(136);
       writeValue(buffer, value.encode());
-    }    else if (value is LyricsLineMessage) {
+    } else if (value is LyricsLineMessage) {
       buffer.putUint8(137);
       writeValue(buffer, value.encode());
-    }    else if (value is LyricsUnitMessage) {
+    } else if (value is LyricsUnitMessage) {
       buffer.putUint8(138);
       writeValue(buffer, value.encode());
-    }    else if (value is VideoSizeMessage) {
+    } else if (value is VideoSizeMessage) {
       buffer.putUint8(139);
       writeValue(buffer, value.encode());
-    }    else if (value is PlaybackStateMessage) {
+    } else if (value is PlaybackStateMessage) {
       buffer.putUint8(140);
       writeValue(buffer, value.encode());
-    }    else if (value is ExportWarningMessage) {
+    } else if (value is ExportWarningMessage) {
       buffer.putUint8(141);
       writeValue(buffer, value.encode());
-    }    else if (value is ExportResultMessage) {
+    } else if (value is ExportResultMessage) {
       buffer.putUint8(142);
       writeValue(buffer, value.encode());
-    }    else if (value is ExportTargetMessage) {
+    } else if (value is ExportTargetMessage) {
       buffer.putUint8(143);
       writeValue(buffer, value.encode());
-    }    else if (value is ExportStatusMessage) {
+    } else if (value is ExportStatusMessage) {
       buffer.putUint8(144);
       writeValue(buffer, value.encode());
-    }    else if (value is AppVersionMessage) {
+    } else if (value is AppVersionMessage) {
       buffer.putUint8(145);
       writeValue(buffer, value.encode());
     } else {
@@ -1317,22 +1351,23 @@ class VideoPickerApi {
   /// available for dependency injection. If it is left null, the default
   /// BinaryMessenger will be used which routes to the host platform.
   VideoPickerApi({
-      BinaryMessenger? binaryMessenger, 
-      String messageChannelSuffix = '', 
-      })
-      : pigeonVar_binaryMessenger = binaryMessenger,
-        pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+    BinaryMessenger? binaryMessenger,
+    String messageChannelSuffix = '',
+  }) : pigeonVar_binaryMessenger = binaryMessenger,
+       pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty
+           ? '.$messageChannelSuffix'
+           : '';
 
   final BinaryMessenger? pigeonVar_binaryMessenger;
   static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
 
   final String pigeonVar_messageChannelSuffix;
 
-
   /// Opens the system gallery picker for one video or photo. Returns the
   /// content:// URI, or null when the user cancels.
   Future<String?> pickMedia() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickMedia$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickMedia$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1341,18 +1376,18 @@ class VideoPickerApi {
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
     return pigeonVar_replyValue as String?;
   }
 
   /// Opens the system gallery picker allowing several videos and photos, in
   /// the order chosen. Returns an empty list when the user cancels.
   Future<List<String>> pickManyMedia() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickManyMedia$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickManyMedia$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1361,18 +1396,18 @@ class VideoPickerApi {
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: false,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
     return (pigeonVar_replyValue! as List<Object?>).cast<String>();
   }
 
   /// Opens the system file picker for one video, which, unlike the gallery
   /// picker, gives its real file name. Null when the user cancels.
   Future<String?> pickVideoFile() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickVideoFile$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickVideoFile$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1381,18 +1416,18 @@ class VideoPickerApi {
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
     return pigeonVar_replyValue as String?;
   }
 
   /// Opens the system file picker for audio files, allowing several.
   /// Returns an empty list when the user cancels.
   Future<List<String>> pickAudios() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickAudios$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickAudios$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1401,31 +1436,32 @@ class VideoPickerApi {
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: false,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
     return (pigeonVar_replyValue! as List<Object?>).cast<String>();
   }
 
   /// Gives back the lasting read access to every picked file not in [uris]:
   /// Android keeps a limited number of them per app.
   Future<void> keepReadAccessOnly(List<String> uris) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.VideoPickerApi.keepReadAccessOnly$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.VideoPickerApi.keepReadAccessOnly$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[uris]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[uris],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 }
 
@@ -1434,73 +1470,79 @@ class EngineApi {
   /// available for dependency injection. If it is left null, the default
   /// BinaryMessenger will be used which routes to the host platform.
   EngineApi({
-      BinaryMessenger? binaryMessenger, 
-      String messageChannelSuffix = '', 
-      })
-      : pigeonVar_binaryMessenger = binaryMessenger,
-        pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+    BinaryMessenger? binaryMessenger,
+    String messageChannelSuffix = '',
+  }) : pigeonVar_binaryMessenger = binaryMessenger,
+       pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty
+           ? '.$messageChannelSuffix'
+           : '';
 
   final BinaryMessenger? pigeonVar_binaryMessenger;
   static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
 
   final String pigeonVar_messageChannelSuffix;
 
-
   Future<MediaInfoMessage> probe(String uri) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.EngineApi.probe$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.probe$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[uri]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[uri],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: false,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
     return pigeonVar_replyValue! as MediaInfoMessage;
   }
 
   /// Reads the sound of [uri] (an audio file or a video). Fails with
   /// `no_audio` when it has none.
   Future<AudioSourceMessage> probeAudio(String uri) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.EngineApi.probeAudio$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.probeAudio$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[uri]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[uri],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: false,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
     return pigeonVar_replyValue! as AudioSourceMessage;
   }
 
   /// Loudness of the sound of [uri]: one byte (0 silent, 255 loudest peak)
   /// per [stepUs] of the source, from its start.
   Future<Uint8List> audioLevels(String uri, int stepUs) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.EngineApi.audioLevels$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.audioLevels$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[uri, stepUs]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[uri, stepUs],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: false,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
     return pigeonVar_replyValue! as Uint8List;
   }
 
@@ -1508,27 +1550,34 @@ class EngineApi {
   /// [frameRate] (30 or 60) and the output [pixelRatio], for the low,
   /// recommended and high levels: the export's own rule, averaged by clip
   /// duration.
-  Future<List<int>> estimateBitrates(List<ClipMessage> clips, double pixelRatio, int frameRate) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.EngineApi.estimateBitrates$pigeonVar_messageChannelSuffix';
+  Future<List<int>> estimateBitrates(
+    List<ClipMessage> clips,
+    double pixelRatio,
+    int frameRate,
+  ) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.estimateBitrates$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[clips, pixelRatio, frameRate]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[clips, pixelRatio, frameRate],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: false,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
     return (pigeonVar_replyValue! as List<Object?>).cast<int>();
   }
 
   /// Creates the preview player and returns the Flutter texture id.
   Future<int> createPreview() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.EngineApi.createPreview$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.createPreview$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1537,36 +1586,44 @@ class EngineApi {
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: false,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
     return pigeonVar_replyValue! as int;
   }
 
   /// Replaces the playlist and moves to [positionInClipUs] of [clipIndex].
   /// Frames are fitted into a black canvas of [canvasAspectRatio]. [audios]
   /// play back to back from the start, mixed with the sound of the clips.
-  Future<void> setClips(List<ClipMessage> clips, List<ClipMessage> audios, int clipIndex, int positionInClipUs, double canvasAspectRatio) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.EngineApi.setClips$pigeonVar_messageChannelSuffix';
+  Future<void> setClips(
+    List<ClipMessage> clips,
+    List<ClipMessage> audios,
+    int clipIndex,
+    int positionInClipUs,
+    double canvasAspectRatio,
+  ) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.setClips$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[clips, audios, clipIndex, positionInClipUs, canvasAspectRatio]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[clips, audios, clipIndex, positionInClipUs, canvasAspectRatio],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   Future<void> play() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.EngineApi.play$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.play$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1575,15 +1632,15 @@ class EngineApi {
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   Future<void> pause() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.EngineApi.pause$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.pause$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1592,184 +1649,216 @@ class EngineApi {
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   Future<void> seekTo(int clipIndex, int positionInClipUs) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.EngineApi.seekTo$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.seekTo$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[clipIndex, positionInClipUs]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[clipIndex, positionInClipUs],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   /// Optimizes the player for many quick seeks while the user drags.
   Future<void> setScrubbing(bool enabled) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.EngineApi.setScrubbing$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.setScrubbing$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[enabled]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[enabled],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   /// Changes the sound while playing, without loading the clips again:
   /// [volumes] and [audioVolumes] have one gain per clip and audio of the
   /// last [setClips], and [muted] silences the clips (not the audios).
-  Future<void> setVolumes(List<double> volumes, List<double> audioVolumes, bool muted) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.EngineApi.setVolumes$pigeonVar_messageChannelSuffix';
+  Future<void> setVolumes(
+    List<double> volumes,
+    List<double> audioVolumes,
+    bool muted,
+  ) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.setVolumes$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[volumes, audioVolumes, muted]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[volumes, audioVolumes, muted],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   /// Changes the color filter of each clip of the last [setClips] without
   /// loading them again: [lutAssets] has one LUT asset (or null) per clip.
   Future<void> setFilters(List<String?> lutAssets) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.EngineApi.setFilters$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.setFilters$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[lutAssets]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[lutAssets],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   /// Changes the color adjustments of each clip of the last [setClips]
   /// without loading them again: [adjusts] has one entry per clip.
   Future<void> setAdjusts(List<AdjustMessage> adjusts) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.EngineApi.setAdjusts$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.setAdjusts$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[adjusts]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[adjusts],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   /// Changes the fades of each clip of the last [setClips] without loading
   /// them again: [fadeInsUs] and [fadeOutsUs] have one value per clip, the
   /// time it takes to come from and to black.
   Future<void> setFades(List<int> fadeInsUs, List<int> fadeOutsUs) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.EngineApi.setFades$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.setFades$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[fadeInsUs, fadeOutsUs]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[fadeInsUs, fadeOutsUs],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   /// Changes the zoom and blur transitions at the ends of each clip of the
   /// last [setClips] without loading them again: each list has one duration
   /// per clip (how long the effect lasts at the clip's start or end), 0 for
   /// none.
-  Future<void> setTransitionSpans(List<int> zoomInsUs, List<int> zoomOutsUs, List<int> blurInsUs, List<int> blurOutsUs) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.EngineApi.setTransitionSpans$pigeonVar_messageChannelSuffix';
+  Future<void> setTransitionSpans(
+    List<int> zoomInsUs,
+    List<int> zoomOutsUs,
+    List<int> blurInsUs,
+    List<int> blurOutsUs,
+  ) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.setTransitionSpans$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[zoomInsUs, zoomOutsUs, blurInsUs, blurOutsUs]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[zoomInsUs, zoomOutsUs, blurInsUs, blurOutsUs],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   /// Returns a JPEG thumbnail of the frame at [timeUs] of the source video,
   /// with its short edge at least [minShortEdgePx]. When [exact] is false the
   /// nearest key frame is used (much faster).
-  Future<Uint8List> thumbnail(int requestId, String uri, int timeUs, int minShortEdgePx, bool exact) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.EngineApi.thumbnail$pigeonVar_messageChannelSuffix';
+  Future<Uint8List> thumbnail(
+    int requestId,
+    String uri,
+    int timeUs,
+    int minShortEdgePx,
+    bool exact,
+  ) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.thumbnail$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[requestId, uri, timeUs, minShortEdgePx, exact]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[requestId, uri, timeUs, minShortEdgePx, exact],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: false,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
     return pigeonVar_replyValue! as Uint8List;
   }
 
   /// Cancels a pending [thumbnail] request; it then fails with `cancelled`.
   Future<void> cancelThumbnail(int requestId) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.EngineApi.cancelThumbnail$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.cancelThumbnail$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[requestId]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[requestId],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   /// Exports [clips], with [audios] mixed in, to the gallery in one foreground
@@ -1785,26 +1874,34 @@ class EngineApi {
   /// [overlays] are drawn on top of the composed frame, in list order. Each
   /// target carries the size to write (`outputWidth` x `outputHeight`), which
   /// Dart computes.
-  Future<void> startExport(List<ClipMessage> clips, List<ClipMessage> audios, List<OverlayMessage> overlays, List<ExportTargetMessage> targets) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.EngineApi.startExport$pigeonVar_messageChannelSuffix';
+  Future<void> startExport(
+    List<ClipMessage> clips,
+    List<ClipMessage> audios,
+    List<OverlayMessage> overlays,
+    List<ExportTargetMessage> targets,
+  ) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.startExport$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[clips, audios, overlays, targets]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[clips, audios, overlays, targets],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   /// The export running now, or null; lets a recreated UI follow it.
   Future<ExportStatusMessage?> exportStatus() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.EngineApi.exportStatus$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.exportStatus$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1813,17 +1910,17 @@ class EngineApi {
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
     return pigeonVar_replyValue as ExportStatusMessage?;
   }
 
   /// Cancels the export; it then fails with `cancelled`.
   Future<void> cancelExport() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.EngineApi.cancelExport$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.cancelExport$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1832,15 +1929,15 @@ class EngineApi {
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   Future<void> disposePreview() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.EngineApi.disposePreview$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.disposePreview$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1849,16 +1946,16 @@ class EngineApi {
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   /// Private directory where projects are saved; created if missing.
   Future<String> projectsDirectory() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.EngineApi.projectsDirectory$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.projectsDirectory$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1867,11 +1964,10 @@ class EngineApi {
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: false,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
     return pigeonVar_replyValue! as String;
   }
 
@@ -1879,20 +1975,22 @@ class EngineApi {
   /// full-resolution, upright JPEG in the app's private `frames` directory and
   /// returns its file:// URI. The frame is the exact one at that time.
   Future<String> extractFrame(String uri, int sourceUs) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.EngineApi.extractFrame$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.extractFrame$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[uri, sourceUs]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[uri, sourceUs],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: false,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
     return pigeonVar_replyValue! as String;
   }
 
@@ -1900,20 +1998,22 @@ class EngineApi {
   /// ones no project references). Recent frames are kept: they may belong to
   /// a project not saved yet.
   Future<void> deleteUnusedFrames(List<String> usedUris) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.EngineApi.deleteUnusedFrames$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.deleteUnusedFrames$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[usedUris]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[usedUris],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 }
 
@@ -1932,37 +2032,46 @@ abstract class EngineEventsApi {
 
   void onExportFailed(String code, String message);
 
-  static void setUp(EngineEventsApi? api, {
+  static void setUp(
+    EngineEventsApi? api, {
     BinaryMessenger? binaryMessenger,
     String messageChannelSuffix = '',
-  }) 
-{
-    messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+  }) {
+    messageChannelSuffix = messageChannelSuffix.isNotEmpty
+        ? '.$messageChannelSuffix'
+        : '';
     {
       final pigeonVar_channel = BasicMessageChannel<Object?>(
-          'dev.flutter.pigeon.klipo_mobile.EngineEventsApi.onPlaybackState$messageChannelSuffix', pigeonChannelCodec,
-          binaryMessenger: binaryMessenger);
+        'dev.flutter.pigeon.klipo_mobile.EngineEventsApi.onPlaybackState$messageChannelSuffix',
+        pigeonChannelCodec,
+        binaryMessenger: binaryMessenger,
+      );
       if (api == null) {
         pigeonVar_channel.setMessageHandler(null);
       } else {
         pigeonVar_channel.setMessageHandler((Object? message) async {
           final List<Object?> args = message! as List<Object?>;
-          final PlaybackStateMessage arg_state = args[0]! as PlaybackStateMessage;
+          final PlaybackStateMessage arg_state =
+              args[0]! as PlaybackStateMessage;
           try {
             api.onPlaybackState(arg_state);
             return wrapResponse(empty: true);
           } on PlatformException catch (e) {
             return wrapResponse(error: e);
-          }          catch (e) {
-            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          } catch (e) {
+            return wrapResponse(
+              error: PlatformException(code: 'error', message: e.toString()),
+            );
           }
         });
       }
     }
     {
       final pigeonVar_channel = BasicMessageChannel<Object?>(
-          'dev.flutter.pigeon.klipo_mobile.EngineEventsApi.onVideoSize$messageChannelSuffix', pigeonChannelCodec,
-          binaryMessenger: binaryMessenger);
+        'dev.flutter.pigeon.klipo_mobile.EngineEventsApi.onVideoSize$messageChannelSuffix',
+        pigeonChannelCodec,
+        binaryMessenger: binaryMessenger,
+      );
       if (api == null) {
         pigeonVar_channel.setMessageHandler(null);
       } else {
@@ -1974,16 +2083,20 @@ abstract class EngineEventsApi {
             return wrapResponse(empty: true);
           } on PlatformException catch (e) {
             return wrapResponse(error: e);
-          }          catch (e) {
-            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          } catch (e) {
+            return wrapResponse(
+              error: PlatformException(code: 'error', message: e.toString()),
+            );
           }
         });
       }
     }
     {
       final pigeonVar_channel = BasicMessageChannel<Object?>(
-          'dev.flutter.pigeon.klipo_mobile.EngineEventsApi.onError$messageChannelSuffix', pigeonChannelCodec,
-          binaryMessenger: binaryMessenger);
+        'dev.flutter.pigeon.klipo_mobile.EngineEventsApi.onError$messageChannelSuffix',
+        pigeonChannelCodec,
+        binaryMessenger: binaryMessenger,
+      );
       if (api == null) {
         pigeonVar_channel.setMessageHandler(null);
       } else {
@@ -1996,16 +2109,20 @@ abstract class EngineEventsApi {
             return wrapResponse(empty: true);
           } on PlatformException catch (e) {
             return wrapResponse(error: e);
-          }          catch (e) {
-            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          } catch (e) {
+            return wrapResponse(
+              error: PlatformException(code: 'error', message: e.toString()),
+            );
           }
         });
       }
     }
     {
       final pigeonVar_channel = BasicMessageChannel<Object?>(
-          'dev.flutter.pigeon.klipo_mobile.EngineEventsApi.onExportProgress$messageChannelSuffix', pigeonChannelCodec,
-          binaryMessenger: binaryMessenger);
+        'dev.flutter.pigeon.klipo_mobile.EngineEventsApi.onExportProgress$messageChannelSuffix',
+        pigeonChannelCodec,
+        binaryMessenger: binaryMessenger,
+      );
       if (api == null) {
         pigeonVar_channel.setMessageHandler(null);
       } else {
@@ -2017,37 +2134,46 @@ abstract class EngineEventsApi {
             return wrapResponse(empty: true);
           } on PlatformException catch (e) {
             return wrapResponse(error: e);
-          }          catch (e) {
-            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          } catch (e) {
+            return wrapResponse(
+              error: PlatformException(code: 'error', message: e.toString()),
+            );
           }
         });
       }
     }
     {
       final pigeonVar_channel = BasicMessageChannel<Object?>(
-          'dev.flutter.pigeon.klipo_mobile.EngineEventsApi.onExportCompleted$messageChannelSuffix', pigeonChannelCodec,
-          binaryMessenger: binaryMessenger);
+        'dev.flutter.pigeon.klipo_mobile.EngineEventsApi.onExportCompleted$messageChannelSuffix',
+        pigeonChannelCodec,
+        binaryMessenger: binaryMessenger,
+      );
       if (api == null) {
         pigeonVar_channel.setMessageHandler(null);
       } else {
         pigeonVar_channel.setMessageHandler((Object? message) async {
           final List<Object?> args = message! as List<Object?>;
-          final ExportResultMessage arg_result = args[0]! as ExportResultMessage;
+          final ExportResultMessage arg_result =
+              args[0]! as ExportResultMessage;
           try {
             api.onExportCompleted(arg_result);
             return wrapResponse(empty: true);
           } on PlatformException catch (e) {
             return wrapResponse(error: e);
-          }          catch (e) {
-            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          } catch (e) {
+            return wrapResponse(
+              error: PlatformException(code: 'error', message: e.toString()),
+            );
           }
         });
       }
     }
     {
       final pigeonVar_channel = BasicMessageChannel<Object?>(
-          'dev.flutter.pigeon.klipo_mobile.EngineEventsApi.onExportFailed$messageChannelSuffix', pigeonChannelCodec,
-          binaryMessenger: binaryMessenger);
+        'dev.flutter.pigeon.klipo_mobile.EngineEventsApi.onExportFailed$messageChannelSuffix',
+        pigeonChannelCodec,
+        binaryMessenger: binaryMessenger,
+      );
       if (api == null) {
         pigeonVar_channel.setMessageHandler(null);
       } else {
@@ -2060,8 +2186,10 @@ abstract class EngineEventsApi {
             return wrapResponse(empty: true);
           } on PlatformException catch (e) {
             return wrapResponse(error: e);
-          }          catch (e) {
-            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          } catch (e) {
+            return wrapResponse(
+              error: PlatformException(code: 'error', message: e.toString()),
+            );
           }
         });
       }
@@ -2074,40 +2202,43 @@ class AppSettingsApi {
   /// available for dependency injection. If it is left null, the default
   /// BinaryMessenger will be used which routes to the host platform.
   AppSettingsApi({
-      BinaryMessenger? binaryMessenger, 
-      String messageChannelSuffix = '', 
-      })
-      : pigeonVar_binaryMessenger = binaryMessenger,
-        pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+    BinaryMessenger? binaryMessenger,
+    String messageChannelSuffix = '',
+  }) : pigeonVar_binaryMessenger = binaryMessenger,
+       pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty
+           ? '.$messageChannelSuffix'
+           : '';
 
   final BinaryMessenger? pigeonVar_binaryMessenger;
   static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
 
   final String pigeonVar_messageChannelSuffix;
 
-
   /// Makes Android use the app's light or dark theme for what it draws
   /// before the app starts, such as the splash screen (Android 12+).
   Future<void> setDarkTheme(bool dark) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.AppSettingsApi.setDarkTheme$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.AppSettingsApi.setDarkTheme$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[dark]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[dark],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   /// Version name and build number of the installed app.
   Future<AppVersionMessage> appVersion() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.AppSettingsApi.appVersion$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.AppSettingsApi.appVersion$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2116,30 +2247,31 @@ class AppSettingsApi {
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: false,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
     return pigeonVar_replyValue! as AppVersionMessage;
   }
 
   /// Opens [url] in the browser; does nothing when no app can handle it.
   Future<void> openUrl(String url) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.AppSettingsApi.openUrl$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.AppSettingsApi.openUrl$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[url]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[url],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 }
 
@@ -2148,21 +2280,22 @@ class MediaPermissionApi {
   /// available for dependency injection. If it is left null, the default
   /// BinaryMessenger will be used which routes to the host platform.
   MediaPermissionApi({
-      BinaryMessenger? binaryMessenger, 
-      String messageChannelSuffix = '', 
-      })
-      : pigeonVar_binaryMessenger = binaryMessenger,
-        pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+    BinaryMessenger? binaryMessenger,
+    String messageChannelSuffix = '',
+  }) : pigeonVar_binaryMessenger = binaryMessenger,
+       pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty
+           ? '.$messageChannelSuffix'
+           : '';
 
   final BinaryMessenger? pigeonVar_binaryMessenger;
   static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
 
   final String pigeonVar_messageChannelSuffix;
 
-
   /// What the app may read now, without asking.
   Future<MediaAccessMessage> status() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.MediaPermissionApi.status$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.MediaPermissionApi.status$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2171,18 +2304,18 @@ class MediaPermissionApi {
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: false,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
     return pigeonVar_replyValue! as MediaAccessMessage;
   }
 
   /// Shows the system permission dialog and returns the result. Returns the
   /// current status without a dialog when Android no longer shows it.
   Future<MediaAccessMessage> request() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.MediaPermissionApi.request$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.klipo_mobile.MediaPermissionApi.request$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2191,11 +2324,10 @@ class MediaPermissionApi {
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: false,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
     return pigeonVar_replyValue! as MediaAccessMessage;
   }
 }
