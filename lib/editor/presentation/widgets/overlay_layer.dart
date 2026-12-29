@@ -1,21 +1,18 @@
-import 'dart:math' as math;
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/cache/cache_providers.dart';
 import '../../../core/cache/cache_scope.dart';
-import '../../../core/features/feature_registry.dart';
-import '../../../core/features/overlay_kind.dart';
+import '../../../core/features/ui/feature_registry.dart';
+import '../../../core/features/ui/overlay_kind.dart';
 import '../../application/editor_controller.dart';
 import '../../application/overlay_geometry.dart';
 import '../../application/overlay_gesture_controller.dart';
-import '../../application/overlay_text_layout.dart';
 import '../../application/playback_controller.dart';
 import '../../application/text_draft_controller.dart';
 import '../../domain/clip.dart';
 import '../../domain/overlay.dart' as domain;
-import '../timeline/thumbnail_tile.dart';
 
 /// The overlays showing at the playhead, drawn over the video on a canvas of
 /// [canvas] pixels in list order (later on top). Text is painted with the
@@ -35,7 +32,14 @@ class OverlayLayer extends ConsumerWidget {
     final selectedId = ref.watch(
       editorProvider.select((s) => s.selectedClipId),
     );
-    final positionUs = ref.watch(playbackPositionProvider);
+    // Rebuilds when the set of overlays showing changes, not at every tick of
+    // the playback: only the content that animates follows the position.
+    ref.watch(
+      playbackPositionProvider.select(
+        (positionUs) => _ActiveOverlays.at(overlays, positionUs),
+      ),
+    );
+    final positionUs = ref.read(playbackPositionProvider);
     final audios = ref.watch(editorProvider.select((s) => s.project.audios));
     final gesture = ref.watch(overlayGestureProvider);
     final draft = ref.watch(textDraftProvider);
@@ -54,7 +58,7 @@ class OverlayLayer extends ConsumerWidget {
           id: '',
           content: draft.content,
           startUs: positionUs,
-          durationUs: 1,
+          durationUs: const TimelineUs(1),
         ),
     ];
     final frame = Theme.of(context).colorScheme.primary;
@@ -70,7 +74,6 @@ class OverlayLayer extends ConsumerWidget {
               placement: gesture?.overlayId == overlay.id
                   ? gesture!.placement
                   : null,
-              positionUs: positionUs,
               audios: audios,
               kinds: kinds,
               caches: caches,
@@ -83,14 +86,27 @@ class OverlayLayer extends ConsumerWidget {
   }
 }
 
-/// The thumbnail short edge to ask for an overlay drawn [pixels] wide on
-/// screen: the next of a few sizes, so zooming an overlay does not request a
-/// new picture at every step.
-int _previewEdgePx(double pixels) {
-  for (final edge in const [256, 512]) {
-    if (pixels <= edge) return edge;
-  }
-  return 1024;
+/// The ids of the overlays showing at one time, to rebuild only when they
+/// change.
+@immutable
+class _ActiveOverlays {
+  const _ActiveOverlays(this.ids);
+
+  factory _ActiveOverlays.at(
+    List<domain.Overlay> overlays,
+    TimelineUs positionUs,
+  ) => _ActiveOverlays([
+    for (final overlay in overlaysAt(overlays, positionUs)) overlay.id,
+  ]);
+
+  final List<String> ids;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _ActiveOverlays && listEquals(ids, other.ids);
+
+  @override
+  int get hashCode => Object.hashAll(ids);
 }
 
 class _OverlayView extends StatelessWidget {
@@ -100,7 +116,6 @@ class _OverlayView extends StatelessWidget {
     required this.placement,
     required this.selected,
     required this.frameColor,
-    required this.positionUs,
     required this.audios,
     required this.kinds,
     required this.caches,
@@ -112,9 +127,6 @@ class _OverlayView extends StatelessWidget {
   final domain.OverlayPlacement? placement;
   final bool selected;
   final Color frameColor;
-
-  /// Timeline time shown, for content that changes with it.
-  final int positionUs;
 
   /// The project's audios, which content synced to one follows.
   final List<AudioClip> audios;
@@ -135,38 +147,25 @@ class _OverlayView extends StatelessWidget {
       placement: at,
       kinds: kinds,
     );
-    final Widget child = switch (overlay.content) {
-      final domain.TextContent content => CustomPaint(
-        size: box.size,
-        painter: OverlayTextPainter(
-          content,
-          content.sizeFraction * canvas.height * at.scale,
-          OverlayTextLayouts.of(caches),
-        ),
+    final kind = kinds.of(overlay.content);
+    Widget preview(TimelineUs positionUs) => kind!.buildPreview(
+      context,
+      overlay: overlay,
+      canvas: canvas,
+      scale: at.scale,
+      size: box.size,
+      positionUs: positionUs,
+      audios: audios,
+      caches: caches,
+    );
+    final Widget child = switch (kind) {
+      null => const SizedBox.shrink(),
+      // Only content that follows the playback position rebuilds with it.
+      OverlayKind(followsPlayback: true) => Consumer(
+        builder: (context, ref, _) =>
+            preview(ref.watch(playbackPositionProvider)),
       ),
-      domain.ImageContent(:final sourceUri) => ThumbnailTile(
-        uri: sourceUri,
-        timeUs: 0,
-        minShortEdgePx: _previewEdgePx(
-          math.min(box.size.width, box.size.height) *
-              MediaQuery.devicePixelRatioOf(context),
-        ),
-        exact: false,
-      ),
-      final content =>
-        kinds
-                .of(content)
-                ?.buildPreview(
-                  context,
-                  overlay: overlay,
-                  canvas: canvas,
-                  scale: at.scale,
-                  size: box.size,
-                  positionUs: positionUs,
-                  audios: audios,
-                  caches: caches,
-                ) ??
-            const SizedBox.shrink(),
+      _ => preview(TimelineUs.zero),
     };
     return Positioned(
       left: box.center.dx - box.size.width / 2,
