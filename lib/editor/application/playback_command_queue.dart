@@ -15,6 +15,9 @@ class PlaybackCommandQueue {
   /// Registers a new playlist load and returns its generation.
   int nextGeneration() => ++_loadGeneration;
 
+  /// The generation of the latest load requested.
+  int get generation => _loadGeneration;
+
   /// Whether [generation] is still the latest requested load. A later
   /// playlist already waiting makes loading an older one wasted work.
   bool isLatest(int generation) => generation == _loadGeneration;
