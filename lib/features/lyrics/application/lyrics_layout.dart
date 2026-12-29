@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
 
+import '../../../editor/application/overlay_text_layout.dart';
 import '../domain/lyric_line.dart';
 import '../domain/lyrics_content.dart';
 import '../domain/lyrics_style.dart';
@@ -12,14 +13,19 @@ import 'lyrics_piece.dart';
 /// The pieces a lyrics overlay draws (see [LyricsPiece]), laid out once at
 /// [referenceFontSize] and drawn scaled, so rows wrap the same in the
 /// preview and in the PNGs the export renders. Each LRC line is a block of
-/// rows as wide as the box, filled word by word; each style decides the
+/// rows as wide as the box, filled word by word (Block mixes sizes, see
+/// [blockSizes]); each style decides the
 /// case, alignment and font (see [LyricsLook]) and where the pieces go (see the
 /// scenes in lyrics_styles/). The box keeps one size for the whole song.
 class LyricsLayout {
-  LyricsLayout(this.content) : _look = LyricsLook.of(content.style) {
-    width = _look.widthEms * referenceFontSize;
+  /// [widthEms] overrides the style's box width (in ems), for a preview
+  /// box of another shape; the overlay always uses the style's.
+  LyricsLayout(this.content, {double? widthEms})
+    : _look = LyricsLook.of(content.style) {
+    width = (widthEms ?? _look.widthEms) * referenceFontSize;
     _lines = [
-      for (final line in content.lines) _piece(_wordsOf(line), wholeLine: line),
+      for (final (i, line) in content.lines.indexed)
+        _piece(_wordsOf(line), wholeLine: line, index: i),
     ];
     _waiting = _piece([_look.waiting]);
     final measure = _painter('M', referenceFontSize);
@@ -37,8 +43,9 @@ class LyricsLayout {
 
   static const referenceFontSize = 100.0;
 
-  /// Size of an emphasized row over the others.
-  static const emphasisScale = 1.4;
+  /// The sizes a Block run of words takes, over the reference size; the
+  /// largest only for a single word.
+  static const blockSizes = [1.0, 1.5, 2.0, 2.5, 4.0];
 
   /// Rows a typewriter page holds.
   static const typewriterRows = 12;
@@ -119,25 +126,41 @@ class LyricsLayout {
 
   /// [words] in rows up to the width; one unit per word, or per letter for
   /// Typewriter. A line revealed whole (see [LyricsStyle.shownFor]) and the
-  /// waiting dots are one unit.
-  LaidOutPiece _piece(List<String> words, {LyricLine? wholeLine}) {
+  /// waiting dots are one unit. Line [index] seeds Block's run sizes.
+  LaidOutPiece _piece(List<String> words, {LyricLine? wholeLine, int? index}) {
     const base = referenceFontSize;
     final cased = [for (final w in words) _cased(w)];
     final measure = _painter('', base);
-    double widthOf(Iterable<int> row) {
-      measure.text = _span(row.map((i) => cased[i]).join(' '), base);
+    double widthOf(Iterable<int> row, double size) {
+      measure.text = _span(row.map((i) => cased[i]).join(' '), size);
       measure.layout();
       return measure.width;
     }
 
-    final rowsOfWords = <List<int>>[];
-    for (var i = 0; i < cased.length; i++) {
-      final current = rowsOfWords.isEmpty ? null : rowsOfWords.last;
-      if (current != null && widthOf([...current, i]) <= width) {
-        current.add(i);
-      } else {
-        rowsOfWords.add([i]);
+    // Each run of words takes one size and wraps up to the width at it.
+    final rowsOfWords = <({List<int> words, double size})>[];
+    void wrap(Iterable<int> run, double size) {
+      List<int>? current;
+      for (final i in run) {
+        if (current != null && widthOf([...current, i], size) <= width) {
+          current.add(i);
+        } else {
+          current = [i];
+          rowsOfWords.add((words: current, size: size));
+        }
       }
+    }
+
+    if (_look.mixedSizes && wholeLine != null && cased.isNotEmpty) {
+      for (final (run, scale) in _blockRuns(
+        cased,
+        _seed(index ?? 0, wholeLine.text),
+        (run, scale) => widthOf(run, base * scale) <= width,
+      )) {
+        wrap(run, base * scale);
+      }
+    } else {
+      wrap(Iterable.generate(cased.length), base);
     }
     measure.dispose();
 
@@ -146,28 +169,30 @@ class LyricsLayout {
     final charRects = <List<Rect>>[];
     final charWord = <int>[];
     final carets = <Offset>[];
+    // A single word wider than the box wraps inside it.
+    final painters = [
+      for (final (:words, :size) in rowsOfWords)
+        _painter(words.map((i) => cased[i]).join(' '), size, maxWidth: width),
+    ];
+    final bands = _look.mixedSizes ? _tightBands(rowsOfWords, painters) : null;
     var top = 0.0;
-    for (final row in rowsOfWords) {
-      final text = row.map((i) => cased[i]).join(' ');
-      var size = base;
-      if (_look.emphasis && rowsOfWords.length > 1 && row.length <= 2) {
-        final big = _painter(text, base * emphasisScale);
-        if (big.width <= width) size = base * emphasisScale;
-        big.dispose();
-      }
-      // A single word wider than the box wraps inside it.
-      final painter = _painter(text, size, maxWidth: width);
+    var bottom = 0.0;
+    for (final (r, (words: row, :size)) in rowsOfWords.indexed) {
+      final painter = painters[r];
+      final band = bands?[r];
+      top = band?.y ?? top;
       final left = _look.center ? (width - painter.width) / 2 : 0.0;
       // Grown a little so glyphs that overhang their advance are not
       // clipped; less than half a space (a hair for letters), so a unit
-      // never shows its neighbour.
+      // never shows its neighbour. Tight rows clip to their band instead,
+      // so a word never shows a piece of the row below.
       final growX = size * (_look.byChar ? 0.02 : 0.1);
       final growY = size * 0.05;
       Rect grown(TextBox b) => Rect.fromLTRB(
         left + b.left - growX,
-        top + b.top - growY,
+        band?.top ?? top + b.top - growY,
         left + b.right + growX,
-        top + b.bottom + growY,
+        band?.bottom ?? top + b.bottom + growY,
       );
       var start = 0;
       for (final i in row) {
@@ -191,9 +216,10 @@ class LyricsLayout {
         start = end + 1;
       }
       rows.add((painter: painter, offset: Offset(left, top)));
+      bottom = band?.bottom ?? top + painter.height;
       top += painter.height;
     }
-    final size = Size(width, math.max(top, base));
+    final size = Size(width, math.max(bottom, base));
 
     if (_look.byChar) {
       final wordStarts = <int>[];
@@ -204,7 +230,14 @@ class LyricsLayout {
         }
         wordStarts.add(c);
       }
-      return LaidOutPiece(rows, charRects, wordStarts, size, carets);
+      return LaidOutPiece(
+        rows,
+        charRects,
+        wordStarts,
+        size,
+        carets,
+        background: _background,
+      );
     }
     final byWord =
         wholeLine != null &&
@@ -218,6 +251,7 @@ class LyricsLayout {
         const [0, 1],
         size,
         const [],
+        background: _background,
       );
     }
     return LaidOutPiece(
@@ -226,7 +260,112 @@ class LyricsLayout {
       [for (var i = 0; i <= cased.length; i++) i],
       size,
       const [],
+      background: _background,
     );
+  }
+
+  /// Where Block's rows go: one after another with a short, steady gap
+  /// between one's baseline and the next one's capitals, as in the
+  /// reference, whatever their sizes; wider only where a comma below meets
+  /// an accent above. For each row, the top of its painter and the band its
+  /// glyphs take (accents and descenders included), which do not overlap.
+  static List<({double y, double top, double bottom})> _tightBands(
+    List<({List<int> words, double size})> rows,
+    List<TextPainter> painters,
+  ) {
+    const base = referenceFontSize;
+    final bands = <({double y, double top, double bottom})>[];
+    var lastBaseline = 0.0;
+    var lastDescent = 0.0;
+    for (final (r, painter) in painters.indexed) {
+      final size = rows[r].size;
+      final text = painter.plainText;
+      final metrics = painter.computeLineMetrics();
+      final cap = size * _capHeight;
+      final ascent = text.runes.any((c) => c > 0x7f) ? size * _mark : 0.0;
+      final descent = _descenders.hasMatch(text) ? size * _mark : 0.0;
+      final hair = size * 0.03;
+      final capTop = r == 0
+          ? metrics.first.baseline - cap
+          : lastBaseline +
+                math.max(base * _rowGap, lastDescent + ascent + 2 * hair);
+      final y = capTop - (metrics.first.baseline - cap);
+      lastBaseline = y + metrics.last.baseline;
+      lastDescent = descent;
+      bands.add((
+        y: y,
+        top: capTop - ascent - hair,
+        bottom: lastBaseline + descent + hair,
+      ));
+    }
+    return bands;
+  }
+
+  /// Capital height over the font size (about that of the bundled fonts).
+  static const _capHeight = 0.72;
+
+  /// Room an accent above or a comma below takes, over the font size.
+  static const _mark = 0.26;
+
+  /// Gap from a row's baseline to the next one's capitals, over the
+  /// reference size.
+  static const _rowGap = 0.3;
+
+  static final _descenders = RegExp(r'[,;()\[\]{}|/_QJgjpqy]');
+
+  /// Block's runs of [words]: one to four words in a row, each run a size
+  /// of [blockSizes] other than the previous run's, so every size change
+  /// starts a row; a line of more than one word has two runs at least. A
+  /// run takes only a size it [fits] in one row at, and is cut shorter
+  /// when none of those differs from the previous run's (a lone word wider
+  /// than the box at the smallest size wraps). Longer runs stay smaller.
+  /// Drawn from [seed], so a line is laid out the same every time.
+  static List<(List<int>, double)> _blockRuns(
+    List<String> words,
+    int seed,
+    bool Function(List<int> run, double scale) fits,
+  ) {
+    final random = math.Random(seed);
+    final runs = <(List<int>, double)>[];
+    double? previous;
+    var i = 0;
+    while (i < words.length) {
+      final left = words.length - i;
+      final most = math.min(4, i == 0 && left > 1 ? left - 1 : left);
+      var length = 1 + random.nextInt(most);
+      List<double> pool;
+      while (true) {
+        final run = [for (var w = i; w < i + length; w++) w];
+        // One word may take any size, two up to 2.5x, more up to 2x.
+        final largest = switch (length) {
+          1 => blockSizes.length,
+          2 => blockSizes.length - 1,
+          _ => blockSizes.length - 2,
+        };
+        pool = [
+          for (final scale in blockSizes.take(largest))
+            if (scale != previous && fits(run, scale)) scale,
+        ];
+        if (pool.isNotEmpty || length == 1) break;
+        length--;
+      }
+      if (pool.isEmpty) pool = [blockSizes.first];
+      final scale = pool[random.nextInt(pool.length)];
+      runs.add(([for (var w = i; w < i + length; w++) w], scale));
+      previous = scale;
+      i += length;
+    }
+    return runs;
+  }
+
+  /// A seed from [index] and [text] that is the same on every run of the
+  /// app (FNV-1a; String.hashCode is not guaranteed to be).
+  static int _seed(int index, String text) {
+    var hash = 0x811c9dc5 ^ index;
+    for (final unit in text.codeUnits) {
+      hash = ((hash ^ unit) * 0x01000193) & 0xffffffff;
+    }
+    return hash;
   }
 
   String _cased(String word) => switch (_look.textCase) {
@@ -247,15 +386,19 @@ class LyricsLayout {
 
   TextSpan _span(String text, double fontSize) => TextSpan(
     text: text,
-    style: TextStyle(
+    style: overlayWeightStyle(content.weight).copyWith(
       fontSize: fontSize,
       fontFamily: content.font.family,
-      fontWeight: FontWeight.bold,
       fontStyle: _look.italic ? FontStyle.italic : FontStyle.normal,
       color: Color(content.color),
       height: 1.1,
     ),
   );
+
+  Color? get _background => switch (content.background) {
+    final argb? => Color(argb),
+    null => null,
+  };
 
   /// Releases the text painters; the layout is unusable after it.
   void dispose() {

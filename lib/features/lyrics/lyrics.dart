@@ -1,6 +1,8 @@
 // Optional feature module: animations over the video, starting with synced
-// lyrics searched on lrclib.net ("Animación" button), and text for a chosen
-// audio: its lyrics or a plain text (through the core's `TextCreator`, when a feature provides it).
+// lyrics searched on lrclib.net ("Animación" button), text for a chosen
+// audio: its lyrics or a plain text (through the core's `TextCreator`, when a feature provides it),
+// and, on placed lyrics, "Animación" for their style and "Editar" for their
+// font, weight, size, color and box.
 //
 // The core only knows the `KlipoFeature` contributions (lib/core/features/),
 // here also the overlay kind that saves, draws and exports lyrics.
@@ -20,6 +22,8 @@ import '../../editor/presentation/widgets/editor_panel.dart';
 import 'animation_panel.dart';
 import 'domain/lyrics_content.dart';
 import 'lyrics_overlay_kind.dart';
+import 'lyrics_style_sheet.dart';
+import 'lyrics_text_sheet.dart';
 
 final lyricsFeature = KlipoFeature(
   id: 'lyrics',
@@ -31,6 +35,22 @@ final lyricsFeature = KlipoFeature(
       label: 'Animación',
       placements: const {EditorContext.idle: 35},
       onPressed: (context, ref, _) => addAnimation(context, ref),
+    ),
+    EditorTool(
+      id: 'lyrics_animation',
+      icon: Icons.animation,
+      label: 'Animación',
+      placements: const {EditorContext.overlay: 0},
+      visible: (tool) => tool.overlay?.content is LyricsContent,
+      onPressed: (context, ref, _) => changeSelectedLyricsStyle(context, ref),
+    ),
+    EditorTool(
+      id: 'edit_lyrics',
+      icon: Icons.edit_outlined,
+      label: 'Editar',
+      placements: const {EditorContext.overlay: 1},
+      visible: (tool) => tool.overlay?.content is LyricsContent,
+      onPressed: (context, ref, _) => editSelectedLyrics(context, ref),
     ),
     EditorTool(
       id: 'audio_text',
@@ -131,6 +151,44 @@ Future<void> addTextToAudio(
 }
 
 enum _AudioText { lyrics, text }
+
+/// Offers the animations for the selected lyrics and applies the chosen one
+/// as one history step.
+Future<void> changeSelectedLyricsStyle(
+  BuildContext context,
+  WidgetRef ref,
+) async {
+  final overlay = ref.read(editorProvider).selectedOverlay;
+  final content = overlay?.content;
+  if (overlay == null || content is! LyricsContent) return;
+  await ref.read(playbackProvider.notifier).pause();
+  if (!context.mounted) return;
+  final style = await showLyricsStyleSheet(context, content);
+  if (style == null || style == content.style) return;
+  ref
+      .read(editorProvider.notifier)
+      .overlays
+      .updateOverlay(
+        overlay.id,
+        (o) => o.copyWith(content: content.withStyle(style)),
+      );
+}
+
+/// Opens the text panel of the selected lyrics and applies the change
+/// as one history step.
+Future<void> editSelectedLyrics(BuildContext context, WidgetRef ref) async {
+  final overlay = ref.read(editorProvider).selectedOverlay;
+  final content = overlay?.content;
+  if (overlay == null || content is! LyricsContent) return;
+  await ref.read(playbackProvider.notifier).pause();
+  if (!context.mounted) return;
+  final edited = await showLyricsTextSheet(context, content);
+  if (edited == null || edited == content) return;
+  ref
+      .read(editorProvider.notifier)
+      .overlays
+      .updateOverlay(overlay.id, (o) => o.copyWith(content: edited));
+}
 
 /// The animation panel (for [audio] when it is already placed).
 Future<LyricsChoice?> _chooseLyrics(

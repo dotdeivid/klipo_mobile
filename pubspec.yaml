@@ -1,7 +1,7 @@
 name: klipo_mobile
 description: "Offline Android video editor: import, preview, trim, split and export."
 publish_to: 'none'
-version: 0.7.0+8
+version: 0.8.0+9
 
 environment:
   sdk: ^3.14.0
@@ -30,7 +30,24 @@ flutter:
   fonts:
     - family: Poppins
       fonts:
+        - asset: assets/fonts/poppins/Poppins-Regular.ttf
         - asset: assets/fonts/poppins/Poppins-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/poppins/Poppins-Black.ttf
+          weight: 900
+    - family: Montserrat
+      fonts:
+        - asset: assets/fonts/montserrat/Montserrat-Regular.ttf
+        - asset: assets/fonts/montserrat/Montserrat-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/montserrat/Montserrat-Black.ttf
+          weight: 900
+    - family: Anton
+      fonts:
+        - asset: assets/fonts/anton/Anton-Regular.ttf
+    - family: Lilita One
+      fonts:
+        - asset: assets/fonts/lilitaone/LilitaOne-Regular.ttf
     - family: Bebas Neue
       fonts:
         - asset: assets/fonts/bebasneue/BebasNeue-Regular.ttf

@@ -99,6 +99,7 @@ void main() {
         expect(find.text('Agregar audio'), findsNothing);
       }
 
+      await tester.ensureVisible(find.text('Listo'));
       await tester.tap(find.text('Listo'));
       await tester.pump();
       expect(choice?.style, LyricsStyle.typewriter);

@@ -3,14 +3,14 @@ import '../domain/lyrics_style.dart';
 /// Letter case a style sets its text in.
 enum LyricsCase { upper, lower, asIs }
 
-/// How each style sets its text: box width, case, alignment and emphasis.
+/// How each style sets its text: box width, case, alignment and sizes.
 class LyricsLook {
   const LyricsLook({
     required this.widthEms,
     required this.textCase,
     this.italic = false,
     this.center = false,
-    this.emphasis = false,
+    this.mixedSizes = false,
     this.byChar = false,
     this.waiting = '…',
   });
@@ -21,8 +21,8 @@ class LyricsLook {
   final bool italic;
   final bool center;
 
-  /// Rows of at most two words drawn larger (Block).
-  final bool emphasis;
+  /// Runs of words in random sizes, a row per size (Block).
+  final bool mixedSizes;
 
   /// Units are letters instead of words (Typewriter).
   final bool byChar;
@@ -32,7 +32,7 @@ class LyricsLook {
     LyricsStyle.block => const LyricsLook(
       widthEms: 11,
       textCase: LyricsCase.upper,
-      emphasis: true,
+      mixedSizes: true,
       waiting: '•••',
     ),
     LyricsStyle.typewriter => const LyricsLook(

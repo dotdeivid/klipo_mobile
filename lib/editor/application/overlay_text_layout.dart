@@ -15,6 +15,13 @@ double overlayPngScale(Size size, {int maxSide = maxOverlayPngSide}) {
   return longest > maxSide ? maxSide / longest : 1;
 }
 
+/// The [TextStyle] parts that draw [weight]: the weight a static font picks
+/// its file by, and the axis a variable one (Oswald, Orbitron) reads.
+TextStyle overlayWeightStyle(OverlayWeight weight) => TextStyle(
+  fontWeight: FontWeight.values.firstWhere((w) => w.value == weight.value),
+  fontVariations: [FontVariation.weight(weight.value.toDouble())],
+);
+
 /// How a text overlay is laid out and painted. The preview and the PNG the
 /// export renders both use it, so they match: every measure is a multiple of
 /// [fontSize], which makes the result independent of the resolution it is
@@ -28,7 +35,7 @@ class OverlayTextLayout {
     _painter = TextPainter(
       text: TextSpan(
         text: content.text,
-        style: TextStyle(
+        style: overlayWeightStyle(content.weight).copyWith(
           fontSize: fontSize,
           fontFamily: content.font.family,
           color: Color(content.color),

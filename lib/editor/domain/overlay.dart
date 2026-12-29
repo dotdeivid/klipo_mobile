@@ -13,6 +13,17 @@ enum OverlayFontGroup {
   retro,
 }
 
+/// How heavy an overlay text is drawn, with its CSS-like weight.
+enum OverlayWeight {
+  regular(400),
+  bold(700),
+  black(900);
+
+  const OverlayWeight(this.value);
+
+  final int value;
+}
+
 /// Fonts an overlay text can use. The basic ones are Android's generic
 /// families; the rest ship with the app (open licenses, in assets/fonts), so
 /// Flutter draws the same glyphs in the preview and in the exported PNG.
@@ -25,6 +36,8 @@ enum OverlayFont {
   bebasNeue('Bebas Neue', OverlayFontGroup.modern),
   archivoBlack('Archivo Black', OverlayFontGroup.modern),
   oswald('Oswald', OverlayFontGroup.modern),
+  montserrat('Montserrat', OverlayFontGroup.modern),
+  anton('Anton', OverlayFontGroup.modern),
   orbitron('Orbitron', OverlayFontGroup.futuristic),
   audiowide('Audiowide', OverlayFontGroup.futuristic),
   pressStart2P('Press Start 2P', OverlayFontGroup.futuristic),
@@ -35,6 +48,7 @@ enum OverlayFont {
   luckiestGuy('Luckiest Guy', OverlayFontGroup.comic),
   comicNeue('Comic Neue', OverlayFontGroup.comic),
   bungee('Bungee', OverlayFontGroup.comic),
+  lilitaOne('Lilita One', OverlayFontGroup.comic),
   playfairDisplay('Playfair Display', OverlayFontGroup.elegant),
   cinzel('Cinzel', OverlayFontGroup.elegant),
   abrilFatface('Abril Fatface', OverlayFontGroup.elegant),
@@ -125,6 +139,7 @@ class TextContent extends OverlayContent {
   const TextContent({
     required this.text,
     this.font = OverlayFont.sansSerif,
+    this.weight = OverlayWeight.regular,
     this.sizeFraction = defaultSizeFraction,
     this.color = 0xFFFFFFFF,
     this.background,
@@ -134,6 +149,7 @@ class TextContent extends OverlayContent {
 
   final String text;
   final OverlayFont font;
+  final OverlayWeight weight;
   final double sizeFraction;
   final int color;
   final int? background;
@@ -141,6 +157,7 @@ class TextContent extends OverlayContent {
   TextContent copyWith({
     String? text,
     OverlayFont? font,
+    OverlayWeight? weight,
     double? sizeFraction,
     int? color,
     int? background,
@@ -148,6 +165,7 @@ class TextContent extends OverlayContent {
   }) => TextContent(
     text: text ?? this.text,
     font: font ?? this.font,
+    weight: weight ?? this.weight,
     sizeFraction: sizeFraction ?? this.sizeFraction,
     color: color ?? this.color,
     background: clearBackground ? null : background ?? this.background,
@@ -158,12 +176,14 @@ class TextContent extends OverlayContent {
       other is TextContent &&
       other.text == text &&
       other.font == font &&
+      other.weight == weight &&
       other.sizeFraction == sizeFraction &&
       other.color == color &&
       other.background == background;
 
   @override
-  int get hashCode => Object.hash(text, font, sizeFraction, color, background);
+  int get hashCode =>
+      Object.hash(text, font, weight, sizeFraction, color, background);
 }
 
 /// A still picture (a sticker) read from [sourceUri].
