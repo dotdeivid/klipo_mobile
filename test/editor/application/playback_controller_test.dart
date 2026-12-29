@@ -76,6 +76,7 @@ void main() {
           .read(editorProvider.notifier)
           .open(Project([fakeClip(id: 'a'), fakeClip(id: 'b')]));
       container.listen(playbackProvider, (_, _) {});
+      container.listen(playbackPositionProvider, (_, _) {});
       final controller = container.read(playbackProvider.notifier);
       await tester.pump();
       final project = container.read(editorProvider).project;
@@ -88,17 +89,23 @@ void main() {
       expect(engine.loads, initialLoads);
 
       // Timing changes: the first reloads at once, the rest wait; latest wins.
+      // Each draft keeps the frame that was under the playhead (3 s into
+      // 'a'), not the position the previous draft moved it to.
+      final position = container.read(playbackPositionProvider.notifier);
+      position.set(3000000);
       controller.previewProject(project.setSpeed('a', 2));
       controller.previewProject(project.setSpeed('a', 4));
       controller.previewProject(project.setSpeed('a', 0.5));
       await tester.pump();
       expect(engine.loads, initialLoads + 1);
+      expect(container.read(playbackPositionProvider), 1500000);
       await tester.pump(const Duration(milliseconds: 300));
       expect(
         engine.loads,
         initialLoads + 2,
         reason: 'one reload, latest draft',
       );
+      expect(container.read(playbackPositionProvider), 6000000);
 
       // Restoring the editor's project reloads it back.
       controller.restorePreview();

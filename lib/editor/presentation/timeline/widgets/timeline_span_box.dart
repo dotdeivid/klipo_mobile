@@ -21,6 +21,7 @@ class TimelineSpanBox extends StatelessWidget {
     required this.height,
     required this.content,
     this.cutFromPx,
+    this.cutBeforePx,
     super.key,
   });
 
@@ -31,6 +32,10 @@ class TimelineSpanBox extends StatelessWidget {
   final double height;
   final Widget content;
   final double? cutFromPx;
+
+  /// Everything before this (relative to the span's left) is shaded too:
+  /// an audio dragged before the timeline's start.
+  final double? cutBeforePx;
 
   @override
   Widget build(BuildContext context) {
@@ -68,6 +73,14 @@ class TimelineSpanBox extends StatelessWidget {
               top: 0,
               bottom: 0,
               right: 0,
+              child: const CutShade(),
+            ),
+          if (cutBeforePx case final before? when before > 0)
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: math.min(before, span.widthPx),
               child: const CutShade(),
             ),
           if (span.activeLeftPx > 0)

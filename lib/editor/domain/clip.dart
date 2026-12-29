@@ -1,8 +1,8 @@
 import 'clip_adjust.dart';
 import 'clip_fades.dart';
 import 'clip_speed.dart';
-import 'clip_transition.dart';
 import 'clip_transform.dart';
+import 'clip_transition.dart';
 import 'speed_curve.dart';
 
 export 'clip_adjust.dart';
@@ -10,17 +10,19 @@ export 'clip_fades.dart';
 export 'clip_speed.dart';
 export 'clip_transition.dart';
 
-/// A trimmed range of a source video, a still picture shown for a while, or
-/// the sound of a source when it is an audio of the project. Times are in
+part 'audio_clip.dart';
+part 'visual_clip.dart';
+
+/// A trimmed range of a source, as an item of the timeline. Times are in
 /// microseconds.
 ///
-/// A picture ([isImage]) has no length of its own: its source lasts
-/// [maxImageDurationUs], so it can be stretched like a long video.
+/// It is either a [VisualClip] (a video or a still picture, played back to
+/// back on the video track) or an [AudioClip] (the sound of a source, placed
+/// anywhere on the audio row). What only one of them has lives in its own
+/// type, so no clip carries fields it cannot use.
 ///
 /// [limitStartUs] and [limitEndUs] bound how far trims can recover: the whole
 /// source for an imported clip, the piece's own range for a split part.
-/// [sourceAspectRatio] is the source's width / height as displayed (after
-/// its rotation).
 /// [volume] scales the clip's own sound: 0 silences it, 1 keeps it, up to
 /// [maxClipVolume].
 /// [speed] plays the range faster (above 1) or slower, with optional ramps,
@@ -28,39 +30,21 @@ export 'clip_transition.dart';
 /// limits stay in source time (see [ClipSpeed]).
 /// [fades] fade the clip from and to black and silence, in timeline time;
 /// together they never exceed [durationUs].
-/// [filter] is the id of the color filter (LUT) applied to the clip, or null
-/// for none; the editor core only carries it (see lib/features/filters).
-/// [adjust] are the color adjustments (brightness, contrast, ...) applied on
-/// top of the filter; neutral by default (see lib/features/adjust).
-/// [transition] hands this clip over to the next one: closing to black, or
-/// zooming or blurring (see [ProjectQueries.effectiveFadesAt] and
-/// [ProjectQueries.transitionSpansAt]); the last clip never has one.
-/// [timelineStartUs] is where an audio starts on the timeline; audios sit
-/// anywhere on their row. Video clips play back to back, so it stays 0.
 /// Immutable: editing operations always return new instances.
-class Clip {
+sealed class Clip {
   Clip({
     required this.id,
     required this.sourceUri,
     required this.sourceDurationUs,
     required this.startUs,
     required this.endUs,
-    this.sourceAspectRatio = 16 / 9,
-    this.transform = ClipTransform.identity,
     this.limitStartUs = 0,
     int? limitEndUs,
     this.volume = 1,
-    this.name,
-    this.isImage = false,
     this.fades = ClipFades.none,
     this.speed = ClipSpeed.none,
-    this.filter,
-    this.adjust = ClipAdjust.neutral,
-    this.transition,
-    this.timelineStartUs = 0,
   }) : limitEndUs = limitEndUs ?? sourceDurationUs {
     if (limitStartUs < 0 ||
-        timelineStartUs < 0 ||
         startUs < limitStartUs ||
         startUs >= endUs ||
         endUs > this.limitEndUs ||
@@ -78,46 +62,19 @@ class Clip {
     }
   }
 
-  /// A clip covering the whole source.
-  factory Clip.full({
-    required String id,
-    required String sourceUri,
-    required int sourceDurationUs,
-    required double sourceAspectRatio,
-  }) => Clip(
-    id: id,
-    sourceUri: sourceUri,
-    sourceDurationUs: sourceDurationUs,
-    sourceAspectRatio: sourceAspectRatio,
-    startUs: 0,
-    endUs: sourceDurationUs,
-  );
-
   final String id;
   final String sourceUri;
   final int sourceDurationUs;
-  final double sourceAspectRatio;
-
-  /// Placement on the canvas; kept by both pieces of a split.
-  final ClipTransform transform;
   final int startUs;
   final int endUs;
   final int limitStartUs;
   final int limitEndUs;
   final double volume;
-
-  /// Name shown for an audio: the file it comes from. Null for videos.
-  final String? name;
-
-  final bool isImage;
   final ClipFades fades;
   final ClipSpeed speed;
-  final String? filter;
-  final ClipAdjust adjust;
-  final ClipTransition? transition;
 
-  /// Where the audio starts on the timeline (always 0 for a video clip).
-  final int timelineStartUs;
+  /// Whether this is a still picture (only a [VisualClip] can be one).
+  bool get isImage;
 
   /// Length of the range of the source.
   int get sourceSpanUs => endUs - startUs;
@@ -142,98 +99,65 @@ class Clip {
   double get averageSpeed =>
       curve.hasRamps ? sourceSpanUs / durationUs : speed.base;
 
+  /// The same kind of clip with the given fields changed; each subtype adds
+  /// the fields only it has and narrows the result to its own type.
   Clip copyWith({
     String? id,
     int? startUs,
     int? endUs,
     int? limitStartUs,
     int? limitEndUs,
-    ClipTransform? transform,
     double? volume,
     ClipFades? fades,
     ClipSpeed? speed,
-    String? filter,
-    bool clearFilter = false,
-    ClipAdjust? adjust,
-    ClipTransition? transition,
-    bool clearTransition = false,
-    int? timelineStartUs,
+  });
+
+  /// The [speed] and [fades] a copy with the range [start]..[end] keeps: a
+  /// shorter clip shortens its ramps and fades in the same proportion. For
+  /// the subtypes' `copyWith`.
+  ({ClipSpeed speed, ClipFades fades}) fittedTo(
+    int start,
+    int end, {
+    ClipSpeed? speed,
+    ClipFades? fades,
   }) {
-    final start = startUs ?? this.startUs;
-    final end = endUs ?? this.endUs;
-    // A shorter clip shortens its ramps and fades in the same proportion.
     final newSpeed = (speed ?? this.speed).fitTo(end - start);
     final newFades = (fades ?? this.fades).fitTo(
       newSpeed.curveFor(end - start).durationUs,
     );
-    return Clip(
-      id: id ?? this.id,
-      sourceUri: sourceUri,
-      sourceDurationUs: sourceDurationUs,
-      sourceAspectRatio: sourceAspectRatio,
-      transform: transform ?? this.transform,
-      startUs: start,
-      endUs: end,
-      limitStartUs: limitStartUs ?? this.limitStartUs,
-      limitEndUs: limitEndUs ?? this.limitEndUs,
-      volume: volume ?? this.volume,
-      name: name,
-      isImage: isImage,
-      fades: newFades,
-      speed: newSpeed,
-      filter: clearFilter ? null : (filter ?? this.filter),
-      adjust: adjust ?? this.adjust,
-      transition: clearTransition ? null : (transition ?? this.transition),
-      timelineStartUs: timelineStartUs ?? this.timelineStartUs,
-    );
+    return (speed: newSpeed, fades: newFades);
   }
 
-  @override
-  bool operator ==(Object other) =>
-      other is Clip &&
+  /// Whether [other] has the same shared fields; for the subtypes' `==`.
+  bool sameSpanAs(Clip other) =>
       other.id == id &&
       other.sourceUri == sourceUri &&
       other.sourceDurationUs == sourceDurationUs &&
-      other.sourceAspectRatio == sourceAspectRatio &&
-      other.transform == transform &&
       other.startUs == startUs &&
       other.endUs == endUs &&
       other.limitStartUs == limitStartUs &&
       other.limitEndUs == limitEndUs &&
       other.volume == volume &&
-      other.name == name &&
-      other.isImage == isImage &&
       other.fades == fades &&
-      other.speed == speed &&
-      other.filter == filter &&
-      other.adjust == adjust &&
-      other.transition == transition &&
-      other.timelineStartUs == timelineStartUs;
+      other.speed == speed;
 
-  @override
-  int get hashCode => Object.hashAll([
+  /// Hash of the shared fields; for the subtypes' `hashCode`.
+  List<Object?> get spanFields => [
     id,
     sourceUri,
     sourceDurationUs,
-    sourceAspectRatio,
-    transform,
     startUs,
     endUs,
     limitStartUs,
     limitEndUs,
     volume,
-    name,
-    isImage,
     fades,
     speed,
-    filter,
-    adjust,
-    transition,
-    timelineStartUs,
-  ]);
+  ];
 
   @override
-  String toString() => 'Clip($id, $startUs..$endUs of $sourceDurationUs)';
+  String toString() =>
+      '$runtimeType($id, $startUs..$endUs of $sourceDurationUs)';
 }
 
 /// Loudest a clip can be made: twice its original volume.

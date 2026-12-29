@@ -21,6 +21,7 @@ final duplicateFeature = KlipoFeature(
         EditorContext.audio: 10,
         EditorContext.textOverlay: 20,
         EditorContext.imageOverlay: 20,
+        EditorContext.overlay: 20,
       },
       onPressed: (context, ref, _) =>
           ref.read(editorProvider.notifier).duplicateSelected(),

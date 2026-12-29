@@ -3,19 +3,23 @@ import 'dart:typed_data';
 import '../export/domain/export_failure.dart';
 import '../export/domain/export_events.dart';
 import 'generated/engine_api.g.dart';
+import 'generated/media_api.g.dart';
 
 export 'generated/engine_api.g.dart'
     show
         AdjustMessage,
-        AudioSourceMessage,
         ClipMessage,
+        ExportOutcomeMessage,
         ExportQualityMessage,
         ExportStatusMessage,
         ExportTargetMessage,
-        MediaInfoMessage,
+        SpriteSceneMessage,
+        SpriteShotMessage,
+        SpriteMessage,
         OverlayMessage,
         PlaybackStateMessage,
         VideoSizeMessage;
+export 'generated/media_api.g.dart' show AudioSourceMessage, MediaInfoMessage;
 
 /// What the preview controller needs from the native engine.
 abstract interface class PlaybackEngine {
@@ -83,11 +87,8 @@ abstract interface class MediaPickerPort {
   /// cancelled.
   Future<List<String>> pickManyMedia();
 
-  /// Opens the file picker for a video, which gives its real name. Null when
-  /// cancelled.
-  Future<String?> pickVideoFile();
-
-  /// Opens the system file picker for audio files. Empty when cancelled.
+  /// Opens the system file picker for audio files and videos (for their
+  /// sound). Empty when cancelled.
   Future<List<String>> pickAudios();
 
   /// Releases the lasting read access to every picked file not in [uris].

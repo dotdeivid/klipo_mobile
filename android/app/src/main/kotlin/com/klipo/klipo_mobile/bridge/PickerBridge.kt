@@ -8,7 +8,6 @@ class PickerBridge(private val picker: MediaPicker) : VideoPickerApi {
 
     override suspend fun pickManyMedia(): List<String> = picker.pickMany()
 
-    override suspend fun pickVideoFile(): String? = picker.pickVideoFile()
 
     override suspend fun pickAudios(): List<String> = picker.pickAudios()
 

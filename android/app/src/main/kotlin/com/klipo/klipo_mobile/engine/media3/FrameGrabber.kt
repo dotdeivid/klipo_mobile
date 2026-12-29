@@ -134,8 +134,9 @@ internal class FrameGrabber(
         if (source.extractorFailed) return null
         return try {
             val slot = if (exact) 1 else 0
-            // The extractor scales to a fixed short edge: a different size gets a new one.
-            if (source.extractorEdges[slot] != minShortEdgePx) {
+            // The extractor scales to a fixed short edge: a smaller one is replaced, a bigger one is kept (the
+            // edge is a minimum), so screens asking for different sizes do not rebuild the hardware decoder.
+            if (source.extractorEdges[slot] < minShortEdgePx) {
                 source.extractors[slot]?.close()
                 source.extractors[slot] = null
             }

@@ -24,6 +24,8 @@ internal class UriReadCache<V : Any>(private val maxEntries: Int = 64) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry<V>>?) = size > maxEntries
     }
 
+    fun clear() = synchronized(entries) { entries.clear() }
+
     fun get(context: Context, uri: String): V? {
         val entry = synchronized(entries) { entries[uri] } ?: return null
         // The stamp costs a provider query: a read just checked or stored is trusted for a few seconds.
@@ -67,6 +69,12 @@ internal class UriReadCache<V : Any>(private val maxEntries: Int = 64) {
 internal object MediaProber {
     private val probeCache = UriReadCache<MediaInfo>()
     private val audioCache = UriReadCache<AudioSource>()
+
+    /** Forgets the probed files (memory pressure); each is read again on its next use. */
+    fun clearCaches() {
+        probeCache.clear()
+        audioCache.clear()
+    }
 
     fun probe(context: Context, uri: String): MediaInfo {
         probeCache.get(context, uri)?.let { return it }

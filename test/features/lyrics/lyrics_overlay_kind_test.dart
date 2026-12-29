@@ -1,0 +1,36 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:klipo_mobile/features/lyrics/domain/lyrics_content.dart';
+import 'package:klipo_mobile/features/lyrics/domain/lyrics_style.dart';
+import 'package:klipo_mobile/features/lyrics/lyrics_overlay_kind.dart';
+import 'package:klipo_mobile/projects/data/overlay_codec.dart';
+import 'package:klipo_mobile/projects/data/overlay_content_codec.dart';
+
+void main() {
+  test('lyrics keep their persisted JSON through the lyrics codec', () {
+    final codecs = OverlayContentCodecs([lyricsCodec]);
+    final json = <String, Object?>{
+      'id': 'l',
+      'startUs': 1000000,
+      'durationUs': 4000000,
+      'centerX': 0.5,
+      'centerY': 0.7,
+      'scale': 1.0,
+      'rotationDegrees': 0.0,
+      'type': 'lyrics',
+      'lrc': '[00:01.00]<00:01.00>Hola <00:01.50>mundo',
+      'style': 'wheel',
+      'font': 'poppins',
+      'sizeFraction': 0.05,
+      'color': 0xFFFFFFFF,
+      'songOffsetUs': 2000000,
+      'audioId': 'm',
+    };
+    final overlay = OverlayCodec.decode(json, codecs: codecs);
+    final content = overlay.content as LyricsContent;
+    expect((content.style, content.audioId), (LyricsStyle.wheel, 'm'));
+    expect(OverlayCodec.encode(overlay, codecs: codecs), json);
+    // Without the feature the same data is kept as it is.
+    final kept = OverlayCodec.decode(json);
+    expect(OverlayCodec.encode(kept), json);
+  });
+}

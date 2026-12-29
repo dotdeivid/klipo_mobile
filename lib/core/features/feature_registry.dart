@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../media_picker/media_selector.dart';
 import 'klipo_feature.dart';
+import 'overlay_kind.dart';
 
 /// The enabled features and their contributions, in registration order.
 class FeatureRegistry {
@@ -64,6 +65,10 @@ class FeatureRegistry {
       (a) => a.order,
     );
   }
+
+  /// The overlay kinds features add, to save, draw and export them.
+  OverlayKinds get overlayKinds =>
+      OverlayKinds(_all((f) => f.overlayKinds).toList());
 
   /// The tool with [id], if a feature provides it.
   EditorTool? toolById(String id) =>

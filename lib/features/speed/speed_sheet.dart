@@ -34,6 +34,10 @@ class _SpeedSheetState extends ConsumerState<_SpeedSheet> {
   /// Stop shown while dragging; committed when the finger lifts.
   int? _dragging;
 
+  /// The playhead when the drag started: the drafts shown while dragging
+  /// move the preview, not the frame the speed is anchored to.
+  int? _playheadUs;
+
   late final PlaybackController _playback = ref.read(playbackProvider.notifier);
 
   @override
@@ -88,6 +92,8 @@ class _SpeedSheetState extends ConsumerState<_SpeedSheet> {
                     max: (speedStops.length - 1).toDouble(),
                     divisions: speedStops.length - 1,
                     label: formatSpeed(speedStops[stop]),
+                    onChangeStart: (_) =>
+                        _playheadUs = ref.read(playbackPositionProvider),
                     onChanged: (value) {
                       setState(() => _dragging = value.round());
                       final speed = speedStops[value.round()];
@@ -126,13 +132,13 @@ class _SpeedSheetState extends ConsumerState<_SpeedSheet> {
     );
   }
 
-  void _commit(double speed) => ref
-      .read(editorProvider.notifier)
-      .setSpeed(
-        widget.clipId,
-        speed,
-        playheadUs: ref.read(playbackPositionProvider),
-      );
+  void _commit(double speed) {
+    final int playheadUs = _playheadUs ?? ref.read(playbackPositionProvider);
+    _playheadUs = null;
+    ref
+        .read(editorProvider.notifier)
+        .setSpeed(widget.clipId, speed, playheadUs: playheadUs);
+  }
 
   static int _nearestStop(double speed) => nearestSpeedStop(speed);
 }

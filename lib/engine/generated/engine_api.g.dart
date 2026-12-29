@@ -123,158 +123,6 @@ enum ExportQualityMessage {
   high,
 }
 
-/// How much of the device's photos and videos the app may read.
-enum MediaAccessMessage {
-  /// All of them.
-  full,
-
-  /// Only the ones the user chose (Android 14 partial access).
-  partial,
-  denied,
-}
-
-/// Technical description of a source video or picture. Times are in
-/// microseconds.
-class MediaInfoMessage {
-  MediaInfoMessage({
-    required this.uri,
-    required this.durationUs,
-    required this.width,
-    required this.height,
-    required this.rotationDegrees,
-    required this.hasAudio,
-    required this.isImage,
-  });
-
-  String uri;
-
-  /// 0 for a picture, which lasts as long as the clip made from it.
-  int durationUs;
-
-  int width;
-
-  int height;
-
-  int rotationDegrees;
-
-  bool hasAudio;
-
-  /// A still picture (photo); its size is already upright.
-  bool isImage;
-
-  List<Object?> _toList() {
-    return <Object?>[
-      uri,
-      durationUs,
-      width,
-      height,
-      rotationDegrees,
-      hasAudio,
-      isImage,
-    ];
-  }
-
-  Object encode() {
-    return _toList();
-  }
-
-  static MediaInfoMessage decode(Object result) {
-    result as List<Object?>;
-    return MediaInfoMessage(
-      uri: result[0]! as String,
-      durationUs: result[1]! as int,
-      width: result[2]! as int,
-      height: result[3]! as int,
-      rotationDegrees: result[4]! as int,
-      hasAudio: result[5]! as bool,
-      isImage: result[6]! as bool,
-    );
-  }
-
-  @override
-  // ignore: avoid_equals_and_hash_code_on_mutable_classes
-  bool operator ==(Object other) {
-    if (other is! MediaInfoMessage || other.runtimeType != runtimeType) {
-      return false;
-    }
-    if (identical(this, other)) {
-      return true;
-    }
-    return _deepEquals(uri, other.uri) &&
-        _deepEquals(durationUs, other.durationUs) &&
-        _deepEquals(width, other.width) &&
-        _deepEquals(height, other.height) &&
-        _deepEquals(rotationDegrees, other.rotationDegrees) &&
-        _deepEquals(hasAudio, other.hasAudio) &&
-        _deepEquals(isImage, other.isImage);
-  }
-
-  @override
-  // ignore: avoid_equals_and_hash_code_on_mutable_classes
-  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
-
-  @override
-  String toString() {
-    return 'MediaInfoMessage(uri: $uri, durationUs: $durationUs, width: $width, height: $height, rotationDegrees: $rotationDegrees, hasAudio: $hasAudio, isImage: $isImage)';
-  }
-}
-
-/// The sound of a file: an audio file or the soundtrack of a video.
-class AudioSourceMessage {
-  AudioSourceMessage({
-    required this.uri,
-    required this.name,
-    required this.durationUs,
-  });
-
-  String uri;
-
-  /// File name without its extension, to show to the user.
-  String name;
-
-  int durationUs;
-
-  List<Object?> _toList() {
-    return <Object?>[uri, name, durationUs];
-  }
-
-  Object encode() {
-    return _toList();
-  }
-
-  static AudioSourceMessage decode(Object result) {
-    result as List<Object?>;
-    return AudioSourceMessage(
-      uri: result[0]! as String,
-      name: result[1]! as String,
-      durationUs: result[2]! as int,
-    );
-  }
-
-  @override
-  // ignore: avoid_equals_and_hash_code_on_mutable_classes
-  bool operator ==(Object other) {
-    if (other is! AudioSourceMessage || other.runtimeType != runtimeType) {
-      return false;
-    }
-    if (identical(this, other)) {
-      return true;
-    }
-    return _deepEquals(uri, other.uri) &&
-        _deepEquals(name, other.name) &&
-        _deepEquals(durationUs, other.durationUs);
-  }
-
-  @override
-  // ignore: avoid_equals_and_hash_code_on_mutable_classes
-  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
-
-  @override
-  String toString() {
-    return 'AudioSourceMessage(uri: $uri, name: $name, durationUs: $durationUs)';
-  }
-}
-
 /// A piece of a stepped speed curve: from [startUs] of source time (from the
 /// start of the clip) the clip plays at [speed], until the next step.
 class SpeedStepMessage {
@@ -608,10 +456,12 @@ class OverlayMessage {
     required this.widthFraction,
     required this.rotationDegrees,
     required this.source,
+    this.scene,
   });
 
   /// False: [source] is the path of a transparent PNG rendered by Flutter (a
-  /// text). True: [source] is the content URI of a picture to decode.
+  /// text). True: [source] is the content URI of a picture to decode. With
+  /// [scene] (an animated overlay) [source] is unused.
   bool isImage;
 
   int startUs;
@@ -630,6 +480,9 @@ class OverlayMessage {
 
   String source;
 
+  /// The scene of an animated overlay; null for any other.
+  SpriteSceneMessage? scene;
+
   List<Object?> _toList() {
     return <Object?>[
       isImage,
@@ -640,6 +493,7 @@ class OverlayMessage {
       widthFraction,
       rotationDegrees,
       source,
+      scene,
     ];
   }
 
@@ -658,6 +512,7 @@ class OverlayMessage {
       widthFraction: result[5]! as double,
       rotationDegrees: result[6]! as double,
       source: result[7]! as String,
+      scene: result[8] as SpriteSceneMessage?,
     );
   }
 
@@ -677,7 +532,8 @@ class OverlayMessage {
         _deepEquals(centerY, other.centerY) &&
         _deepEquals(widthFraction, other.widthFraction) &&
         _deepEquals(rotationDegrees, other.rotationDegrees) &&
-        _deepEquals(source, other.source);
+        _deepEquals(source, other.source) &&
+        _deepEquals(scene, other.scene);
   }
 
   @override
@@ -686,7 +542,216 @@ class OverlayMessage {
 
   @override
   String toString() {
-    return 'OverlayMessage(isImage: $isImage, startUs: $startUs, durationUs: $durationUs, centerX: $centerX, centerY: $centerY, widthFraction: $widthFraction, rotationDegrees: $rotationDegrees, source: $source)';
+    return 'OverlayMessage(isImage: $isImage, startUs: $startUs, durationUs: $durationUs, centerX: $centerX, centerY: $centerY, widthFraction: $widthFraction, rotationDegrees: $rotationDegrees, source: $source, scene: $scene)';
+  }
+}
+
+/// An animated overlay drawn into one bitmap of [width] x [height] pixels (the
+/// overlay's box): [pieces] are PNGs of laid out pieces, drawn by the
+/// sprites of the shot shown at each time.
+class SpriteSceneMessage {
+  SpriteSceneMessage({
+    required this.width,
+    required this.height,
+    required this.pieces,
+    required this.shots,
+  });
+
+  int width;
+
+  int height;
+
+  List<String> pieces;
+
+  List<SpriteShotMessage> shots;
+
+  List<Object?> _toList() {
+    return <Object?>[width, height, pieces, shots];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static SpriteSceneMessage decode(Object result) {
+    result as List<Object?>;
+    return SpriteSceneMessage(
+      width: result[0]! as int,
+      height: result[1]! as int,
+      pieces: (result[2]! as List<Object?>).cast<String>(),
+      shots: (result[3]! as List<Object?>).cast<SpriteShotMessage>(),
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! SpriteSceneMessage || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(width, other.width) &&
+        _deepEquals(height, other.height) &&
+        _deepEquals(pieces, other.pieces) &&
+        _deepEquals(shots, other.shots);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'SpriteSceneMessage(width: $width, height: $height, pieces: $pieces, shots: $shots)';
+  }
+}
+
+/// The sprites shown from [startUs] until [endUs] of the timeline; shots
+/// come in time order and never overlap.
+class SpriteShotMessage {
+  SpriteShotMessage({
+    required this.startUs,
+    required this.endUs,
+    required this.sprites,
+  });
+
+  int startUs;
+
+  int endUs;
+
+  List<SpriteMessage> sprites;
+
+  List<Object?> _toList() {
+    return <Object?>[startUs, endUs, sprites];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static SpriteShotMessage decode(Object result) {
+    result as List<Object?>;
+    return SpriteShotMessage(
+      startUs: result[0]! as int,
+      endUs: result[1]! as int,
+      sprites: (result[2]! as List<Object?>).cast<SpriteMessage>(),
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! SpriteShotMessage || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(startUs, other.startUs) &&
+        _deepEquals(endUs, other.endUs) &&
+        _deepEquals(sprites, other.sprites);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'SpriteShotMessage(startUs: $startUs, endUs: $endUs, sprites: $sprites)';
+  }
+}
+
+/// Piece [piece] (an index into [SpriteSceneMessage.pieces]) drawn at its
+/// own pixel size, only through [clip] when not empty (left, top, right,
+/// bottom of each rect as fractions of the piece). Its pose at a time comes
+/// from [keyTimes] (timeline) and [keys], six values per key: center x and
+/// y as fractions of the bitmap, scale x and y, opacity, and 1 when it jumps
+/// to that key instead of moving there linearly (else 0). Before the first
+/// key it has the first pose; after the last, the last. With [blinkPeriodUs]
+/// above 0 it is hidden for the last [blinkOffUs] of every period counted
+/// from [blinkOriginUs] (timeline), where its shot starts in the song.
+class SpriteMessage {
+  SpriteMessage({
+    required this.piece,
+    required this.clip,
+    required this.keyTimes,
+    required this.keys,
+    required this.blinkPeriodUs,
+    required this.blinkOffUs,
+    required this.blinkOriginUs,
+  });
+
+  int piece;
+
+  List<double> clip;
+
+  List<int> keyTimes;
+
+  List<double> keys;
+
+  int blinkPeriodUs;
+
+  int blinkOffUs;
+
+  int blinkOriginUs;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      piece,
+      clip,
+      keyTimes,
+      keys,
+      blinkPeriodUs,
+      blinkOffUs,
+      blinkOriginUs,
+    ];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static SpriteMessage decode(Object result) {
+    result as List<Object?>;
+    return SpriteMessage(
+      piece: result[0]! as int,
+      clip: (result[1]! as List<Object?>).cast<double>(),
+      keyTimes: (result[2]! as List<Object?>).cast<int>(),
+      keys: (result[3]! as List<Object?>).cast<double>(),
+      blinkPeriodUs: result[4]! as int,
+      blinkOffUs: result[5]! as int,
+      blinkOriginUs: result[6]! as int,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! SpriteMessage || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(piece, other.piece) &&
+        _deepEquals(clip, other.clip) &&
+        _deepEquals(keyTimes, other.keyTimes) &&
+        _deepEquals(keys, other.keys) &&
+        _deepEquals(blinkPeriodUs, other.blinkPeriodUs) &&
+        _deepEquals(blinkOffUs, other.blinkOffUs) &&
+        _deepEquals(blinkOriginUs, other.blinkOriginUs);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'SpriteMessage(piece: $piece, clip: $clip, keyTimes: $keyTimes, keys: $keys, blinkPeriodUs: $blinkPeriodUs, blinkOffUs: $blinkOffUs, blinkOriginUs: $blinkOriginUs)';
   }
 }
 
@@ -1006,12 +1071,81 @@ class ExportTargetMessage {
   }
 }
 
+/// How one finished output of an export batch ended.
+class ExportOutcomeMessage {
+  ExportOutcomeMessage({
+    required this.index,
+    required this.saved,
+    required this.warnings,
+    required this.errorCode,
+    required this.errorMessage,
+  });
+
+  /// Position of the output in the batch, from 0.
+  int index;
+
+  bool saved;
+
+  /// What the export changed, when [saved].
+  List<ExportWarningMessage> warnings;
+
+  /// Why it ended without a video, when not [saved]; empty otherwise.
+  String errorCode;
+
+  String errorMessage;
+
+  List<Object?> _toList() {
+    return <Object?>[index, saved, warnings, errorCode, errorMessage];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static ExportOutcomeMessage decode(Object result) {
+    result as List<Object?>;
+    return ExportOutcomeMessage(
+      index: result[0]! as int,
+      saved: result[1]! as bool,
+      warnings: (result[2]! as List<Object?>).cast<ExportWarningMessage>(),
+      errorCode: result[3]! as String,
+      errorMessage: result[4]! as String,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! ExportOutcomeMessage || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(index, other.index) &&
+        _deepEquals(saved, other.saved) &&
+        _deepEquals(warnings, other.warnings) &&
+        _deepEquals(errorCode, other.errorCode) &&
+        _deepEquals(errorMessage, other.errorMessage);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'ExportOutcomeMessage(index: $index, saved: $saved, warnings: $warnings, errorCode: $errorCode, errorMessage: $errorMessage)';
+  }
+}
+
 /// The export running in the native service, if any.
 class ExportStatusMessage {
   ExportStatusMessage({
     required this.targets,
     required this.index,
     required this.percent,
+    required this.outcomes,
   });
 
   /// Every output of the batch, in export order.
@@ -1022,8 +1156,12 @@ class ExportStatusMessage {
 
   int percent;
 
+  /// How the outputs that already ended did, so a recreated UI learns the
+  /// failures it missed.
+  List<ExportOutcomeMessage> outcomes;
+
   List<Object?> _toList() {
-    return <Object?>[targets, index, percent];
+    return <Object?>[targets, index, percent, outcomes];
   }
 
   Object encode() {
@@ -1036,6 +1174,7 @@ class ExportStatusMessage {
       targets: (result[0]! as List<Object?>).cast<ExportTargetMessage>(),
       index: result[1]! as int,
       percent: result[2]! as int,
+      outcomes: (result[3]! as List<Object?>).cast<ExportOutcomeMessage>(),
     );
   }
 
@@ -1050,7 +1189,8 @@ class ExportStatusMessage {
     }
     return _deepEquals(targets, other.targets) &&
         _deepEquals(index, other.index) &&
-        _deepEquals(percent, other.percent);
+        _deepEquals(percent, other.percent) &&
+        _deepEquals(outcomes, other.outcomes);
   }
 
   @override
@@ -1059,53 +1199,7 @@ class ExportStatusMessage {
 
   @override
   String toString() {
-    return 'ExportStatusMessage(targets: $targets, index: $index, percent: $percent)';
-  }
-}
-
-/// Installed app version.
-class AppVersionMessage {
-  AppVersionMessage({required this.name, required this.build});
-
-  String name;
-
-  int build;
-
-  List<Object?> _toList() {
-    return <Object?>[name, build];
-  }
-
-  Object encode() {
-    return _toList();
-  }
-
-  static AppVersionMessage decode(Object result) {
-    result as List<Object?>;
-    return AppVersionMessage(
-      name: result[0]! as String,
-      build: result[1]! as int,
-    );
-  }
-
-  @override
-  // ignore: avoid_equals_and_hash_code_on_mutable_classes
-  bool operator ==(Object other) {
-    if (other is! AppVersionMessage || other.runtimeType != runtimeType) {
-      return false;
-    }
-    if (identical(this, other)) {
-      return true;
-    }
-    return _deepEquals(name, other.name) && _deepEquals(build, other.build);
-  }
-
-  @override
-  // ignore: avoid_equals_and_hash_code_on_mutable_classes
-  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
-
-  @override
-  String toString() {
-    return 'AppVersionMessage(name: $name, build: $build)';
+    return 'ExportStatusMessage(targets: $targets, index: $index, percent: $percent, outcomes: $outcomes)';
   }
 }
 
@@ -1119,25 +1213,25 @@ class _PigeonCodec extends StandardMessageCodec {
     } else if (value is ExportQualityMessage) {
       buffer.putUint8(129);
       writeValue(buffer, value.index);
-    } else if (value is MediaAccessMessage) {
-      buffer.putUint8(130);
-      writeValue(buffer, value.index);
-    } else if (value is MediaInfoMessage) {
-      buffer.putUint8(131);
-      writeValue(buffer, value.encode());
-    } else if (value is AudioSourceMessage) {
-      buffer.putUint8(132);
-      writeValue(buffer, value.encode());
     } else if (value is SpeedStepMessage) {
-      buffer.putUint8(133);
+      buffer.putUint8(130);
       writeValue(buffer, value.encode());
     } else if (value is ClipMessage) {
-      buffer.putUint8(134);
+      buffer.putUint8(131);
       writeValue(buffer, value.encode());
     } else if (value is AdjustMessage) {
-      buffer.putUint8(135);
+      buffer.putUint8(132);
       writeValue(buffer, value.encode());
     } else if (value is OverlayMessage) {
+      buffer.putUint8(133);
+      writeValue(buffer, value.encode());
+    } else if (value is SpriteSceneMessage) {
+      buffer.putUint8(134);
+      writeValue(buffer, value.encode());
+    } else if (value is SpriteShotMessage) {
+      buffer.putUint8(135);
+      writeValue(buffer, value.encode());
+    } else if (value is SpriteMessage) {
       buffer.putUint8(136);
       writeValue(buffer, value.encode());
     } else if (value is VideoSizeMessage) {
@@ -1155,10 +1249,10 @@ class _PigeonCodec extends StandardMessageCodec {
     } else if (value is ExportTargetMessage) {
       buffer.putUint8(141);
       writeValue(buffer, value.encode());
-    } else if (value is ExportStatusMessage) {
+    } else if (value is ExportOutcomeMessage) {
       buffer.putUint8(142);
       writeValue(buffer, value.encode());
-    } else if (value is AppVersionMessage) {
+    } else if (value is ExportStatusMessage) {
       buffer.putUint8(143);
       writeValue(buffer, value.encode());
     } else {
@@ -1173,20 +1267,19 @@ class _PigeonCodec extends StandardMessageCodec {
         final value = readValue(buffer) as int?;
         return value == null ? null : ExportQualityMessage.values[value];
       case 130:
-        final value = readValue(buffer) as int?;
-        return value == null ? null : MediaAccessMessage.values[value];
-      case 131:
-        return MediaInfoMessage.decode(readValue(buffer)!);
-      case 132:
-        return AudioSourceMessage.decode(readValue(buffer)!);
-      case 133:
         return SpeedStepMessage.decode(readValue(buffer)!);
-      case 134:
+      case 131:
         return ClipMessage.decode(readValue(buffer)!);
-      case 135:
+      case 132:
         return AdjustMessage.decode(readValue(buffer)!);
-      case 136:
+      case 133:
         return OverlayMessage.decode(readValue(buffer)!);
+      case 134:
+        return SpriteSceneMessage.decode(readValue(buffer)!);
+      case 135:
+        return SpriteShotMessage.decode(readValue(buffer)!);
+      case 136:
+        return SpriteMessage.decode(readValue(buffer)!);
       case 137:
         return VideoSizeMessage.decode(readValue(buffer)!);
       case 138:
@@ -1198,131 +1291,12 @@ class _PigeonCodec extends StandardMessageCodec {
       case 141:
         return ExportTargetMessage.decode(readValue(buffer)!);
       case 142:
-        return ExportStatusMessage.decode(readValue(buffer)!);
+        return ExportOutcomeMessage.decode(readValue(buffer)!);
       case 143:
-        return AppVersionMessage.decode(readValue(buffer)!);
+        return ExportStatusMessage.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
     }
-  }
-}
-
-class VideoPickerApi {
-  /// Constructor for [VideoPickerApi]. The [binaryMessenger] named argument is
-  /// available for dependency injection. If it is left null, the default
-  /// BinaryMessenger will be used which routes to the host platform.
-  VideoPickerApi({
-    BinaryMessenger? binaryMessenger,
-    String messageChannelSuffix = '',
-  }) : pigeonVar_binaryMessenger = binaryMessenger,
-       pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty
-           ? '.$messageChannelSuffix'
-           : '';
-
-  final BinaryMessenger? pigeonVar_binaryMessenger;
-  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
-
-  final String pigeonVar_messageChannelSuffix;
-
-  /// Opens the system gallery picker for one video or photo. Returns the
-  /// content:// URI, or null when the user cancels.
-  Future<String?> pickMedia() async {
-    final pigeonVar_channelName =
-        'dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickMedia$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-      pigeonVar_replyList,
-      pigeonVar_channelName,
-      isNullValid: true,
-    );
-    return pigeonVar_replyValue as String?;
-  }
-
-  /// Opens the system gallery picker allowing several videos and photos, in
-  /// the order chosen. Returns an empty list when the user cancels.
-  Future<List<String>> pickManyMedia() async {
-    final pigeonVar_channelName =
-        'dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickManyMedia$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-      pigeonVar_replyList,
-      pigeonVar_channelName,
-      isNullValid: false,
-    );
-    return (pigeonVar_replyValue! as List<Object?>).cast<String>();
-  }
-
-  /// Opens the system file picker for one video, which, unlike the gallery
-  /// picker, gives its real file name. Null when the user cancels.
-  Future<String?> pickVideoFile() async {
-    final pigeonVar_channelName =
-        'dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickVideoFile$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-      pigeonVar_replyList,
-      pigeonVar_channelName,
-      isNullValid: true,
-    );
-    return pigeonVar_replyValue as String?;
-  }
-
-  /// Opens the system file picker for audio files, allowing several.
-  /// Returns an empty list when the user cancels.
-  Future<List<String>> pickAudios() async {
-    final pigeonVar_channelName =
-        'dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickAudios$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-      pigeonVar_replyList,
-      pigeonVar_channelName,
-      isNullValid: false,
-    );
-    return (pigeonVar_replyValue! as List<Object?>).cast<String>();
-  }
-
-  /// Gives back the lasting read access to every picked file not in [uris]:
-  /// Android keeps a limited number of them per app.
-  Future<void> keepReadAccessOnly(List<String> uris) async {
-    final pigeonVar_channelName =
-        'dev.flutter.pigeon.klipo_mobile.VideoPickerApi.keepReadAccessOnly$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[uris],
-    );
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-      pigeonVar_replyList,
-      pigeonVar_channelName,
-      isNullValid: true,
-    );
   }
 }
 
@@ -1342,70 +1316,6 @@ class EngineApi {
   static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
 
   final String pigeonVar_messageChannelSuffix;
-
-  Future<MediaInfoMessage> probe(String uri) async {
-    final pigeonVar_channelName =
-        'dev.flutter.pigeon.klipo_mobile.EngineApi.probe$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[uri],
-    );
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-      pigeonVar_replyList,
-      pigeonVar_channelName,
-      isNullValid: false,
-    );
-    return pigeonVar_replyValue! as MediaInfoMessage;
-  }
-
-  /// Reads the sound of [uri] (an audio file or a video). Fails with
-  /// `no_audio` when it has none.
-  Future<AudioSourceMessage> probeAudio(String uri) async {
-    final pigeonVar_channelName =
-        'dev.flutter.pigeon.klipo_mobile.EngineApi.probeAudio$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[uri],
-    );
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-      pigeonVar_replyList,
-      pigeonVar_channelName,
-      isNullValid: false,
-    );
-    return pigeonVar_replyValue! as AudioSourceMessage;
-  }
-
-  /// Loudness of the sound of [uri]: one byte (0 silent, 255 loudest peak)
-  /// per [stepUs] of the source, from its start.
-  Future<Uint8List> audioLevels(String uri, int stepUs) async {
-    final pigeonVar_channelName =
-        'dev.flutter.pigeon.klipo_mobile.EngineApi.audioLevels$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[uri, stepUs],
-    );
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-      pigeonVar_replyList,
-      pigeonVar_channelName,
-      isNullValid: false,
-    );
-    return pigeonVar_replyValue! as Uint8List;
-  }
 
   /// Estimated video bitrate in bits per second of an export of [clips] at
   /// [frameRate] (30 or 60) and the output [pixelRatio], for the low,
@@ -1673,55 +1583,6 @@ class EngineApi {
     );
   }
 
-  /// Returns a JPEG thumbnail of the frame at [timeUs] of the source video,
-  /// with its short edge at least [minShortEdgePx]. When [exact] is false the
-  /// nearest key frame is used (much faster).
-  Future<Uint8List> thumbnail(
-    int requestId,
-    String uri,
-    int timeUs,
-    int minShortEdgePx,
-    bool exact,
-  ) async {
-    final pigeonVar_channelName =
-        'dev.flutter.pigeon.klipo_mobile.EngineApi.thumbnail$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[requestId, uri, timeUs, minShortEdgePx, exact],
-    );
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-      pigeonVar_replyList,
-      pigeonVar_channelName,
-      isNullValid: false,
-    );
-    return pigeonVar_replyValue! as Uint8List;
-  }
-
-  /// Cancels a pending [thumbnail] request; it then fails with `cancelled`.
-  Future<void> cancelThumbnail(int requestId) async {
-    final pigeonVar_channelName =
-        'dev.flutter.pigeon.klipo_mobile.EngineApi.cancelThumbnail$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[requestId],
-    );
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-      pigeonVar_replyList,
-      pigeonVar_channelName,
-      isNullValid: true,
-    );
-  }
-
   /// Exports [clips], with [audios] mixed in, to the gallery in one foreground
   /// service session that runs every entry of [targets] one after another.
   /// Releases the preview decoders; reload the preview with [setClips] when it
@@ -1805,70 +1666,6 @@ class EngineApi {
       binaryMessenger: pigeonVar_binaryMessenger,
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-      pigeonVar_replyList,
-      pigeonVar_channelName,
-      isNullValid: true,
-    );
-  }
-
-  /// Private directory where projects are saved; created if missing.
-  Future<String> projectsDirectory() async {
-    final pigeonVar_channelName =
-        'dev.flutter.pigeon.klipo_mobile.EngineApi.projectsDirectory$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-      pigeonVar_replyList,
-      pigeonVar_channelName,
-      isNullValid: false,
-    );
-    return pigeonVar_replyValue! as String;
-  }
-
-  /// Saves the frame of video [uri] at [sourceUs] of its source as a
-  /// full-resolution, upright JPEG in the app's private `frames` directory and
-  /// returns its file:// URI. The frame is the exact one at that time.
-  Future<String> extractFrame(String uri, int sourceUs) async {
-    final pigeonVar_channelName =
-        'dev.flutter.pigeon.klipo_mobile.EngineApi.extractFrame$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[uri, sourceUs],
-    );
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-      pigeonVar_replyList,
-      pigeonVar_channelName,
-      isNullValid: false,
-    );
-    return pigeonVar_replyValue! as String;
-  }
-
-  /// Deletes the saved frames whose file:// URI is not in [usedUris] (the
-  /// ones no project references). Recent frames are kept: they may belong to
-  /// a project not saved yet.
-  Future<void> deleteUnusedFrames(List<String> usedUris) async {
-    final pigeonVar_channelName =
-        'dev.flutter.pigeon.klipo_mobile.EngineApi.deleteUnusedFrames$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[usedUris],
-    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
       pigeonVar_replyList,
@@ -2055,140 +1852,5 @@ abstract class EngineEventsApi {
         });
       }
     }
-  }
-}
-
-class AppSettingsApi {
-  /// Constructor for [AppSettingsApi]. The [binaryMessenger] named argument is
-  /// available for dependency injection. If it is left null, the default
-  /// BinaryMessenger will be used which routes to the host platform.
-  AppSettingsApi({
-    BinaryMessenger? binaryMessenger,
-    String messageChannelSuffix = '',
-  }) : pigeonVar_binaryMessenger = binaryMessenger,
-       pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty
-           ? '.$messageChannelSuffix'
-           : '';
-
-  final BinaryMessenger? pigeonVar_binaryMessenger;
-  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
-
-  final String pigeonVar_messageChannelSuffix;
-
-  /// Makes Android use the app's light or dark theme for what it draws
-  /// before the app starts, such as the splash screen (Android 12+).
-  Future<void> setDarkTheme(bool dark) async {
-    final pigeonVar_channelName =
-        'dev.flutter.pigeon.klipo_mobile.AppSettingsApi.setDarkTheme$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[dark],
-    );
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-      pigeonVar_replyList,
-      pigeonVar_channelName,
-      isNullValid: true,
-    );
-  }
-
-  /// Version name and build number of the installed app.
-  Future<AppVersionMessage> appVersion() async {
-    final pigeonVar_channelName =
-        'dev.flutter.pigeon.klipo_mobile.AppSettingsApi.appVersion$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-      pigeonVar_replyList,
-      pigeonVar_channelName,
-      isNullValid: false,
-    );
-    return pigeonVar_replyValue! as AppVersionMessage;
-  }
-
-  /// Opens [url] in the browser; does nothing when no app can handle it.
-  Future<void> openUrl(String url) async {
-    final pigeonVar_channelName =
-        'dev.flutter.pigeon.klipo_mobile.AppSettingsApi.openUrl$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[url],
-    );
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-      pigeonVar_replyList,
-      pigeonVar_channelName,
-      isNullValid: true,
-    );
-  }
-}
-
-class MediaPermissionApi {
-  /// Constructor for [MediaPermissionApi]. The [binaryMessenger] named argument is
-  /// available for dependency injection. If it is left null, the default
-  /// BinaryMessenger will be used which routes to the host platform.
-  MediaPermissionApi({
-    BinaryMessenger? binaryMessenger,
-    String messageChannelSuffix = '',
-  }) : pigeonVar_binaryMessenger = binaryMessenger,
-       pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty
-           ? '.$messageChannelSuffix'
-           : '';
-
-  final BinaryMessenger? pigeonVar_binaryMessenger;
-  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
-
-  final String pigeonVar_messageChannelSuffix;
-
-  /// What the app may read now, without asking.
-  Future<MediaAccessMessage> status() async {
-    final pigeonVar_channelName =
-        'dev.flutter.pigeon.klipo_mobile.MediaPermissionApi.status$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-      pigeonVar_replyList,
-      pigeonVar_channelName,
-      isNullValid: false,
-    );
-    return pigeonVar_replyValue! as MediaAccessMessage;
-  }
-
-  /// Shows the system permission dialog and returns the result. Returns the
-  /// current status without a dialog when Android no longer shows it.
-  Future<MediaAccessMessage> request() async {
-    final pigeonVar_channelName =
-        'dev.flutter.pigeon.klipo_mobile.MediaPermissionApi.request$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-      pigeonVar_replyList,
-      pigeonVar_channelName,
-      isNullValid: false,
-    );
-    return pigeonVar_replyValue! as MediaAccessMessage;
   }
 }

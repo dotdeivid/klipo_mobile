@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import '../../core/cache/cache_scope.dart';
+import '../../core/features/overlay_kind.dart';
 import '../domain/overlay.dart';
 import 'overlay_text_layout.dart';
 
@@ -33,23 +35,29 @@ class OverlayBox {
 
 /// The box of [overlay] on a canvas of [canvas] pixels, as the export
 /// composes it: text at `sizeFraction * height * scale` of font size, a
-/// picture `baseWidthFraction * width * scale` wide.
+/// picture `baseWidthFraction * width * scale` wide, and any other content as
+/// its kind in [kinds] measures it (empty when nobody registered it). Text
+/// layouts come from [caches].
 OverlayBox overlayBoxOf(
   Overlay overlay,
-  Size canvas, {
+  Size canvas,
+  CacheScope caches, {
   OverlayPlacement? placement,
+  OverlayKinds kinds = OverlayKinds.none,
 }) {
   final at = placement ?? overlay.placement;
   final Size size;
   switch (overlay.content) {
     case TextContent content:
-      size = OverlayTextLayout.measure(
-        content,
-        content.sizeFraction * canvas.height * at.scale,
-      );
+      size = OverlayTextLayouts.of(caches)
+          .measure(content, content.sizeFraction * canvas.height * at.scale);
     case ImageContent content:
       final width = content.baseWidthFraction * canvas.width * at.scale;
       size = Size(width, width / content.aspectRatio);
+    case final content:
+      size =
+          kinds.of(content)?.sizeOf(content, canvas, at.scale, caches) ??
+          Size.zero;
   }
   return OverlayBox(
     center: Offset(at.centerX * canvas.width, at.centerY * canvas.height),

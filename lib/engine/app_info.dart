@@ -1,5 +1,5 @@
 import 'engine_ports.dart';
-import 'generated/engine_api.g.dart';
+import 'generated/app_api.g.dart';
 
 /// [AppInfo] backed by the native settings API.
 class NativeAppInfo implements AppInfo {

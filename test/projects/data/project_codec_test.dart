@@ -30,7 +30,7 @@ void main() {
       },
     };
     final json = <String, Object?>{
-      'version': 9,
+      'version': 11,
       'id': 'p',
       'updatedAt': '2026-01-02T03:04:05.000Z',
       'canvas': 'portrait9x16',
@@ -60,10 +60,25 @@ void main() {
         ),
       ],
       'audios': [
-        clip(
-          id: 'song',
-          extra: {'name': 'song.mp3', 'timelineStartUs': 2000000},
-        ),
+        {
+          ...clip(
+            id: 'song',
+            // Slid before the start: what hangs before 0 is kept.
+            extra: {
+              'sourceAspectRatio': 16 / 9,
+              'name': 'song.mp3',
+              'timelineStartUs': -2000000,
+            },
+          ),
+          // An audio has no placement or aspect ratio; files keep writing the
+          // default ones.
+          'transform': {
+            'scale': 1.0,
+            'rotationDegrees': 0.0,
+            'offsetX': 0.0,
+            'offsetY': 0.0,
+          },
+        },
       ],
       'overlays': [
         {
@@ -93,6 +108,23 @@ void main() {
           'sourceUri': 'content://sticker',
           'aspectRatio': 1.0,
         },
+        {
+          'id': 'l',
+          'startUs': 1000000,
+          'durationUs': 4000000,
+          'centerX': 0.5,
+          'centerY': 0.7,
+          'scale': 1.0,
+          'rotationDegrees': 0.0,
+          'type': 'lyrics',
+          'lrc': '[00:01.00]<00:01.00>Hola <00:01.50>mundo',
+          'style': 'block',
+          'font': 'poppins',
+          'sizeFraction': 0.05,
+          'color': 0xFFFFFFFF,
+          'songOffsetUs': 2000000,
+          'audioId': 'm',
+        },
       ],
     };
 
@@ -103,7 +135,7 @@ void main() {
       ..['version'] = 8;
     expect(ProjectCodec.encode(ProjectCodec.decode(old)), json);
     expect(
-      () => ProjectCodec.decode({...json, 'version': 10}),
+      () => ProjectCodec.decode({...json, 'version': 12}),
       throwsFormatException,
     );
 

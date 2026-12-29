@@ -31,6 +31,7 @@ final builtinEditorFeature = KlipoFeature(
         EditorContext.audio: 0,
         EditorContext.textOverlay: 10,
         EditorContext.imageOverlay: 10,
+        EditorContext.overlay: 10,
       },
       onPressed: (context, ref, _) => splitAtPlayhead(context, ref),
     ),
@@ -43,6 +44,7 @@ final builtinEditorFeature = KlipoFeature(
         EditorContext.audio: 30,
         EditorContext.textOverlay: 30,
         EditorContext.imageOverlay: 30,
+        EditorContext.overlay: 30,
       },
       enabled: (c) => c.canDelete,
       onPressed: (context, ref, _) => ref
@@ -72,7 +74,19 @@ Future<void> splitAtPlayhead(BuildContext context, WidgetRef ref) async {
     showEditorMessage(
       context,
       overlay != null
-          ? 'Mové el cursor dentro del ${overlay.content is TextContent ? 'texto' : 'imagen'} para dividirlo.'
+          ? switch (overlay.content) {
+              TextContent() =>
+                'Mové el cursor dentro del texto para dividirlo.',
+              ImageContent() =>
+                'Mové el cursor dentro de la imagen para dividirla.',
+              final content =>
+                ref
+                        .read(featureRegistryProvider)
+                        .overlayKinds
+                        .of(content)
+                        ?.splitMessage ??
+                    'Mové el cursor dentro del overlay para dividirlo.',
+            }
           : audio
           ? 'Mové el cursor dentro del audio para dividirlo.'
           : clipSelected

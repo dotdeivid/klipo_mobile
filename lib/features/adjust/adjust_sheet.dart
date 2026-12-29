@@ -91,7 +91,7 @@ class _AdjustSheetState extends ConsumerState<_AdjustSheet> {
     final clipId = widget.clipId;
     final adjusts = clipId == null
         ? {for (final c in project.clips) c.adjust}
-        : {project.findClip(clipId)?.adjust ?? ClipAdjust.neutral};
+        : {project.findVisual(clipId)?.adjust ?? ClipAdjust.neutral};
     // With every clip, the shared adjustments; clips that differ show none.
     final stored = adjusts.length == 1 ? adjusts.first : ClipAdjust.neutral;
     final shown = _dragging ?? stored;

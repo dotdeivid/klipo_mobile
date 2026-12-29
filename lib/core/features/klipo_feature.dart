@@ -6,9 +6,20 @@ import '../../editor/domain/overlay.dart' as model;
 import '../../export/domain/export_options.dart';
 import '../../export/domain/export_resolution.dart';
 import '../media_picker/media_selector.dart';
+import 'overlay_kind.dart';
 
 /// What the editor has selected, as far as the tools care.
-enum EditorContext { idle, video, audio, textOverlay, imageOverlay }
+enum EditorContext {
+  idle,
+  video,
+  audio,
+  textOverlay,
+  imageOverlay,
+
+  /// An overlay of a kind a feature adds (see [OverlayKind]), or one whose
+  /// feature is off.
+  overlay,
+}
 
 /// The state a tool decides on when the toolbar is built.
 class EditorToolContext {
@@ -218,14 +229,14 @@ class JunctionAction {
   final String label;
 
   /// Whether the junction after clip [outgoing] already has something set.
-  final bool Function(Clip outgoing)? isActive;
+  final bool Function(VisualClip outgoing)? isActive;
 
   /// [outgoing] is the clip before the junction, [incoming] the one after.
   final void Function(
     BuildContext context,
     WidgetRef ref,
-    Clip outgoing,
-    Clip incoming,
+    VisualClip outgoing,
+    VisualClip incoming,
   )
   onPressed;
 }
@@ -267,6 +278,7 @@ class KlipoFeature {
     this.junctionActions = const [],
     this.mediaPickers = const [],
     this.audioSources = const [],
+    this.overlayKinds = const [],
     this.init,
   });
 
@@ -282,6 +294,9 @@ class KlipoFeature {
   final List<JunctionAction> junctionActions;
   final List<MediaPickerOverride> mediaPickers;
   final List<AudioSourceOption> audioSources;
+
+  /// Kinds of overlay content this feature adds.
+  final List<OverlayKind> overlayKinds;
 
   /// Runs once at startup, before the first frame (e.g. restore a setting).
   final Future<void> Function(ProviderContainer container)? init;

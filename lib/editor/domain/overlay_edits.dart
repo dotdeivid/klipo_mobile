@@ -7,7 +7,8 @@ import 'project.dart';
 /// Shortest overlay an edit may produce.
 const minOverlayDurationUs = 100000;
 
-/// Length a new overlay gets, shortened to fit the rest of the video.
+/// Length a new overlay gets wherever it starts; what passes the video's end
+/// is shown dimmed and not exported.
 const defaultOverlayDurationUs = 3000000;
 
 /// Edits of the overlays. Each returns a new [Project], or the same
@@ -24,8 +25,8 @@ extension OverlayEdits on Project {
   }
 
   /// Adds an overlay at [startUs] (clamped to 0), on top of the others. It
-  /// lasts [durationUs] or, by default, 3 s cut to the end of the video
-  /// (never under [minOverlayDurationUs]).
+  /// lasts [durationUs] or, by default, [defaultOverlayDurationUs], even
+  /// near or past the video's end.
   Project addOverlay(
     OverlayContent content, {
     required int startUs,
@@ -34,12 +35,7 @@ extension OverlayEdits on Project {
     String Function() newId = newClipId,
   }) {
     final start = math.max(0, startUs);
-    final length =
-        durationUs ??
-        math.min(
-          defaultOverlayDurationUs,
-          math.max(minOverlayDurationUs, this.durationUs - start),
-        );
+    final length = durationUs ?? defaultOverlayDurationUs;
     return copyWith(
       overlays: [
         ...overlays,
@@ -72,12 +68,18 @@ extension OverlayEdits on Project {
   );
 
   /// Moves the start of overlay [id] to timeline [startUs], keeping its end:
-  /// not before 0 nor closer than [minOverlayDurationUs] to the end.
+  /// not before 0 nor closer than [minOverlayDurationUs] to the end. What
+  /// it shows stays at the same timeline time (see
+  /// [OverlayContent.advancedBy]).
   Project trimOverlayStart(String id, int startUs) => updateOverlay(id, (o) {
     final start = startUs
         .clamp(0, math.max(0, o.endUs - minOverlayDurationUs))
         .toInt();
-    return o.copyWith(startUs: start, durationUs: o.endUs - start);
+    return o.copyWith(
+      startUs: start,
+      durationUs: o.endUs - start,
+      content: o.content.advancedBy(start - o.startUs),
+    );
   });
 
   /// Moves the end of overlay [id] to timeline [endUs], keeping its start,
@@ -112,6 +114,7 @@ extension OverlayEdits on Project {
           id: newId(),
           startUs: positionUs,
           durationUs: overlay.endUs - positionUs,
+          content: overlay.content.advancedBy(positionUs - overlay.startUs),
         ),
         ...overlays.skip(index + 1),
       ],

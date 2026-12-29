@@ -9,7 +9,7 @@ import '../domain/clip.dart';
 class ImportedVideos {
   const ImportedVideos(this.clips, {required this.allHaveAudio});
 
-  final List<Clip> clips;
+  final List<VisualClip> clips;
 
   /// Whether every video has sound (pictures never do and are not counted).
   final bool allHaveAudio;
@@ -72,7 +72,7 @@ class VideoImporter {
     return ImportedVideos([
       for (final info in infos)
         if (info.isImage)
-          Clip(
+          VisualClip(
             id: newClipId(),
             sourceUri: info.uri,
             sourceDurationUs: maxImageDurationUs,
@@ -82,7 +82,7 @@ class VideoImporter {
             isImage: true,
           )
         else
-          Clip.full(
+          VisualClip.full(
             id: newClipId(),
             sourceUri: info.uri,
             sourceDurationUs: info.durationUs,

@@ -1,3 +1,4 @@
+import '../domain/audio_edits.dart';
 import '../domain/clip.dart';
 import '../domain/clip_transform.dart';
 import '../domain/project.dart';
@@ -43,11 +44,11 @@ class PlaybackPlan {
   /// One item per clip unless [merge] joins contiguous ones. Clips are only
   /// joined when they sound the same.
   factory PlaybackPlan.ofClips(
-    List<Clip> clips, {
+    List<VisualClip> clips, {
     required bool merge,
     bool withTransforms = false,
     bool videoMuted = false,
-    List<Clip> audios = const [],
+    List<AudioClip> audios = const [],
     List<TransitionSpans> spans = const [],
   }) {
     final items = _itemsOf(
@@ -60,20 +61,17 @@ class PlaybackPlan {
     final videoEndUs = clips.fold(0, (sum, clip) => sum + clip.durationUs);
     final audioItems = <PlaybackItem>[
       for (final item in _itemsOf(
-        audios,
+        // An audio slid before the start plays only what is after 0.
+        [
+          for (final audio in audios)
+            if (audio.timelineStartUs + audio.durationUs > 0)
+              audioFromZero(audio),
+        ],
         merge: merge,
         volumeOf: _ownVolume,
         placed: true,
       ))
-        if (item.timelineStartUs < videoEndUs)
-          item.timelineStartUs + item.durationUs <= videoEndUs
-              ? item
-              // Cut at the video's end, which keeps nothing of a fade out.
-              : item.cutAt(
-                  item.startUs +
-                      item.sourceOffset(videoEndUs - item.timelineStartUs),
-                  fadeOutUs: 0,
-                ),
+        ?_withinVideo(item, videoEndUs),
     ];
     return PlaybackPlan(items, audioItems);
   }
@@ -97,6 +95,18 @@ class PlaybackPlan {
       );
 
   static double _ownVolume(Clip clip) => clip.volume;
+
+  /// Audio [item] cut at [videoEndUs], which keeps nothing of a fade out;
+  /// null when it starts after it.
+  static PlaybackItem? _withinVideo(PlaybackItem item, int videoEndUs) {
+    final startUs = item.timelineStartUs;
+    if (startUs >= videoEndUs) return null;
+    if (startUs + item.durationUs <= videoEndUs) return item;
+    return item.cutAt(
+      item.startUs + item.sourceOffset(videoEndUs - startUs),
+      fadeOutUs: 0,
+    );
+  }
 
   static bool _sameRange(PlaybackItem a, PlaybackItem b) =>
       a.sourceUri == b.sourceUri &&
@@ -136,6 +146,22 @@ class PlaybackPlan {
     return true;
   }
 
+  /// What a clip looks like: an audio has no picture to place or color.
+  static ({ClipTransform transform, String? filter, ClipAdjust adjust}) _lookOf(
+    Clip clip,
+  ) => switch (clip) {
+    VisualClip() => (
+      transform: clip.transform,
+      filter: clip.filter,
+      adjust: clip.adjust,
+    ),
+    AudioClip() => (
+      transform: ClipTransform.identity,
+      filter: null,
+      adjust: ClipAdjust.neutral,
+    ),
+  };
+
   static List<PlaybackItem> _itemsOf(
     List<Clip> clips, {
     required bool merge,
@@ -150,7 +176,8 @@ class PlaybackPlan {
       final clip = clips[i];
       final clipSpans = i < spans.length ? spans[i] : TransitionSpans.none;
       // Audios sit at their own start; clips follow each other.
-      if (placed) timelineUs = clip.timelineStartUs;
+      if (placed && clip is AudioClip) timelineUs = clip.timelineStartUs;
+      final look = _lookOf(clip);
       final last = items.isEmpty ? null : items.last;
       final volume = volumeOf(clip);
       if (merge &&
@@ -170,10 +197,10 @@ class PlaybackPlan {
           last.sourceUri == clip.sourceUri &&
           last.endUs == clip.startUs &&
           last.bodySpeed == clip.speed.bodySpeed &&
-          last.filter == clip.filter &&
-          last.adjust == clip.adjust &&
+          last.filter == look.filter &&
+          last.adjust == look.adjust &&
           last.volume == volume &&
-          (!withTransforms || last.transform == clip.transform)) {
+          (!withTransforms || last.transform == look.transform)) {
         items.last = last.cutAt(
           clip.endUs,
           fadeOutUs: clip.fades.outUs,
@@ -189,13 +216,13 @@ class PlaybackPlan {
             startUs: clip.startUs,
             endUs: clip.endUs,
             timelineStartUs: timelineUs,
-            transform: withTransforms ? clip.transform : ClipTransform.identity,
+            transform: withTransforms ? look.transform : ClipTransform.identity,
             volume: volume,
             isImage: clip.isImage,
             fades: clip.fades,
             speed: clip.speed,
-            filter: clip.filter,
-            adjust: clip.adjust,
+            filter: look.filter,
+            adjust: look.adjust,
             spans: clipSpans,
           ),
         );

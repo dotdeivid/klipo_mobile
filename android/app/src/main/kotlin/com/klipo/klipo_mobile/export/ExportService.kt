@@ -52,6 +52,9 @@ class ExportService : Service() {
 
     // State of the output being exported; the batch runs them one by one.
     private val done = AtomicBoolean(false)
+
+    // The overlays of this service's batch are closed once: by finishBatch, or by onDestroy when it never ran.
+    private val batchEnded = AtomicBoolean(false)
     @Volatile private var finished: CompletableDeferred<Unit>? = null
     @Volatile private var index = 0
     @Volatile private var total = 1
@@ -92,15 +95,16 @@ class ExportService : Service() {
             fail(error)
         } else if (index < total - 1) {
             // Between two outputs: Dart still waits for the next one.
+            val skipped = if (error.code == EngineErrorCode.CANCELLED) 1 else total - 1 - index
+            recordSkipped(error, skipped)
             ExportCoordinator.finish()
-            repeat(if (error.code == EngineErrorCode.CANCELLED) 1 else total - 1 - index) {
-                ExportCoordinator.events?.onFailed(error)
-            }
+            repeat(skipped) { ExportCoordinator.events?.onFailed(error) }
         }
     }
 
     override fun onDestroy() {
         job?.cancel()
+        endBatch()
         if (!done.get()) discardOutput()
         ExportStorage.clearTemp(this)
         ExportCoordinator.finish()
@@ -112,12 +116,41 @@ class ExportService : Service() {
     /** Exports every target in turn inside this one foreground session. */
     private suspend fun exportAll(request: ExportRequest) {
         total = request.targets.size
+        batchEnded.set(false)
+        if (!hasRoomForBatch(request)) return
         for ((i, target) in request.targets.withIndex()) {
             if (aborted) break
             beginTarget(i, target)
             exportOne(request, target)
         }
         finishBatch()
+    }
+
+    /**
+     * Checks once that every output of the batch fits together. When it does not, the whole batch fails at once: the
+     * first output reports it and the rest are reported as skipped.
+     */
+    private suspend fun hasRoomForBatch(request: ExportRequest): Boolean {
+        val fits = try {
+            withContext(Dispatchers.IO) {
+                val sources = request.clips.filterNot { it.isImage }.map { it.sourceUri }.distinct()
+                val durations = sources.associateWith { engine.probe(it).durationUs }
+                val outputs = request.targets.map { (it.frame?.pixelRatio ?: 1.0) to it.options.quality.factor }
+                // Android 10 writes through a temporary copy (see ExportOutput).
+                val copies = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) 1 else 2
+                ExportStorage.hasRoomForAll(this@ExportService, request.clips, request.audios, durations, outputs, copies)
+            }
+        } catch (e: EngineException) {
+            // Unreadable source: the per-output export reports it with its own error.
+            Log.w(TAG, "Cannot estimate the batch size", e)
+            true
+        }
+        if (fits) return true
+        beginTarget(0, request.targets.first())
+        aborted = true
+        fail(EngineException(EngineErrorCode.NO_SPACE, "Not enough free space"))
+        finishBatch()
+        return false
     }
 
     private fun beginTarget(i: Int, target: ExportTarget) {
@@ -128,8 +161,7 @@ class ExportService : Service() {
         lastNotifiedPercent = -1
         finished = CompletableDeferred()
         label = target.targetShortSide?.let { "${it}p" } ?: getString(R.string.export_label_original)
-        ExportCoordinator.currentIndex = i
-        ExportCoordinator.currentPercent = 0
+        ExportCoordinator.store.beginTarget(i)
         notify(notification(0))
     }
 
@@ -166,8 +198,14 @@ class ExportService : Service() {
         finished?.await()
     }
 
+    /** Closes this batch's shared overlays, once; a later batch's are not touched. */
+    private fun endBatch() {
+        if (batchEnded.compareAndSet(false, true)) engine.endExportBatch()
+    }
+
     /** Ends the session: one summary notification for the whole batch. */
     private fun finishBatch() {
+        endBatch()
         ExportCoordinator.finish()
         when {
             saved.get() > 0 -> notifyResultIfInBackground(getString(if (saved.get() > 1) R.string.export_saved_many else R.string.export_saved_one))
@@ -180,7 +218,7 @@ class ExportService : Service() {
         override fun onProgress(percent: Int) {
             if (done.get() || percent == lastNotifiedPercent) return
             lastNotifiedPercent = percent
-            ExportCoordinator.currentPercent = percent
+            ExportCoordinator.store.setPercent(percent)
             notify(notification(percent))
             ExportCoordinator.events?.onProgress(percent)
         }
@@ -209,6 +247,7 @@ class ExportService : Service() {
         if (!done.compareAndSet(false, true)) return
         output = null
         saved.incrementAndGet()
+        ExportCoordinator.store.record(index, TargetOutcome.Saved(uri, warnings))
         // The last one frees the coordinator before Dart hears about it.
         if (index == total - 1) ExportCoordinator.finish()
         ExportCoordinator.events?.onCompleted(uri, warnings)
@@ -220,13 +259,20 @@ class ExportService : Service() {
         discardOutput()
         if (error.code != EngineErrorCode.CANCELLED) failed.incrementAndGet()
         if (error.code == EngineErrorCode.CANCELLED) aborted = true
+        ExportCoordinator.store.record(index, TargetOutcome.Failed(error))
+        // A timeout skips the rest of the batch: report each skipped output.
+        val skipped = if (aborted && error.code != EngineErrorCode.CANCELLED) total - 1 - index else 0
+        // Recorded before the coordinator is freed, so a re-attached UI sees every outcome.
+        recordSkipped(error, skipped)
         if (aborted || index == total - 1) ExportCoordinator.finish()
         ExportCoordinator.events?.onFailed(error)
-        // A timeout skips the rest of the batch: report each skipped output.
-        if (aborted && error.code != EngineErrorCode.CANCELLED) {
-            repeat(total - 1 - index) { ExportCoordinator.events?.onFailed(error) }
-        }
+        repeat(skipped) { ExportCoordinator.events?.onFailed(error) }
         finished?.complete(Unit)
+    }
+
+    /** Records [count] outputs after the current one as failed with [error]; the UI is told by the caller. */
+    private fun recordSkipped(error: EngineException, count: Int) {
+        for (i in index + 1..index + count) ExportCoordinator.store.record(i, TargetOutcome.Failed(error))
     }
 
     private fun discardOutput() {

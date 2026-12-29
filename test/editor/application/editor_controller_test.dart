@@ -34,12 +34,46 @@ void main() {
     }
   });
 
+  test('an audio and its overlay are added together, one undo step', () {
+    final cases = <String, (int, (int, int))>{
+      'the overlay covers the audio': (2000000, (2000000, 4000000)),
+      'past the video end it keeps the audio length': (
+        8000000,
+        (8000000, 4000000),
+      ),
+    };
+    for (final MapEntry(key: name, value: (atUs, expected)) in cases.entries) {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final editor = container.read(editorProvider.notifier);
+      editor.open(Project([fakeClip(id: 'v')])); // 10 s
+      final id = editor.addAudioWithOverlay(
+        fakeAudio(id: 'song', sourceDurationUs: 4000000),
+        const TextContent(text: 'Hola'),
+        startUs: atUs,
+      );
+      var state = container.read(editorProvider);
+      final overlay = state.project.overlays.single;
+      expect(state.project.audios.single.timelineStartUs, atUs, reason: name);
+      expect((overlay.startUs, overlay.durationUs), expected, reason: name);
+      expect(state.selectedClipId, id, reason: name);
+
+      editor.undo();
+      state = container.read(editorProvider);
+      expect(
+        state.project.audios.length + state.project.overlays.length,
+        0,
+        reason: '$name: one undo removes both',
+      );
+    }
+  });
+
   test('a selected audio is split and deleted instead of a clip', () {
     final container = ProviderContainer();
     addTearDown(container.dispose);
     final editor = container.read(editorProvider.notifier);
     editor.open(Project([fakeClip(id: 'v')]));
-    editor.appendAudios([fakeClip(id: 'm', sourceDurationUs: 6000000)]);
+    editor.appendAudios([fakeAudio(id: 'm', sourceDurationUs: 6000000)]);
     editor.toggleSelection('m');
 
     expect(editor.splitAt(2000000), isTrue);

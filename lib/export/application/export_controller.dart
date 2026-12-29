@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../editor/application/playback_controller.dart';
 import '../../editor/domain/project.dart';
 import '../../engine/engine_providers.dart';
+import '../../engine/export_warnings.dart';
 import '../domain/export_failure.dart';
 import '../domain/export_options.dart';
 import '../domain/export_resolution.dart';
@@ -177,15 +178,35 @@ class ExportController extends Notifier<ExportState> {
     _fileNames = [for (final target in status.targets) target.fileName];
     _index = status.index.clamp(0, _queue.length - 1);
     _cancelled = false;
+    _saved.clear();
     _failed.clear();
     _warnings.clear();
-    // Outputs before the current one are assumed saved; the ones that failed
-    // while the app was away are not known.
-    _saved
-      ..clear()
-      ..addAll(_fileNames.take(_index));
+    // The outputs that ended while the app was away, as they really did.
+    for (final outcome in status.outcomes) {
+      final i = outcome.index;
+      if (i < 0 || i >= _queue.length) continue;
+      if (outcome.saved) {
+        _saved.add(_fileNames[i]);
+        for (final warning in exportWarningsOf(outcome.warnings)) {
+          if (!_warnings.contains(warning)) _warnings.add(warning);
+        }
+      } else {
+        final failure = EngineFailure(
+          EngineFailureKind.fromWire(outcome.errorCode),
+          outcome.errorMessage,
+        );
+        _failed.add(ExportFailure(_queue[i], failure));
+        if (failure.kind == EngineFailureKind.cancelled) _cancelled = true;
+      }
+    }
+    // Between two outputs the native index still names the one that ended:
+    // the running one is the first without an outcome.
+    final ended = {for (final outcome in status.outcomes) outcome.index};
+    while (_index < _queue.length - 1 && ended.contains(_index)) {
+      _index++;
+    }
     state = ExportRunning(
-      status.percent,
+      _index == status.index ? status.percent : 0,
       index: _index,
       total: _queue.length,
       resolution: _queue[_index],

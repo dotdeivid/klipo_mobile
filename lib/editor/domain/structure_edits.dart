@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'clip.dart';
 import 'clip_trim_edits.dart';
+import 'overlay.dart';
 import 'project.dart';
 import 'project_edit_support.dart';
 
@@ -10,20 +11,35 @@ import 'project_edit_support.dart';
 extension StructureEdits on Project {
   /// Removes a clip or an audio. The following clips move back, leaving no
   /// gap; the audios stay where they are, leaving a silent gap. The last
-  /// remaining clip cannot be removed; audios always can.
+  /// remaining clip cannot be removed; audios always can. Overlays
+  /// synced to a removed audio keep their sync as their content decides (see
+  /// [OverlayContent.withAudioRemoved]).
   Project remove(String clipId) {
     final slot = locateItem(clipId);
     if (slot == null) return this;
     if (!slot.isAudio && clips.length == 1) return this;
+    if (slot.isAudio) {
+      return copyWith(
+        audios: [...audios.take(slot.index), ...audios.skip(slot.index + 1)],
+        overlays: _withAudioRemoved(clipId),
+      );
+    }
     final remaining = [
-      ...slot.track.take(slot.index),
-      ...slot.track.skip(slot.index + 1),
+      ...clips.take(slot.index),
+      ...clips.skip(slot.index + 1),
     ];
-    return slot.isAudio
-        ? copyWith(audios: remaining)
-        // The clip before it now meets another one: its transition goes.
-        : copyWith(clips: _withoutTransitionAt(remaining, slot.index - 1));
+    // The clip before it now meets another one: its transition goes.
+    return copyWith(clips: _withoutTransitionAt(remaining, slot.index - 1));
   }
+
+  /// [overlays] with their content adjusted to the removal of audio
+  /// [removedId].
+  List<Overlay> _withAudioRemoved(String removedId) => [
+    for (final overlay in overlays)
+      overlay.copyWith(
+        content: overlay.content.withAudioRemoved(overlay, removedId, audios),
+      ),
+  ];
 
   /// Places a copy of clip or audio [clipId] right after it. The audios it
   /// lands on move right just as needed.
@@ -41,10 +57,10 @@ extension StructureEdits on Project {
     // The copy goes on to the next clip with the transition; the original
     // now meets its copy with a plain cut.
     final edited = _withoutTransitionAt(
-      _duplicateIn(slot.track, slot.index, newId),
+      _duplicateIn(clips, slot.index, newId),
       slot.index,
     );
-    return slot.isAudio ? copyWith(audios: edited) : copyWith(clips: edited);
+    return copyWith(clips: edited);
   }
 
   /// Holds the frame under [positionUs] as a picture of [frameUri] (the
@@ -64,7 +80,7 @@ extension StructureEdits on Project {
     if (location == null) return this;
     final clip = clips[location.clipIndex];
     if (clip.isImage) return this;
-    var still = Clip(
+    var still = VisualClip(
       id: stillId ?? newId(),
       sourceUri: frameUri,
       sourceDurationUs: maxImageDurationUs,
@@ -115,60 +131,36 @@ extension StructureEdits on Project {
   Project replaceSource(String clipId, Clip source) {
     final slot = locateItem(clipId);
     if (slot == null) return this;
-    final track = slot.track;
     final index = slot.index;
-    final old = track[index];
-    final sameFile =
-        !old.isImage &&
-        !source.isImage &&
-        source.sourceDurationUs == old.sourceDurationUs;
-    final Clip replaced;
-    if (sameFile) {
-      replaced = source.copyWith(
-        startUs: old.startUs,
-        endUs: old.endUs,
-        limitStartUs: old.limitStartUs,
-        limitEndUs: old.limitEndUs,
-        speed: old.speed,
-      );
-    } else {
-      final speed = old.isImage || source.isImage ? 1.0 : old.speed.base;
-      // Source time that fills the clip's length at that speed.
-      final wantedUs = math.min(
-        old.curve.hasRamps && speed == old.speed.base
-            ? old.sourceSpanUs
-            : (old.durationUs * speed).round(),
-        source.sourceDurationUs,
-      );
-      final fromUs = !old.isImage && !source.isImage ? old.startUs : 0;
-      final startUs = fromUs + wantedUs <= source.sourceDurationUs ? fromUs : 0;
-      replaced = source.copyWith(
-        startUs: startUs,
-        endUs: startUs + wantedUs,
-        speed: old.speed.copyWith(
-          base: speed,
-          rampInUs: speed == old.speed.base ? old.speed.rampInUs : 0,
-          rampOutUs: speed == old.speed.base ? old.speed.rampOutUs : 0,
-        ),
-      );
+    final old = slot.track[index];
+    final relinked = _relinkedRange(old, source);
+    switch ((old, relinked)) {
+      case (final VisualClip old, final VisualClip relinked):
+        final edited = relinked.copyWith(
+          id: old.id,
+          transform: old.transform,
+          volume: old.volume,
+          fades: old.fades,
+          filter: old.filter,
+          adjust: old.adjust,
+        );
+        return copyWith(
+          clips: [...clips.take(index), edited, ...clips.skip(index + 1)],
+        );
+      case (final AudioClip old, final AudioClip relinked):
+        // Keeps its start; a longer piece pushes the following audios.
+        final placed = relinked.copyWith(
+          id: old.id,
+          volume: old.volume,
+          fades: old.fades,
+          timelineStartUs: old.timelineStartUs,
+        );
+        final rest = [...audios.take(index), ...audios.skip(index + 1)];
+        return copyWith(audios: placeAudio(rest, placed, relocate: false));
+      default:
+        // A picture or video cannot take the place of a sound, nor the reverse.
+        return this;
     }
-    final edited = replaced.copyWith(
-      id: old.id,
-      transform: old.transform,
-      volume: old.volume,
-      fades: old.fades,
-      filter: old.filter,
-      adjust: old.adjust,
-    );
-    if (slot.isAudio) {
-      // Keeps its start; a longer piece pushes the following audios.
-      final placed = edited.copyWith(timelineStartUs: old.timelineStartUs);
-      final rest = [...track.take(index), ...track.skip(index + 1)];
-      return copyWith(audios: placeAudio(rest, placed, relocate: false));
-    }
-    return copyWith(
-      clips: [...track.take(index), edited, ...track.skip(index + 1)],
-    );
   }
 
   /// Moves video clip [clipId] to position [toIndex] of the strip (an index
@@ -195,19 +187,59 @@ extension StructureEdits on Project {
   }
 
   /// Adds [newClips] after the last clip.
-  Project append(List<Clip> newClips) =>
+  Project append(List<VisualClip> newClips) =>
       copyWith(clips: [...clips, ...newClips]);
 }
 
+/// [source] with the trim and speed it takes when it replaces [old].
+Clip _relinkedRange(Clip old, Clip source) {
+  final sameFile =
+      !old.isImage &&
+      !source.isImage &&
+      source.sourceDurationUs == old.sourceDurationUs;
+  if (sameFile) {
+    return source.copyWith(
+      startUs: old.startUs,
+      endUs: old.endUs,
+      limitStartUs: old.limitStartUs,
+      limitEndUs: old.limitEndUs,
+      speed: old.speed,
+    );
+  }
+  final speed = old.isImage || source.isImage ? 1.0 : old.speed.base;
+  // Source time that fills the clip's length at that speed.
+  final wantedUs = math.min(
+    old.curve.hasRamps && speed == old.speed.base
+        ? old.sourceSpanUs
+        : (old.durationUs * speed).round(),
+    source.sourceDurationUs,
+  );
+  final fromUs = !old.isImage && !source.isImage ? old.startUs : 0;
+  final startUs = fromUs + wantedUs <= source.sourceDurationUs ? fromUs : 0;
+  return source.copyWith(
+    startUs: startUs,
+    endUs: startUs + wantedUs,
+    speed: old.speed.copyWith(
+      base: speed,
+      rampInUs: speed == old.speed.base ? old.speed.rampInUs : 0,
+      rampOutUs: speed == old.speed.base ? old.speed.rampOutUs : 0,
+    ),
+  );
+}
+
 /// [track] with a copy of the item at [index] right after it.
-List<Clip> _duplicateIn(List<Clip> track, int index, String Function() newId) {
+List<VisualClip> _duplicateIn(
+  List<VisualClip> track,
+  int index,
+  String Function() newId,
+) {
   final copy = track[index].copyWith(id: newId());
   return [...track.take(index + 1), copy, ...track.skip(index + 1)];
 }
 
 /// [track] with the transition of the clip at [index] removed; unchanged when
 /// [index] is out of range.
-List<Clip> _withoutTransitionAt(List<Clip> track, int index) {
+List<VisualClip> _withoutTransitionAt(List<VisualClip> track, int index) {
   if (index < 0 || index >= track.length) return track;
   return [
     ...track.take(index),

@@ -4,6 +4,7 @@ import '../../editor/domain/project.dart';
 import '../domain/saved_project.dart';
 import 'clip_codec.dart';
 import 'overlay_codec.dart';
+import 'overlay_content_codec.dart';
 
 /// JSON form of a [SavedProject]. Bump [version] when the shape changes and
 /// keep reading the older ones.
@@ -14,27 +15,37 @@ abstract final class ProjectCodec {
   /// ones have none); 7 added the speed ramps of clips, with their speeds (older ones
   /// have none); 8 added the speed a ramp in starts from (older ones start
   /// at 1x); 9 added clip filters, color adjustments and transitions (older
-  /// ones have none).
-  static const version = 9;
+  /// ones have none); 10 lets an audio start before 0 (older ones never do);
+  /// 11 added overlays of kinds features add (lyrics).
+  static const version = 11;
 
-  static Map<String, Object?> encode(SavedProject saved) => {
+  /// [codecs] read and write the overlay kinds features add.
+  static Map<String, Object?> encode(
+    SavedProject saved, {
+    OverlayContentCodecs codecs = OverlayContentCodecs.none,
+  }) => {
     'version': version,
     'id': saved.id,
     'updatedAt': saved.updatedAt.toUtc().toIso8601String(),
     'canvas': saved.project.canvas.name,
     'videoMuted': saved.project.videoMuted,
-    'clips': [for (final clip in saved.project.clips) ClipCodec.encode(clip)],
+    'clips': [
+      for (final clip in saved.project.clips) ClipCodec.encodeVisual(clip),
+    ],
     'audios': [
-      for (final audio in saved.project.audios) ClipCodec.encode(audio),
+      for (final audio in saved.project.audios) ClipCodec.encodeAudio(audio),
     ],
     'overlays': [
       for (final overlay in saved.project.overlays)
-        OverlayCodec.encode(overlay),
+        OverlayCodec.encode(overlay, codecs: codecs),
     ],
   };
 
   /// Throws [FormatException] when [json] is not a project this app reads.
-  static SavedProject decode(Map<String, Object?> json) {
+  static SavedProject decode(
+    Map<String, Object?> json, {
+    OverlayContentCodecs codecs = OverlayContentCodecs.none,
+  }) {
     try {
       final fileVersion = json['version'] as int;
       if (fileVersion > version) {
@@ -47,7 +58,7 @@ abstract final class ProjectCodec {
         project: Project(
           [
             for (final clip in json['clips'] as List<Object?>)
-              ClipCodec.decode(clip as Map<String, Object?>),
+              ClipCodec.decodeVisual(clip as Map<String, Object?>),
           ],
           CanvasFormat.values.firstWhere(
             (format) => format.name == canvasName,
@@ -58,7 +69,10 @@ abstract final class ProjectCodec {
           [
             for (final overlay
                 in json['overlays'] as List<Object?>? ?? const [])
-              OverlayCodec.decode(overlay as Map<String, Object?>),
+              OverlayCodec.decode(
+                overlay as Map<String, Object?>,
+                codecs: codecs,
+              ),
           ],
         ),
       );
@@ -71,17 +85,14 @@ abstract final class ProjectCodec {
   }
 
   /// Audios before version 5 have no start: they play back to back from 0.
-  static List<Clip> _decodeAudios(List<Object?> json) {
+  static List<AudioClip> _decodeAudios(List<Object?> json) {
     var endUs = 0;
     return [
       for (final audio in json.cast<Map<String, Object?>>())
         () {
-          final decoded = ClipCodec.decode(audio);
-          final placed = decoded.copyWith(
-            timelineStartUs: audio['timelineStartUs'] as int? ?? endUs,
-          );
-          endUs = placed.timelineStartUs + placed.durationUs;
-          return placed;
+          final decoded = ClipCodec.decodeAudio(audio, defaultStartUs: endUs);
+          endUs = decoded.timelineStartUs + decoded.durationUs;
+          return decoded;
         }(),
     ];
   }

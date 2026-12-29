@@ -40,16 +40,16 @@ void main() {
   });
 
   test('RowMoveGesture follows the finger, clamps at 0 and snaps', () {
-    // (fingerUs, grabUs, snap points, expected start) for a 2 s piece with a
-    // 0.1 s snap radius.
+    // (fingerUs, grabUs, snap points, expected start, expected snapped
+    // point) for a 2 s piece with a 0.1 s snap radius.
     final cases = [
-      (5000000, 1000000, <int>[], 4000000),
-      (500000, 1000000, <int>[], 0),
-      (4050000, 1000000, [3000000], 3000000),
-      (4050000, 1000000, [5100000], 3100000),
-      (4050000, 1000000, [8000000], 3050000),
+      (5000000, 1000000, <int>[], 4000000, null),
+      (500000, 1000000, <int>[], 0, null),
+      (4050000, 1000000, [3000000], 3000000, 3000000),
+      (4050000, 1000000, [5100000], 3100000, 5100000),
+      (4050000, 1000000, [8000000], 3050000, null),
     ];
-    for (final (finger, grab, points, expected) in cases) {
+    for (final (finger, grab, points, start, snappedTo) in cases) {
       expect(
         RowMoveGesture.startAt(
           fingerUs: finger,
@@ -58,9 +58,44 @@ void main() {
           snapPointsUs: points,
           radiusUs: 100000,
         ),
-        expected,
+        (startUs: start, snappedToUs: snappedTo),
         reason: 'finger $finger, points $points',
       );
+    }
+
+    // A row that lets pieces hang before 0 follows the finger down to its
+    // minimum, and snaps there too.
+    for (final (finger, points, start) in [
+      (500000, <int>[], -500000),
+      (-5000000, <int>[], -1500000),
+      (500000, [-1400000], -1400000),
+    ]) {
+      expect(
+        RowMoveGesture.startAt(
+          fingerUs: finger,
+          grabUs: 1000000,
+          durationUs: 2000000,
+          snapPointsUs: points,
+          radiusUs: 1000000,
+          minStartUs: -1500000,
+        ).startUs,
+        start,
+        reason: 'hanging: finger $finger, points $points',
+      );
+    }
+
+    // Feedback fires once per lock: (point, expected) in sequence.
+    final g = RowMoveGesture();
+    final locks = [
+      (null, false),
+      (3000000, true),
+      (3000000, false),
+      (5000000, true),
+      (null, false),
+      (5000000, true),
+    ];
+    for (final (point, expected) in locks) {
+      expect(g.lockOnto(point), expected, reason: 'point $point');
     }
   });
 

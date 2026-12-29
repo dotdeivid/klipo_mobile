@@ -1,0 +1,45 @@
+import '../../domain/clip.dart';
+import '../../domain/project_edits.dart';
+import '../editor_state.dart';
+import 'edit_commands.dart';
+
+/// Edits of the text and picture rows.
+class OverlayCommands extends EditCommands {
+  OverlayCommands(super.store);
+
+  /// Adds an overlay with [content] at [startUs] (see
+  /// [OverlayEdits.addOverlay]), selects it and returns its id. One history
+  /// step. Null while a trim is in progress.
+  String? addOverlay(
+    OverlayContent content, {
+    required int startUs,
+    int? durationUs,
+    OverlayPlacement placement = const OverlayPlacement(),
+  }) {
+    if (state.trim != null) return null;
+    final id = newClipId();
+    state = EditorState(
+      history: state.history.commit(
+        state.project.addOverlay(
+          content,
+          startUs: startUs,
+          durationUs: durationUs,
+          placement: placement,
+          newId: () => id,
+        ),
+      ),
+      selection: OverlaySelection(id),
+    );
+    return id;
+  }
+
+  /// Applies [edit] to overlay [id] (content, placement or range); one
+  /// history step, so call it once per gesture or sheet.
+  void updateOverlay(String id, Overlay Function(Overlay overlay) edit) =>
+      commitKeepingSelection(state.project.updateOverlay(id, edit));
+
+  /// Moves overlay [id] to start at [startUs] (see
+  /// [OverlayEdits.moveOverlay]); it stays selected. One history step.
+  void moveOverlay(String id, int startUs) =>
+      commitKeepingSelection(state.project.moveOverlay(id, startUs));
+}

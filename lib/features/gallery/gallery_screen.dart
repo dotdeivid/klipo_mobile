@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/memory/memory_pressure.dart';
 import 'gallery_repository.dart';
 import 'generated/gallery_api.g.dart';
 
@@ -10,9 +11,15 @@ const _pageSize = 120;
 
 /// Auto-disposed: the thumbnail cache goes when the gallery closes (the screen
 /// watches it while open).
-final galleryRepositoryProvider = Provider.autoDispose<GalleryRepository>(
-  (ref) => NativeGalleryRepository(),
-);
+final galleryRepositoryProvider = Provider.autoDispose<GalleryRepository>((
+  ref,
+) {
+  final repository = NativeGalleryRepository();
+  ref.onDispose(
+    ref.watch(memoryPressureProvider).listen(repository.clearCache),
+  );
+  return repository;
+});
 
 /// Full-screen gallery: every device folder in one list; a folder opens a
 /// grid of its videos and photos. Pops with the chosen URIs in the order
@@ -215,8 +222,10 @@ class _AlbumTile extends StatelessWidget {
   }
 }
 
-/// Spanish names for the standard Android folders; others keep their own.
+/// Spanish names for the standard Android folders and for one without a
+/// name (empty); others keep their own.
 String albumName(String folder) => switch (folder) {
+  '' => 'Sin nombre',
   'Camera' => 'Cámara',
   'Screenshots' => 'Capturas de pantalla',
   'Videocaptures' || 'Screen recordings' => 'Capturas de video',

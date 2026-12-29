@@ -24,9 +24,13 @@ void main() {
             (p) => p.addOverlay(text, startUs: 2000000, newId: newId),
             [('a', 1000000, 3000000), ('n0', 2000000, 3000000)],
           ),
-          'add near the end is cut to the video': (
+          'add near the end keeps 3 s': (
             (p) => p.addOverlay(text, startUs: 9500000, newId: newId),
-            [('a', 1000000, 3000000), ('n1', 9500000, 500000)],
+            [('a', 1000000, 3000000), ('n1', 9500000, 3000000)],
+          ),
+          'add past the end keeps 3 s, like over the video': (
+            (p) => p.addOverlay(text, startUs: 20000000, newId: () => 'p'),
+            [('a', 1000000, 3000000), ('p', 20000000, 3000000)],
           ),
           'move clamps to 0 and may overlap': (
             (p) => p.moveOverlay('a', -5),
@@ -89,6 +93,27 @@ void main() {
       base().durationUs,
       10000000,
       reason: 'overlays never change the project length',
+    );
+
+    // Synced content stays with its source: a later part starts further into it.
+    final synced = Project([fakeClip()]).copyWith(
+      overlays: [
+        fakeOverlay(id: 'l', content: const FakeSyncedContent(500000)),
+      ],
+    );
+    int offsetOf(Project p, String id) =>
+        (p.overlays.firstWhere((o) => o.id == id).content as FakeSyncedContent)
+            .songOffsetUs;
+    final split = synced.splitOverlayAt('l', 2500000, newId: newId);
+    expect(
+      [offsetOf(split, 'l'), offsetOf(split, split.overlays.last.id)],
+      [500000, 2000000],
+      reason: 'split: the right part starts 1.5 s later in its source',
+    );
+    expect(
+      offsetOf(synced.trimStart('l', 2000000), 'l'),
+      1500000,
+      reason: 'trimming the start advances the source',
     );
   });
 }

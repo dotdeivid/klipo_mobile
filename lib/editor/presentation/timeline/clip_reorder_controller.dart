@@ -1,0 +1,94 @@
+import 'package:flutter/scheduler.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../application/editor_controller.dart';
+import 'timeline_constants.dart';
+import 'timeline_gesture_host.dart';
+import 'timeline_reorder_gesture.dart';
+
+/// Long-press reorder of the video clips: every clip shrinks to a square, the
+/// held one follows the finger and the row scrolls when the finger nears an
+/// edge.
+class ClipReorderController {
+  ClipReorderController(this._host);
+
+  final TimelineGestureHost _host;
+
+  final gesture = ReorderGesture();
+
+  /// Lifts the clip under [local] if there is one to reorder; false when the
+  /// press is not on a clip of a strip with at least two.
+  bool begin(Offset local) {
+    final layout = _host.layout();
+    final project = layout.project;
+    final y = local.dy;
+    if (project.clips.length < 2 ||
+        y < TimelineMetrics.stripTop ||
+        y > TimelineMetrics.stripTop + TimelineMetrics.stripHeight) {
+      return false;
+    }
+    final x = _host.scroll.timelineX(local);
+    if (x < 0 || x >= layout.totalWidthPx) return false;
+    final location = project.locate((x / layout.pxPerUs).round());
+    if (location == null) return false;
+    _host.lift();
+    _host.notify(() {
+      gesture.begin(
+        id: project.clips[location.clipIndex].id,
+        index: location.clipIndex,
+        fingerX: local.dx,
+      );
+    });
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (_host.isMounted() && gesture.active) {
+        _host.notify(() => gesture.settled = true);
+      }
+    });
+    _host.startAutoScroll(_scrollRow);
+    return true;
+  }
+
+  void update(double fingerX) {
+    if (!gesture.active) return;
+    _host.notify(() {
+      gesture.fingerX = fingerX;
+      gesture.to = gesture.targetIndex(_host.layout().project.clips.length);
+    });
+  }
+
+  /// With the finger near an edge, moves the row the other way so far
+  /// clips come into reach.
+  void _scrollRow() {
+    if (!gesture.active) return;
+    final count = _host.layout().project.clips.length;
+    final left = gesture.scrolledRowLeft(
+      count: count,
+      viewportWidth: _host.scroll.viewportWidth,
+    );
+    if (left == null) return;
+    _host.notify(() {
+      gesture.rowLeft = left;
+      gesture.to = gesture.targetIndex(count);
+    });
+  }
+
+  /// Drops the held clip without moving it.
+  void cancel() {
+    if (!_host.isMounted() || !gesture.active) return;
+    gesture.to = gesture.from;
+    end();
+  }
+
+  /// Drops the held clip where it landed.
+  void end() {
+    final clipId = gesture.clipId;
+    if (clipId == null) return;
+    _host.stopAutoScroll();
+    final to = gesture.to;
+    _host.notify(() => gesture.clipId = null);
+    _host.drop();
+    if (to != gesture.from) {
+      _host.ref.read(editorProvider.notifier).moveClip(clipId, to);
+    }
+  }
+}

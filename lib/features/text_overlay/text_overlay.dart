@@ -47,8 +47,13 @@ final textOverlayFeature = KlipoFeature(
   previewLayers: [overlayPreviewLayer],
 );
 
-/// Asks for a text and adds it, centered, at the playhead.
-Future<void> addTextOverlay(BuildContext context, WidgetRef ref) async {
+/// Asks for a text and adds it, centered, at [startUs] (the playhead by
+/// default) for the default overlay length.
+Future<void> addTextOverlay(
+  BuildContext context,
+  WidgetRef ref, {
+  int? startUs,
+}) async {
   await ref.read(playbackProvider.notifier).pause();
   if (!context.mounted) return;
   final draft = ref.read(textDraftProvider.notifier);
@@ -64,7 +69,10 @@ Future<void> addTextOverlay(BuildContext context, WidgetRef ref) async {
   if (content == null) return;
   ref
       .read(editorProvider.notifier)
-      .addOverlay(content, startUs: ref.read(playbackPositionProvider));
+      .addOverlay(
+        content,
+        startUs: startUs ?? ref.read(playbackPositionProvider),
+      );
 }
 
 /// Reopens the text sheet on the selected text and applies the change as one

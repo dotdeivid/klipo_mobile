@@ -12,8 +12,10 @@ import java.io.File
 class VoiceoverBridge(
     private val context: Context,
     private val permission: MicPermission,
+    /** Lets the app clean the recordings no saved project references. */
+    registerStorage: (File) -> Unit = {},
 ) : VoiceoverApi {
-    private val voiceDirectory = File(context.filesDir, "voice")
+    private val voiceDirectory = File(context.filesDir, "voice").also(registerStorage)
     private val recorder = VoiceRecorder(context, voiceDirectory)
 
     override fun micStatus(): MicPermissionMessage = permission.status()

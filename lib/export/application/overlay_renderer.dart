@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../editor/application/overlay_text_layout.dart';
 import '../../editor/domain/overlay.dart';
+import 'overlay_png_cache.dart';
 
 /// Draws a text [Overlay] at scale 1 on a canvas of [canvasPx] pixels, as a
 /// transparent PNG written to the app cache, and returns its path. The text
@@ -15,6 +16,7 @@ import '../../editor/domain/overlay.dart';
 typedef OverlayRenderer = Future<String> Function(
   Overlay overlay,
   Size canvasPx,
+  OverlayPngCache png,
 );
 
 /// The Flutter renderer. It is part of the core, not of a feature: a
@@ -22,19 +24,15 @@ typedef OverlayRenderer = Future<String> Function(
 /// the export still draws them. Tests override it.
 final overlayRendererProvider = Provider<OverlayRenderer>(
   (ref) =>
-      (overlay, canvasPx) => renderOverlayPng(overlay, canvasPx),
+      (overlay, canvasPx, png) => renderOverlayPng(overlay, canvasPx, png),
 );
-
-/// Width the layout of each rendered PNG has before any downscale; the file
-/// itself may be smaller (see [overlayPngScale]).
-final _layoutWidths = <String, int>{};
-var _pruned = false;
 
 /// Width in pixels of the text at [path] at scale 1, which is the PNG's own
 /// width unless it was downscaled to fit [maxOverlayPngSide]; the overlay is
 /// sized from it, so a capped PNG still ends up the size the preview shows.
-Future<int> pngWidth(String path) async {
-  final layoutWidth = _layoutWidths[path];
+/// The layout width of the PNGs rendered into [png] is remembered there.
+Future<int> pngWidth(String path, OverlayPngCache png) async {
+  final layoutWidth = png.layoutWidthOf(path);
   if (layoutWidth != null) return layoutWidth;
   final file = await File(path).open();
   try {
@@ -57,7 +55,8 @@ Future<int> pngWidth(String path) async {
 /// depends on what is drawn, so repeated exports reuse it.
 Future<String> renderOverlayPng(
   Overlay overlay,
-  Size canvasPx, {
+  Size canvasPx,
+  OverlayPngCache png, {
   Directory? directory,
 }) async {
   final content = overlay.content;
@@ -78,7 +77,31 @@ Future<String> renderOverlayPng(
   if (scale < 1) canvas.scale(scale);
   layout.paint(canvas);
   layout.dispose();
-  final picture = recorder.endRecording();
+  final key = Object.hash(content, canvasPx.width, canvasPx.height);
+  final path = await writeOverlayPng(
+    recorder.endRecording(),
+    width,
+    height,
+    'text_${key.toUnsigned(32)}',
+    directory,
+    png,
+  );
+  png.rememberLayoutWidth(path, layoutWidth);
+  return path;
+}
+
+/// Encodes [picture] as a [width] x [height] PNG named [name] in [directory]
+/// (by default the cache folder) and returns its path. Features that render
+/// their own overlay pieces for the export write them with it. The first
+/// write into [png] cleans the folder of stale files.
+Future<String> writeOverlayPng(
+  ui.Picture picture,
+  int width,
+  int height,
+  String name,
+  Directory? directory,
+  OverlayPngCache png,
+) async {
   final image = await picture.toImage(width, height);
   final data = await image.toByteData(format: ui.ImageByteFormat.png);
   image.dispose();
@@ -87,14 +110,9 @@ Future<String> renderOverlayPng(
   final folder =
       directory ?? Directory('${Directory.systemTemp.path}/klipo_overlays');
   await folder.create(recursive: true);
-  if (!_pruned) {
-    _pruned = true;
-    await _pruneOld(folder);
-  }
-  final key = Object.hash(content, canvasPx.width, canvasPx.height);
-  final file = File('${folder.path}/text_${key.toUnsigned(32)}.png');
+  if (png.takePrune()) await _pruneOld(folder);
+  final file = File('${folder.path}/$name.png');
   await file.writeAsBytes(data.buffer.asUint8List(), flush: true);
-  _layoutWidths[file.path] = layoutWidth;
   return file.path;
 }
 

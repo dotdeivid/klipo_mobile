@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'clip.dart';
+
 /// Families of [OverlayFont], for browsing them.
 enum OverlayFontGroup {
   basic,
@@ -51,9 +55,47 @@ enum OverlayFont {
   final OverlayFontGroup group;
 }
 
-/// What an [Overlay] shows.
-sealed class OverlayContent {
+/// What an [Overlay] shows. Text and pictures are built in; features add
+/// their own kinds (see OverlayKind in lib/core/features/), and the data of a
+/// kind nobody registered is kept as an [UnknownContent].
+abstract class OverlayContent {
   const OverlayContent();
+
+  /// The content of a part that starts [deltaUs] later in the timeline than
+  /// this one (after a split or a start trim). Only time-based content
+  /// changes: it stays with its source.
+  OverlayContent advancedBy(int deltaUs) => this;
+
+  /// The content of [overlay] once audio [removedId] is gone from [audios]
+  /// (the project's audios before the removal); content synced to an audio
+  /// keeps its sync here.
+  OverlayContent withAudioRemoved(
+    Overlay overlay,
+    String removedId,
+    List<AudioClip> audios,
+  ) => this;
+}
+
+/// Content of a kind no enabled feature knows (its feature is off). The
+/// project keeps its raw JSON [fields] (including `type`) and saves it back
+/// untouched; the overlay is neither drawn nor exported.
+class UnknownContent extends OverlayContent {
+  const UnknownContent({required this.type, required this.fields});
+
+  /// The persisted kind name.
+  final String type;
+
+  /// The content's own JSON fields, without the placement and timing ones.
+  final Map<String, Object?> fields;
+
+  @override
+  bool operator ==(Object other) =>
+      other is UnknownContent &&
+      other.type == type &&
+      jsonEncode(other.fields) == jsonEncode(fields);
+
+  @override
+  int get hashCode => Object.hash(type, jsonEncode(fields));
 }
 
 /// Text (emojis are plain text). [sizeFraction] is the font size as a
@@ -171,7 +213,7 @@ class OverlayPlacement {
   int get hashCode => Object.hash(centerX, centerY, scale, rotationDegrees);
 }
 
-/// A text or picture drawn over the video from [startUs] for [durationUs] of
+/// A text, picture or other content drawn over the video from [startUs] for [durationUs] of
 /// the timeline. Overlays may overlap in time; the project's list order is
 /// the draw order (later on top). Immutable.
 class Overlay {
@@ -222,7 +264,7 @@ class Overlay {
   int get hashCode => Object.hash(id, content, startUs, durationUs, placement);
 }
 
-/// Whether [overlay] is a picture (otherwise a text).
+/// Whether [overlay] is a picture (otherwise text or another kind).
 bool isImageOverlay(Overlay overlay) => overlay.content is ImageContent;
 
 /// [overlays] in the order they are painted, hit-tested (last = topmost) and

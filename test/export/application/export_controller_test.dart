@@ -9,6 +9,7 @@ import 'package:klipo_mobile/editor/domain/project.dart';
 import 'package:klipo_mobile/engine/engine_providers.dart';
 import 'package:klipo_mobile/editor/domain/overlay.dart';
 import 'package:klipo_mobile/export/application/export_controller.dart';
+import 'package:klipo_mobile/export/application/overlay_png_cache.dart';
 import 'package:klipo_mobile/export/application/overlay_renderer.dart';
 import 'package:klipo_mobile/export/domain/export_options.dart';
 import 'package:klipo_mobile/export/domain/export_resolution.dart';
@@ -27,7 +28,11 @@ void main() {
     // Fake renderer: writes a PNG header 960 px wide and returns its path.
     final directory = await Directory.systemTemp.createTemp('klipo_overlays');
     addTearDown(() => directory.delete(recursive: true));
-    Future<String> fakeRenderer(Overlay overlay, Size canvasPx) async {
+    Future<String> fakeRenderer(
+      Overlay overlay,
+      Size canvasPx,
+      OverlayPngCache png,
+    ) async {
       final header = ByteData(24)..setUint32(16, 960);
       final file = File('${directory.path}/${overlay.id}.png');
       await file.writeAsBytes(header.buffer.asUint8List());
@@ -249,6 +254,16 @@ void main() {
                   ],
                   index: 1,
                   percent: 30,
+                  // The 1st output failed while the app was away.
+                  outcomes: [
+                    ExportOutcomeMessage(
+                      index: 0,
+                      saved: false,
+                      warnings: [],
+                      errorCode: 'no_space',
+                      errorMessage: 'full',
+                    ),
+                  ],
                 );
                 expect(await controller.attachToRunning(), isTrue);
                 final running = container.read(exportProvider) as ExportRunning;
@@ -257,6 +272,44 @@ void main() {
                   (1, 2, 30),
                 );
                 expect(running.resolution, ExportResolution.p720);
+
+                engine.emit(const ExportCompleted('content://b', []));
+                final ended = container.read(exportProvider) as ExportDone;
+                expect(ended.saved, ['b']);
+                expect(ended.failed.single.resolution, ExportResolution.p1080);
+                expect(
+                  ended.failed.single.failure.kind,
+                  EngineFailureKind.noSpace,
+                );
+              },
+          'reattached between two outputs, follows the next one':
+              (engine, container) async {
+                // The 1st output ended; the 2nd has not begun natively yet.
+                engine.status = ExportStatusMessage(
+                  targets: [
+                    ExportTargetMessage(targetShortSide: 1080, fileName: 'a'),
+                    ExportTargetMessage(targetShortSide: 720, fileName: 'b'),
+                  ],
+                  index: 0,
+                  percent: 100,
+                  outcomes: [
+                    ExportOutcomeMessage(
+                      index: 0,
+                      saved: true,
+                      warnings: [],
+                      errorCode: '',
+                      errorMessage: '',
+                    ),
+                  ],
+                );
+                final controller = container.read(exportProvider.notifier);
+                expect(await controller.attachToRunning(), isTrue);
+                final running = container.read(exportProvider) as ExportRunning;
+                expect((running.index, running.percent), (1, 0));
+
+                engine.emit(const ExportCompleted('content://b', []));
+                final done = container.read(exportProvider) as ExportDone;
+                expect(done.saved, ['a', 'b']);
               },
           'follows an export already running': (engine, container) async {
             engine.startFailure = const EngineFailure(
@@ -268,6 +321,7 @@ void main() {
               ],
               index: 0,
               percent: 5,
+              outcomes: [],
             );
             await container
                 .read(exportProvider.notifier)
@@ -300,7 +354,8 @@ void main() {
       final engine = FakeVideoEngine();
       final container = ProviderContainer(
         overrides: [
-          videoEngineProvider.overrideWithValue(engine),
+          exportEngineProvider.overrideWithValue(engine),
+          mediaProbeProvider.overrideWithValue(engine),
           overlayRendererProvider.overrideWithValue(fakeRenderer),
         ],
       );

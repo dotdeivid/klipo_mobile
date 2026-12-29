@@ -19,6 +19,7 @@ import 'features/fullscreen/fullscreen.dart';
 import 'features/gallery/gallery.dart';
 import 'features/image_overlay/image_overlay.dart';
 import 'features/layout_toggle/layout_toggle.dart';
+import 'features/lyrics/lyrics.dart';
 import 'features/replace/replace.dart';
 import 'features/speed/speed.dart';
 import 'features/text_overlay/text_overlay.dart';
@@ -38,6 +39,7 @@ Future<void> main() async {
     voiceoverFeature,
     textOverlayFeature,
     imageOverlayFeature,
+    lyricsFeature,
     speedFeature,
     effectsFeature,
     filtersFeature,

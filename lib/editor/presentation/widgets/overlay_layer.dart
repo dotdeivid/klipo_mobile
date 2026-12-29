@@ -3,12 +3,17 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/cache/cache_providers.dart';
+import '../../../core/cache/cache_scope.dart';
+import '../../../core/features/feature_registry.dart';
+import '../../../core/features/overlay_kind.dart';
 import '../../application/editor_controller.dart';
 import '../../application/overlay_geometry.dart';
 import '../../application/overlay_gesture_controller.dart';
 import '../../application/overlay_text_layout.dart';
 import '../../application/playback_controller.dart';
 import '../../application/text_draft_controller.dart';
+import '../../domain/clip.dart';
 import '../../domain/overlay.dart' as domain;
 import '../timeline/thumbnail_tile.dart';
 
@@ -31,8 +36,11 @@ class OverlayLayer extends ConsumerWidget {
       editorProvider.select((s) => s.selectedClipId),
     );
     final positionUs = ref.watch(playbackPositionProvider);
+    final audios = ref.watch(editorProvider.select((s) => s.project.audios));
     final gesture = ref.watch(overlayGestureProvider);
     final draft = ref.watch(textDraftProvider);
+    final kinds = ref.watch(featureRegistryProvider).overlayKinds;
+    final caches = ref.watch(cacheScopeProvider);
     final shown = [
       for (final overlay in overlaysAt(overlays, positionUs))
         overlay.id == draft?.overlayId
@@ -62,6 +70,10 @@ class OverlayLayer extends ConsumerWidget {
               placement: gesture?.overlayId == overlay.id
                   ? gesture!.placement
                   : null,
+              positionUs: positionUs,
+              audios: audios,
+              kinds: kinds,
+              caches: caches,
               selected: overlay.id == selectedId,
               frameColor: frame,
             ),
@@ -88,6 +100,10 @@ class _OverlayView extends StatelessWidget {
     required this.placement,
     required this.selected,
     required this.frameColor,
+    required this.positionUs,
+    required this.audios,
+    required this.kinds,
+    required this.caches,
     super.key,
   });
 
@@ -97,16 +113,35 @@ class _OverlayView extends StatelessWidget {
   final bool selected;
   final Color frameColor;
 
+  /// Timeline time shown, for content that changes with it.
+  final int positionUs;
+
+  /// The project's audios, which content synced to one follows.
+  final List<AudioClip> audios;
+
+  /// How the content of the kinds features add is measured and drawn.
+  final OverlayKinds kinds;
+
+  /// The editor session's layout caches.
+  final CacheScope caches;
+
   @override
   Widget build(BuildContext context) {
     final at = placement ?? overlay.placement;
-    final box = overlayBoxOf(overlay, canvas, placement: at);
+    final box = overlayBoxOf(
+      overlay,
+      canvas,
+      caches,
+      placement: at,
+      kinds: kinds,
+    );
     final Widget child = switch (overlay.content) {
       final domain.TextContent content => CustomPaint(
         size: box.size,
         painter: OverlayTextPainter(
           content,
           content.sizeFraction * canvas.height * at.scale,
+          OverlayTextLayouts.of(caches),
         ),
       ),
       domain.ImageContent(:final sourceUri) => ThumbnailTile(
@@ -118,6 +153,20 @@ class _OverlayView extends StatelessWidget {
         ),
         exact: false,
       ),
+      final content =>
+        kinds
+                .of(content)
+                ?.buildPreview(
+                  context,
+                  overlay: overlay,
+                  canvas: canvas,
+                  scale: at.scale,
+                  size: box.size,
+                  positionUs: positionUs,
+                  audios: audios,
+                  caches: caches,
+                ) ??
+            const SizedBox.shrink(),
     };
     return Positioned(
       left: box.center.dx - box.size.width / 2,

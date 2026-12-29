@@ -20,6 +20,10 @@ String formatClipDuration(int us) {
   return '${seconds ~/ 60}:$rest.$decimal';
 }
 
+/// A short length in seconds with one decimal: "0,5 s", "2,0 s".
+String formatSeconds(int us) =>
+    '${(us / 1e6).toStringAsFixed(1).replaceAll('.', ',')} s';
+
 /// "1,5×", "0,25×", "2×".
 String formatSpeed(double speed) {
   final text = speed == speed.roundToDouble()

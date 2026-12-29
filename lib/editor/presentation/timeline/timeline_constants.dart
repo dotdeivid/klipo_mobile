@@ -14,7 +14,7 @@ abstract final class TimelineMetrics {
   /// TimelineLayout; an empty one is a placeholder stretched along the
   /// timeline.
   static const firstRowTop = stripTop + stripHeight + rowGapPx;
-  static const overlayLaneHeight = 26.0;
+  static const overlayLaneHeight = audioHeight;
   static const overlayLaneGapPx = 3.0;
 
   /// Height of an overlay row with [lanes] lanes; an empty row is one lane.
@@ -95,15 +95,13 @@ abstract final class TimelineMetrics {
   /// How far above the row the held square is lifted.
   static const reorderHeldLiftPx = 6.0;
 
-  /// How close, in logical px, a dragged audio's edge snaps to the playhead
-  /// or to another edge.
-  static const audioSnapPx = 10.0;
+  /// How close, in logical px, the edge of a piece dragged along a row
+  /// (audio, text, picture) snaps to the playhead, a cut or another edge.
+  static const rowSnapPx = 10.0;
 
   // Alpha values.
   static const audioLandingAlpha = 0.15;
 
-  /// Background of a row that already holds items.
-  static const rowBackgroundAlpha = 0.4;
   static const rulerDotAlpha = 0.6;
   static const fadeShadeAlpha = 0.45;
   static const cutShadeAlpha = 0.65;

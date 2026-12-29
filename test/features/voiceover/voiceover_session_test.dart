@@ -94,7 +94,7 @@ void main() {
     final clock = _Clock();
     late _Playback playback;
     late _Recorder recorder;
-    final added = <(Clip, int)>[];
+    final added = <(AudioClip, int)>[];
 
     VoiceoverSession build({
       _Mic? mic,

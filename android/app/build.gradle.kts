@@ -62,6 +62,18 @@ android {
                 logger.warn("android/key.properties not found: local release is signed with the debug key")
                 signingConfigs.getByName("debug")
             }
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            // Local R8 checks only (-PreleaseIdSuffix=.r8): installs beside the
+            // store release instead of replacing it.
+            providers.gradleProperty("releaseIdSuffix").orNull?.let {
+                applicationIdSuffix = it
+                manifestPlaceholders["appLabel"] = "Klipo R8"
+            }
         }
     }
 }

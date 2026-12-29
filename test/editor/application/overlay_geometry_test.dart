@@ -5,11 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/editor/application/overlay_geometry.dart';
 import 'package:klipo_mobile/editor/domain/overlay.dart';
 
+import '../../helpers/cache_faker.dart';
 import '../../helpers/overlay_faker.dart';
 
 void main() {
   test('overlay boxes follow the export geometry and hit testing', () {
     const canvas = Size(400, 800);
+    final caches = testCaches();
     final picture = fakeOverlay(
       content: const ImageContent(sourceUri: 'a', aspectRatio: 2),
       placement: const OverlayPlacement(
@@ -21,7 +23,7 @@ void main() {
     );
 
     // Picture: baseWidthFraction (0.4) of the canvas width, times scale.
-    final box = overlayBoxOf(picture, canvas);
+    final box = overlayBoxOf(picture, canvas, caches);
     expect(box.center, const Offset(100, 400));
     expect(box.size.width, closeTo(400 * 0.4 * 0.5, 1e-9));
     expect(box.size.height, closeTo(box.size.width / 2, 1e-9));
@@ -34,8 +36,8 @@ void main() {
 
     // Text size is relative to the canvas height: same look at any size.
     final text = fakeOverlay(content: const TextContent(text: 'Hola'));
-    final small = overlayBoxOf(text, const Size(200, 400)).size;
-    final large = overlayBoxOf(text, const Size(400, 800)).size;
+    final small = overlayBoxOf(text, const Size(200, 400), caches).size;
+    final large = overlayBoxOf(text, const Size(400, 800), caches).size;
     expect(large.width, closeTo(small.width * 2, 1e-6));
     expect(large.height, closeTo(small.height * 2, 1e-6));
 

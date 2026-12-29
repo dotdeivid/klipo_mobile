@@ -235,15 +235,13 @@ internal class Media3ExportJob(
                 clip.editedItem(declareDuration = false, pictureFrameRate = options.frameRate)
             }
             val videoEffects = listOfNotNull(
-                // Colors the clip's own frames (the filter, then the adjustments on top), before
-                // they are fitted and placed.
-                clip.lutEffect(context),
-            ) + clip.adjustEffects() + listOfNotNull(
+                // Colors the clip's own frames (filter, adjustments, vignette and fades in one
+                // pass), before they are fitted and placed.
+                clip.colorEffect(context, starts[index], withFade = true),
                 canvasPresentation,
                 placement(clip.transform),
                 clip.zoomEffect(starts[index]),
                 clip.blurEffect(starts[index]),
-                clip.fadeEffect(starts[index]),
             )
             // Re-encoding mixes the sound, in stereo.
             val audioEffects = if (mode == Mode.REENCODE) {
@@ -361,7 +359,7 @@ internal class Media3ExportJob(
 
     /** Lets go of the overlay bitmaps; each is recycled once the GL side has too. */
     private fun releaseOverlays() {
-        overlays.forEach { (it as? LaneBitmapOverlay)?.finish() }
+        overlays.forEach { (it as? FinishableOverlay)?.finish() }
     }
 
     private inline fun finish(report: () -> Unit) {

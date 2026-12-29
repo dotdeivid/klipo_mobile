@@ -9,7 +9,7 @@ import '../../helpers/clip_faker.dart';
 
 void main() {
   // Clip "a" shows [2s, 8s] of a 10 s source.
-  Clip trimmed() => fakeClip(id: 'a', startUs: 2000000, endUs: 8000000);
+  VisualClip trimmed() => fakeClip(id: 'a', startUs: 2000000, endUs: 8000000);
 
   test('trimStart and trimEnd trim, recover and clamp to the source', () {
     final original = trimmed();
@@ -191,8 +191,8 @@ void main() {
   test('audio edits change only the audio row', () {
     // Video: one 10 s clip. Audios: m [0, 6s) then n [6s, 10s).
     final project = Project([fakeClip(id: 'v')]).appendAudios([
-      fakeClip(id: 'm', sourceDurationUs: 6000000, name: 'Song'),
-      fakeClip(id: 'n', sourceDurationUs: 4000000),
+      fakeAudio(id: 'm', sourceDurationUs: 6000000, name: 'Song'),
+      fakeAudio(id: 'n', sourceDurationUs: 4000000),
     ]);
     final cases = <String, (Project, List<(String, int, int)>)>{
       'split cuts the audio under the position': (
@@ -229,7 +229,7 @@ void main() {
     final project = Project([fakeClip(id: 'v')])
         .appendAudios([
           for (final id in ['a', 'b', 'c'])
-            fakeClip(id: id, sourceDurationUs: 3000000),
+            fakeAudio(id: id, sourceDurationUs: 3000000),
         ])
         .moveAudio('c', 8000000);
     List<(String, int)> row(Project p) => [
@@ -249,9 +249,17 @@ void main() {
         project.moveAudio('a', 6000000),
         [('b', 3000000), ('a', 6000000), ('c', 9000000)],
       ),
-      'move is clamped to 0 and past the end is free': (
-        project.moveAudio('b', -5).moveAudio('c', 20000000),
-        [('b', 0), ('a', 3000000), ('c', 20000000)],
+      'move past the end is free': (
+        project.moveAudio('c', 20000000),
+        [('a', 0), ('b', 3000000), ('c', 20000000)],
+      ),
+      'move before 0 cuts what hangs off, pushing what it reaches': (
+        project.moveAudio('b', -1000000),
+        [('b', 0), ('a', 2000000), ('c', 8000000)],
+      ),
+      'move before 0 keeps 0.5 s after 0': (
+        project.moveAudio('b', -5000000),
+        [('b', 0), ('a', 500000), ('c', 8000000)],
       ),
       'move inside the previous piece goes to its end': (
         project.moveAudio('c', 4000000),
@@ -298,6 +306,12 @@ void main() {
       expect(row(edited), expected, reason: name);
       expect(edited.clips, project.clips, reason: '$name: video intact');
     }
+
+    // Released before 0, the part that hung off is gone: sliding it back
+    // right does not bring it back, and its duration shows what is left.
+    final back = project.moveAudio('a', -2000000).moveAudio('a', 0);
+    expect(back.audios.first.durationUs, 1000000);
+    expect(back.audios.first.startUs, 2000000);
 
     // Trims stop at the neighbours: b ends where c starts.
     final blocked = project.moveAudio('c', 6000000);
@@ -449,7 +463,7 @@ void main() {
         .setSpeed('a', 2)
         .setVolume('a', 0.5)
         .setFades('a', fadeInUs: 500000, fadeOutUs: 500000);
-    Clip video(int durationUs) =>
+    VisualClip video(int durationUs) =>
         fakeClip(id: 'new', sourceUri: 'moved', sourceDurationUs: durationUs);
 
     // (source, expected (start, end, speed, length on the timeline)).
@@ -499,9 +513,9 @@ void main() {
 
     // An audio showing [1s, 4s] of a 5 s song, relinked or swapped.
     final withAudio = edited.copyWith(
-      audios: [fakeClip(id: 's', startUs: 1000000, endUs: 4000000)],
+      audios: [fakeAudio(id: 's', startUs: 1000000, endUs: 4000000)],
     );
-    Clip song(int durationUs) => fakeClip(
+    AudioClip song(int durationUs) => fakeAudio(
       id: 'new',
       sourceUri: 'song',
       sourceDurationUs: durationUs,

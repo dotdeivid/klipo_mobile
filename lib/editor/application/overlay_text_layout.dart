@@ -1,5 +1,7 @@
 import 'package:flutter/rendering.dart';
 
+import '../../core/cache/cache_scope.dart';
+import '../../core/cache/lru_cache.dart';
 import '../domain/overlay.dart';
 
 /// Longest side, in pixels, a rendered text PNG may have: larger bitmaps can
@@ -65,43 +67,57 @@ class OverlayTextLayout {
   }
 
   void dispose() => _painter.dispose();
+}
 
-  static const _cacheLimit = 24;
-  static final _cache = <(TextContent, double), OverlayTextLayout>{};
+/// The text layouts of a session, shared: measuring a box and painting it in
+/// the same frame lay the text out once. They are disposed when evicted or
+/// cleared, so nobody keeps one past the call that got it.
+class OverlayTextLayouts implements ScopedCache {
+  static const _limit = 24;
 
-  /// A shared layout of [content] at [fontSize]: measuring a box and painting
-  /// it in the same frame lay the text out once. Owned by the cache; callers
-  /// must not dispose it.
-  static OverlayTextLayout cached(TextContent content, double fontSize) {
-    final key = (content, fontSize);
-    final hit = _cache.remove(key);
-    final layout = hit ?? OverlayTextLayout(content, fontSize: fontSize);
-    // Re-inserted last: the oldest entry is the first one in the map.
-    _cache[key] = layout;
-    if (_cache.length > _cacheLimit) {
-      _cache.remove(_cache.keys.first)!.dispose();
-    }
-    return layout;
-  }
+  /// The text layouts of [scope].
+  static OverlayTextLayouts of(CacheScope scope) =>
+      scope.of(OverlayTextLayouts.new);
+
+  final _cache = LruCache<(TextContent, double), OverlayTextLayout>(
+    _limit,
+    onEvict: (layout) => layout.dispose(),
+  );
+
+  int get length => _cache.length;
+
+  /// The shared layout of [content] at [fontSize]. Owned by the cache;
+  /// callers must not dispose it.
+  OverlayTextLayout layout(TextContent content, double fontSize) =>
+      _cache.obtain((
+        content,
+        fontSize,
+      ), () => OverlayTextLayout(content, fontSize: fontSize));
 
   /// Size of the box of [content] at [fontSize].
-  static Size measure(TextContent content, double fontSize) =>
-      cached(content, fontSize).size;
+  Size measure(TextContent content, double fontSize) =>
+      layout(content, fontSize).size;
+
+  @override
+  void clear() => _cache.clear();
 }
 
 /// Paints a text overlay at [fontSize] into its box.
 class OverlayTextPainter extends CustomPainter {
-  const OverlayTextPainter(this.content, this.fontSize);
+  const OverlayTextPainter(this.content, this.fontSize, this.layouts);
 
   final TextContent content;
   final double fontSize;
+  final OverlayTextLayouts layouts;
 
   @override
   void paint(Canvas canvas, Size size) {
-    OverlayTextLayout.cached(content, fontSize).paint(canvas);
+    layouts.layout(content, fontSize).paint(canvas);
   }
 
   @override
   bool shouldRepaint(OverlayTextPainter old) =>
-      old.content != content || old.fontSize != fontSize;
+      old.content != content ||
+      old.fontSize != fontSize ||
+      old.layouts != layouts;
 }

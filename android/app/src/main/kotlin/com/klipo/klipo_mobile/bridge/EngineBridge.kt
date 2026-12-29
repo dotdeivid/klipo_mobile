@@ -1,7 +1,6 @@
 package com.klipo.klipo_mobile.bridge
 
 import android.content.Context
-import java.io.File
 import com.klipo.klipo_mobile.engine.ExportQuality
 import com.klipo.klipo_mobile.engine.ExportWarning
 import com.klipo.klipo_mobile.export.ExportCoordinator
@@ -14,14 +13,11 @@ import com.klipo.klipo_mobile.engine.VideoEngine
 import com.klipo.klipo_mobile.engine.VideoGeometry
 import com.klipo.klipo_mobile.engine.VideoPreview
 import io.flutter.view.TextureRegistry
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
-/** Adapts the Pigeon [EngineApi] to the [VideoEngine]. Runs on the main thread. */
+/** Adapts the Pigeon [EngineApi] (preview player and export) to the [VideoEngine]. Runs on the main thread. */
 class EngineBridge(
     private val context: Context,
     private val engine: VideoEngine,
@@ -34,20 +30,10 @@ class EngineBridge(
     private val scope = MainScope()
     private var preview: VideoPreview? = null
     private var producer: TextureRegistry.SurfaceProducer? = null
-    private val thumbnailJobs = HashMap<Long, Deferred<ByteArray>>()
-    private val earlyCancelledThumbnails = HashSet<Long>()
-    private var lastStartedThumbnailId = -1L
-
-    override suspend fun probe(uri: String): MediaInfoMessage {
-        return mapErrors { engine.probe(uri) }.toMessage()
-    }
 
     override suspend fun estimateBitrates(clips: List<ClipMessage>, pixelRatio: Double, frameRate: Long): List<Long> =
         mapErrors { engine.estimateBitrates(clips.map { it.toEngineClip() }, pixelRatio, frameRate.toInt()) }
             .map { it.toLong() }
-
-    override suspend fun audioLevels(uri: String, stepUs: Long): ByteArray =
-        mapErrors { engine.audioLevels(uri, stepUs) }
 
     override fun createPreview(): Long {
         disposePreview()
@@ -55,10 +41,6 @@ class EngineBridge(
         producer = newProducer
         preview = engine.createPreview(FlutterPreviewSurface(newProducer), previewListener)
         return newProducer.id()
-    }
-
-    override suspend fun probeAudio(uri: String): AudioSourceMessage {
-        return mapErrors { engine.probeAudio(uri) }.toMessage()
     }
 
     override fun setClips(
@@ -104,38 +86,6 @@ class EngineBridge(
         blurOutsUs: List<Long>,
     ) = requirePreview().setTransitionSpans(zoomInsUs, zoomOutsUs, blurInsUs, blurOutsUs)
 
-    override suspend fun thumbnail(
-        requestId: Long,
-        uri: String,
-        timeUs: Long,
-        minShortEdgePx: Long,
-        exact: Boolean,
-    ): ByteArray {
-        // Requests start in id order, so an unknown id above the last started
-        // one means its cancel arrived before the request coroutine ran.
-        lastStartedThumbnailId = requestId
-        if (earlyCancelledThumbnails.remove(requestId)) throw cancelledError(requestId)
-        val job = scope.async { engine.thumbnail(uri, timeUs, minShortEdgePx.toInt(), exact) }
-        thumbnailJobs[requestId] = job
-        return try {
-            job.await()
-        } catch (_: CancellationException) {
-            throw cancelledError(requestId)
-        } catch (e: EngineException) {
-            throw e.toApiError()
-        } finally {
-            thumbnailJobs.remove(requestId)
-        }
-    }
-
-    override fun cancelThumbnail(requestId: Long) {
-        val job = thumbnailJobs.remove(requestId)
-        when {
-            job != null -> job.cancel()
-            requestId > lastStartedThumbnailId -> earlyCancelledThumbnails.add(requestId)
-        }
-    }
-
     override fun startExport(
         clips: List<ClipMessage>,
         audios: List<ClipMessage>,
@@ -160,7 +110,8 @@ class EngineBridge(
     override fun cancelExport() = ExportCoordinator.cancel()
 
     override fun exportStatus(): ExportStatusMessage? {
-        val request = ExportCoordinator.activeRequest() ?: return null
+        val session = ExportCoordinator.store.state.value
+        val request = session.request ?: return null
         return ExportStatusMessage(
             targets = request.targets.map { t ->
                 ExportTargetMessage(
@@ -177,8 +128,9 @@ class EngineBridge(
                     },
                 )
             },
-            index = ExportCoordinator.currentIndex.toLong(),
-            percent = ExportCoordinator.currentPercent.toLong(),
+            index = session.index.toLong(),
+            percent = session.percent.toLong(),
+            outcomes = session.outcomes.map { (index, outcome) -> outcome.toMessage(index) },
         )
     }
 
@@ -194,14 +146,6 @@ class EngineBridge(
         events.onExportFailed(error.code.wireName, error.message ?: "")
     }
 
-    override suspend fun extractFrame(uri: String, sourceUs: Long): String =
-        mapErrors { engine.extractFrame(uri, sourceUs) }
-
-    override suspend fun deleteUnusedFrames(usedUris: List<String>) = engine.deleteUnusedFrames(usedUris)
-
-    override fun projectsDirectory(): String =
-        File(context.filesDir, "projects").apply { mkdirs() }.absolutePath
-
     override fun disposePreview() {
         preview?.release()
         preview = null
@@ -212,12 +156,9 @@ class EngineBridge(
     fun dispose() {
         if (ExportCoordinator.events === this) ExportCoordinator.events = null
         disposePreview()
+        // The engine is process-wide (EngineHolder, shared with ExportService): it is not ours to release.
         scope.cancel()
-        engine.release()
     }
-
-    private fun cancelledError(requestId: Long) =
-        EngineApiError("cancelled", "Thumbnail request $requestId was cancelled")
 
     private fun requirePreview(): VideoPreview =
         preview ?: throw EngineApiError("no_preview", "createPreview() was not called")
@@ -246,13 +187,3 @@ class EngineBridge(
         }
     }
 }
-
-internal fun EngineException.toApiError() = EngineApiError(code.wireName, message)
-
-/** Runs [block], reporting an [EngineException] to Dart as an [EngineApiError]. */
-private inline fun <T> mapErrors(block: () -> T): T =
-    try {
-        block()
-    } catch (e: EngineException) {
-        throw e.toApiError()
-    }

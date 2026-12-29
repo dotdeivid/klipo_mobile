@@ -4,7 +4,10 @@ import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.Context
 import android.graphics.Bitmap
+import android.database.ContentObserver
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.os.Bundle
 import android.provider.MediaStore
 import android.util.Size
@@ -20,8 +23,48 @@ class GalleryBridge(context: Context) : GalleryApi {
     // At most this many thumbnails decode at once, so a fast scroll does not flood the IO threads.
     private val thumbnailSlots = Semaphore(MAX_PARALLEL_THUMBNAILS)
     private val files: Uri = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
+    private val watched = listOf(
+        files,
+        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+        MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+    )
 
-    override suspend fun listFolders(): List<GalleryFolderMessage> = withContext(Dispatchers.IO) {
+    // The folder list is only rescanned after MediaStore reports a change; reopening the gallery reuses it.
+    private val cacheLock = Any()
+    private var cachedFolders: List<GalleryFolderMessage>? = null
+    private var generation = 0
+    private val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) = invalidateFolders()
+    }
+
+    init {
+        // Photos and videos notify their own tables, which are not under the files one on every version.
+        for (uri in watched) resolver.registerContentObserver(uri, true, observer)
+    }
+
+    /** Stops watching MediaStore; call when the bridge is detached. */
+    fun dispose() {
+        resolver.unregisterContentObserver(observer)
+        invalidateFolders()
+    }
+
+    private fun invalidateFolders() = synchronized(cacheLock) {
+        generation++
+        cachedFolders = null
+    }
+
+    override suspend fun listFolders(): List<GalleryFolderMessage> {
+        val startGeneration = synchronized(cacheLock) {
+            cachedFolders?.let { return it }
+            generation
+        }
+        val folders = scanFolders()
+        // A change that landed during the scan makes this result possibly stale: return it but do not keep it.
+        synchronized(cacheLock) { if (generation == startGeneration) cachedFolders = folders }
+        return folders
+    }
+
+    private suspend fun scanFolders(): List<GalleryFolderMessage> = withContext(Dispatchers.IO) {
         val projection = arrayOf(
             MediaStore.Files.FileColumns._ID,
             MediaStore.Files.FileColumns.MEDIA_TYPE,
@@ -119,7 +162,8 @@ class GalleryBridge(context: Context) : GalleryApi {
         const val MEDIA_SELECTION =
             "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN " +
                 "(${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}, ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})"
-        const val UNKNOWN_FOLDER = "Sin nombre"
+        /** A folder without a name; the app shows its own label for it. */
+        const val UNKNOWN_FOLDER = ""
         const val JPEG_QUALITY = 80
         const val MAX_PARALLEL_THUMBNAILS = 4
     }
