@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -46,9 +46,15 @@ jobs:
 
           gh release download "$candidate" --pattern "Klipo-$candidate.apk"
           mv "Klipo-$candidate.apk" "Klipo-$final.apk"
+          files=("Klipo-$final.apk")
+          # The R8 mapping of the same build (candidates before v0.6.0 have none).
+          if gh release download "$candidate" --pattern "Klipo-$candidate-mapping.txt" 2> /dev/null; then
+            mv "Klipo-$candidate-mapping.txt" "Klipo-$final-mapping.txt"
+            files+=("Klipo-$final-mapping.txt")
+          fi
           commit=$(git rev-list -n 1 "$candidate")
 
-          gh release create "$final" "Klipo-$final.apk" \
+          gh release create "$final" "${files[@]}" \
             --target "$commit" \
             --title "Klipo $final" \
             --generate-notes \
