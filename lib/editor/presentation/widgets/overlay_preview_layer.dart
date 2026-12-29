@@ -5,13 +5,12 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/cache/cache_providers.dart';
-import '../../core/features/klipo_feature.dart';
-import '../../editor/application/editor_controller.dart';
-import '../../editor/application/overlay_geometry.dart';
-import '../../editor/application/playback_controller.dart';
-import '../../core/features/feature_registry.dart';
-import '../../editor/domain/overlay.dart';
+import '../../../core/cache/cache_providers.dart';
+import '../../../core/features/ui/klipo_feature.dart';
+import '../../application/editor_controller.dart';
+import '../../application/overlay_geometry.dart';
+import '../../application/playback_controller.dart';
+import '../../../core/features/ui/feature_registry.dart';
 
 final overlayPreviewLayer = PreviewLayer(
   id: 'overlays',
@@ -35,17 +34,18 @@ final overlayPreviewLayer = PreviewLayer(
       if (editor.selectedClipId != overlay.id) {
         ref.read(editorProvider.notifier).toggleSelection(overlay.id);
       }
-      // A text opens its editor right away, like in other editors, if the
+      // An overlay with an edit tool (a text) opens its editor right away, like in other editors, if the
       // text feature is there to edit it.
-      if (overlay.content is TextContent) {
-        ref
-            .read(featureRegistryProvider)
-            .toolById('edit_text')
+      final registry = ref.read(featureRegistryProvider);
+      final kind = registry.overlayKinds.of(overlay.content);
+      if (kind?.editToolId case final toolId?) {
+        registry
+            .toolById(toolId)
             ?.onPressed(
               context,
               ref,
               EditorToolContext(
-                kind: EditorContext.textOverlay,
+                kind: kind!.editorContext,
                 idle: true,
                 canDelete: true,
                 selectedId: overlay.id,

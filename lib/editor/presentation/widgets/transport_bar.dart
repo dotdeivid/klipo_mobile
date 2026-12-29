@@ -1,9 +1,7 @@
-import 'dart:math' as math;
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/features/feature_registry.dart';
+import '../../../core/features/ui/feature_registry.dart';
 import '../../../core/time/time_format.dart';
 import '../../application/editor_controller.dart';
 import '../../application/playback_controller.dart';
@@ -61,8 +59,8 @@ class _TimeLabel extends ConsumerWidget {
     return Text(
       // Past the video's end (over a longer audio) nothing plays: the
       // position shown stops at the end.
-      '${formatTimecode(math.min(positionUs, durationUs))} / '
-      '${formatTimecode(durationUs)}',
+      '${formatTimecode(positionUs.min(durationUs).us)} / '
+      '${formatTimecode(durationUs.us)}',
       style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
     );
   }
