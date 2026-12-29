@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/time/time_format.dart';
 import '../../../domain/clip.dart' as domain;
+import '../../../../app/klipo_colors.dart';
 
 /// Length of the selected clip, over its top right corner.
 class DurationBadge extends StatelessWidget {
@@ -60,7 +61,7 @@ class TimelineBadge extends StatelessWidget {
     return IgnorePointer(
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: const Color(0xB3000000),
+          color: KlipoColors.of(context).badgeScrim,
           borderRadius: BorderRadius.circular(4),
         ),
         child: Padding(

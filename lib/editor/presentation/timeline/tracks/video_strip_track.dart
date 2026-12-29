@@ -79,7 +79,7 @@ class VideoStripTrack extends StatelessWidget {
                       width: tile.widthPx + TimelineMetrics.tileOverlapPx,
                       child: ThumbnailTile(
                         uri: span.clip.sourceUri,
-                        timeUs: tile.timeUs,
+                        timeUs: tile.timeUs.us,
                         minShortEdgePx: shortEdgePx,
                         exact: layout.exactFrames,
                       ),
