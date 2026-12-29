@@ -33,11 +33,7 @@ class EdgeEffects extends StatelessWidget {
               ChoiceTile(
                 label: effect.name,
                 selected: effect.on,
-                onTap: effect.available
-                    ? () => effect.onCommit(
-                        math.min(effect.defaultUs, effect.maxUs),
-                      )
-                    : null,
+                onTap: effect.available ? () => _toggle(effect) : null,
               ),
           ],
         ),
@@ -61,6 +57,16 @@ class EdgeEffects extends StatelessWidget {
           ],
       ],
     );
+  }
+
+  /// Turns [effect] on, or off while another effect stays on: the last one
+  /// is only taken off with "Ninguno".
+  void _toggle(EdgeEffect effect) {
+    if (!effect.on) {
+      effect.onCommit(math.min(effect.defaultUs, effect.maxUs));
+    } else if (effects.where((other) => other.on).length > 1) {
+      effect.onCommit(0);
+    }
   }
 }
 
