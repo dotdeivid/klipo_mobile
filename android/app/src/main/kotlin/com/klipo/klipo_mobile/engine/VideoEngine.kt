@@ -1,10 +1,13 @@
 package com.klipo.klipo_mobile.engine
 
-/**
- * Entry point of the native video engine. Implementations hide the media
- * framework in use: nothing outside them may depend on it.
+/*
+ * The native video engine is split by role, so each caller depends only on what it uses. Implementations hide the
+ * media framework in use: nothing outside them may depend on it. [VideoEngine] is the whole, built once by the
+ * Application (the composition root).
  */
-interface VideoEngine {
+
+/** Reads what a source file contains. Everything here runs off the main thread. */
+interface MediaInspector {
     /** Reads the technical description of a source video. Throws [EngineException]. */
     suspend fun probe(uri: String): MediaInfo
 
@@ -17,11 +20,18 @@ interface VideoEngine {
      */
     suspend fun audioLevels(uri: String, stepUs: Long): ByteArray
 
-    /** Creates a preview player that renders into [surface]. */
-    fun createPreview(surface: PreviewSurface, listener: PreviewListener): VideoPreview
-
     /**
-     * Returns a JPEG thumbnail of the frame at [timeUs], with its short edge at
+     * Estimated video bitrate, in bits per second, of an export of [clips] at [frameRate] (30 or 60) with the
+     * output [pixelRatio], for each [ExportQuality] in order: the export's own rule, averaged by clip duration.
+     * Off the main thread. Throws [EngineException] if a source cannot be read.
+     */
+    suspend fun estimateBitrates(clips: List<EngineClip>, pixelRatio: Double, frameRate: Int): List<Int>
+}
+
+/** Pictures of a video's frames. */
+interface ThumbnailService {
+    /**
+     * Returns a thumbnail of the frame at [timeUs] (JPEG, or PNG when it has transparency), with its short edge at
      * least [minShortEdgePx]. Off the main thread, cached in memory and on disk.
      * Cancelling the calling coroutine stops the work. Throws [EngineException].
      */
@@ -33,7 +43,10 @@ interface VideoEngine {
      * Throws [EngineException].
      */
     suspend fun extractFrame(uri: String, timeUs: Long): String
+}
 
+/** The private files the app keeps for saved projects (frames, voice-overs). */
+interface PrivateFiles {
     /**
      * Deletes the saved frames, and the files of every directory added with
      * [registerPrivateDirectory], whose URI is not in [usedUris] (see
@@ -47,7 +60,16 @@ interface VideoEngine {
      * references them. Registering the same directory again changes nothing.
      */
     fun registerPrivateDirectory(directory: java.io.File)
+}
 
+/** Creates the live preview. */
+interface PreviewFactory {
+    /** Creates a preview player that renders into [surface]. */
+    fun createPreview(surface: PreviewSurface, listener: PreviewListener): VideoPreview
+}
+
+/** Writes the edit to a file. */
+interface ExportRunner {
     /**
      * Exports [clips], with [audios] mixed in from the start, to an MP4 file
      * at [outputPath], with as little re-encoding as the edit allows. [frame]
@@ -69,18 +91,14 @@ interface VideoEngine {
     ): ExportJob
 
     /**
-     * Estimated video bitrate, in bits per second, of an export of [clips] at [frameRate] (30 or 60) with the
-     * output [pixelRatio], for each [ExportQuality] in order: the export's own rule, averaged by clip duration.
-     * Off the main thread. Throws [EngineException] if a source cannot be read.
-     */
-    /**
      * The batch of [startExport] calls is over: what they shared (such as the overlays' decoded bitmaps, kept across
      * the targets of one batch) can be freed once the last job lets go of it.
      */
     fun endExportBatch() {}
+}
 
-    suspend fun estimateBitrates(clips: List<EngineClip>, pixelRatio: Double, frameRate: Int): List<Int>
-
+/** The whole engine: every role, plus the memory and lifetime hooks of the process that owns it. */
+interface VideoEngine : MediaInspector, ThumbnailService, PrivateFiles, PreviewFactory, ExportRunner {
     /** Drops in-memory caches that can be rebuilt (the system is short of memory); never what a running export holds. */
     fun trimMemory() {}
 
@@ -113,39 +131,11 @@ interface VideoPreview {
     fun setScrubbing(enabled: Boolean)
 
     /**
-     * Changes the gain of each clip and audio of the last [setClips], and
-     * mutes the clips, without interrupting playback.
+     * Changes what varies while playing, without interrupting it: [clips] and [audios] hold one entry per clip
+     * and audio of the last [setClips] (a different count is rejected with [IllegalArgumentException]), and
+     * [muted] silences the clips (not the audios).
      */
-    fun setVolumes(volumes: List<Float>, audioVolumes: List<Float>, muted: Boolean)
-
-    /**
-     * Changes the color filter (LUT asset or null) of each clip of the last
-     * [setClips] without interrupting playback.
-     */
-    fun setFilters(lutAssets: List<String?>)
-
-    /**
-     * Changes the color adjustments of each clip of the last [setClips]
-     * without interrupting playback.
-     */
-    fun setAdjusts(adjusts: List<ColorAdjust>)
-
-    /**
-     * Changes the fade in and out (microseconds) of each clip of the last
-     * [setClips] without interrupting playback.
-     */
-    fun setFades(fadeInsUs: List<Long>, fadeOutsUs: List<Long>)
-
-    /**
-     * Changes the zoom and blur (microseconds at each clip's start and end) of the
-     * transitions of each clip of the last [setClips] without interrupting playback.
-     */
-    fun setTransitionSpans(
-        zoomInsUs: List<Long>,
-        zoomOutsUs: List<Long>,
-        blurInsUs: List<Long>,
-        blurOutsUs: List<Long>,
-    )
+    fun setLiveParams(clips: List<LiveClip>, audios: List<LiveClip>, muted: Boolean)
 
     /** Stops playback and frees its decoders; [setClips] prepares it again. */
     fun releaseDecoders()

@@ -4,6 +4,7 @@ import com.klipo.klipo_mobile.engine.AudioSource
 import com.klipo.klipo_mobile.engine.ColorAdjust
 import com.klipo.klipo_mobile.engine.ClipTransform
 import com.klipo.klipo_mobile.engine.EngineClip
+import com.klipo.klipo_mobile.engine.LiveClip
 import com.klipo.klipo_mobile.engine.EngineSpriteScene
 import com.klipo.klipo_mobile.engine.EngineSpriteShot
 import com.klipo.klipo_mobile.engine.EngineOverlay
@@ -71,6 +72,18 @@ internal fun TargetOutcome.toMessage(index: Int) = when (this) {
     )
 }
 
+internal fun ClipLiveMessage.toLiveClip() = LiveClip(
+    volume = volume.toFloat(),
+    lutAsset = lutAsset,
+    adjust = adjust?.toColorAdjust() ?: ColorAdjust.NEUTRAL,
+    fadeInUs = fadeInUs,
+    fadeOutUs = fadeOutUs,
+    zoomInUs = zoomInUs,
+    zoomOutUs = zoomOutUs,
+    blurInUs = blurInUs,
+    blurOutUs = blurOutUs,
+)
+
 internal fun ClipMessage.toEngineClip() = EngineClip(
     sourceUri = sourceUri,
     sourceDurationUs = sourceDurationUs,
@@ -100,11 +113,11 @@ internal fun ClipMessage.toEngineClip() = EngineClip(
 )
 
 internal fun AdjustMessage.toColorAdjust() = ColorAdjust(
-    brightness = brightness.toInt(),
-    contrast = contrast.toInt(),
-    saturation = saturation.toInt(),
-    temperature = temperature.toInt(),
-    vignette = vignette.toInt(),
+    brightness = brightness.toIntChecked("brightness"),
+    contrast = contrast.toIntChecked("contrast"),
+    saturation = saturation.toIntChecked("saturation"),
+    temperature = temperature.toIntChecked("temperature"),
+    vignette = vignette.toIntChecked("vignette"),
 )
 
 internal fun OverlayMessage.toEngineOverlay() = EngineOverlay(
@@ -122,8 +135,8 @@ internal fun OverlayMessage.toEngineOverlay() = EngineOverlay(
 )
 
 private fun SpriteSceneMessage.toEngineScene() = EngineSpriteScene(
-    width = width.toInt(),
-    height = height.toInt(),
+    width = width.toIntChecked("width"),
+    height = height.toIntChecked("height"),
     pieces = pieces,
     shots = shots.map { shot ->
         EngineSpriteShot(startUs = shot.startUs, endUs = shot.endUs, sprites = shot.sprites.map { it.toEngineSprite() })
@@ -132,7 +145,7 @@ private fun SpriteSceneMessage.toEngineScene() = EngineSpriteScene(
 
 /** The wire sends the keys as parallel lists: times, and [SPRITE_KEY_VALUES] values per key. */
 private fun SpriteMessage.toEngineSprite() = EngineSprite(
-    piece = piece.toInt(),
+    piece = piece.toIntChecked("piece"),
     clip = FloatArray(clip.size) { clip[it].toFloat() },
     keys = keyTimes.indices.map { i ->
         val at = i * SPRITE_KEY_VALUES
@@ -155,7 +168,7 @@ private fun SpriteMessage.toEngineSprite() = EngineSprite(
 private const val SPRITE_KEY_VALUES = 6
 
 internal fun ExportTargetMessage.toExportTarget() = ExportTarget(
-    targetShortSide = targetShortSide.toInt().takeIf { it > 0 },
+    targetShortSide = targetShortSide.toIntChecked("targetShortSide").takeIf { it > 0 },
     fileName = fileName.takeIf { it.isNotBlank() },
     options = ExportOptions(
         frameRate = if (frameRate >= 60) 60 else 30,
@@ -166,8 +179,15 @@ internal fun ExportTargetMessage.toExportTarget() = ExportTarget(
         },
     ),
     frame = if (outputWidth > 0 && outputHeight > 0) {
-        OutputFrame(outputWidth.toInt(), outputHeight.toInt(), pixelRatio)
+        OutputFrame(outputWidth.toIntChecked("outputWidth"), outputHeight.toIntChecked("outputHeight"), pixelRatio)
     } else {
         null
     },
 )
+
+/** The Int value of this wire number, or [IllegalArgumentException] naming [what] when it does not fit. */
+internal fun Long.toIntChecked(what: String): Int = try {
+    Math.toIntExact(this)
+} catch (e: ArithmeticException) {
+    throw IllegalArgumentException("$what is out of range: $this", e)
+}

@@ -1,9 +1,9 @@
 package com.klipo.klipo_mobile.bridge
 
-import com.klipo.klipo_mobile.engine.VideoEngine
+import com.klipo.klipo_mobile.engine.MediaInspector
 
-/** Adapts the Pigeon [MediaProbeApi] to the [VideoEngine]. */
-class MediaProbeBridge(private val engine: VideoEngine) : MediaProbeApi {
+/** Adapts the Pigeon [MediaProbeApi] to the [MediaInspector]. */
+class MediaProbeBridge(private val engine: MediaInspector) : MediaProbeApi {
     override suspend fun probe(uri: String): MediaInfoMessage =
         mapMediaErrors { engine.probe(uri) }.toMessage()
 

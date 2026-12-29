@@ -1,15 +1,19 @@
 package com.klipo.klipo_mobile.bridge
 
 import android.content.Context
+import android.util.Log
+import com.klipo.klipo_mobile.engine.media3.LiveParamsMismatch
 import com.klipo.klipo_mobile.engine.ExportQuality
 import com.klipo.klipo_mobile.engine.ExportWarning
 import com.klipo.klipo_mobile.export.ExportCoordinator
 import com.klipo.klipo_mobile.export.ExportEvents
 import com.klipo.klipo_mobile.export.ExportRequest
+import com.klipo.klipo_mobile.export.TargetOutcome
 import com.klipo.klipo_mobile.engine.EngineException
 import com.klipo.klipo_mobile.engine.PlaybackState
 import com.klipo.klipo_mobile.engine.PreviewListener
-import com.klipo.klipo_mobile.engine.VideoEngine
+import com.klipo.klipo_mobile.engine.MediaInspector
+import com.klipo.klipo_mobile.engine.PreviewFactory
 import com.klipo.klipo_mobile.engine.VideoGeometry
 import com.klipo.klipo_mobile.engine.VideoPreview
 import io.flutter.view.TextureRegistry
@@ -17,10 +21,14 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
-/** Adapts the Pigeon [EngineApi] (preview player and export) to the [VideoEngine]. Runs on the main thread. */
+private const val TAG = "EngineBridge"
+
+/** Adapts the Pigeon [EngineApi] (preview player and export) to the engine roles it uses. Runs on the main thread. */
 class EngineBridge(
     private val context: Context,
-    private val engine: VideoEngine,
+    private val inspector: MediaInspector,
+    private val previews: PreviewFactory,
+    private val coordinator: ExportCoordinator,
     private val textures: TextureRegistry,
     private val events: EngineEventsApi,
     /** Called before each export, e.g. to ask for the notification permission. */
@@ -32,14 +40,14 @@ class EngineBridge(
     private var producer: TextureRegistry.SurfaceProducer? = null
 
     override suspend fun estimateBitrates(clips: List<ClipMessage>, pixelRatio: Double, frameRate: Long): List<Long> =
-        mapErrors { engine.estimateBitrates(clips.map { it.toEngineClip() }, pixelRatio, frameRate.toInt()) }
+        mapErrors { inspector.estimateBitrates(clips.map { it.toEngineClip() }, pixelRatio, frameRate.toIntChecked("frameRate")) }
             .map { it.toLong() }
 
     override fun createPreview(): Long {
         disposePreview()
         val newProducer = textures.createSurfaceProducer()
         producer = newProducer
-        preview = engine.createPreview(FlutterPreviewSurface(newProducer), previewListener)
+        preview = previews.createPreview(FlutterPreviewSurface(newProducer), previewListener)
         return newProducer.id()
     }
 
@@ -53,7 +61,7 @@ class EngineBridge(
         requirePreview().setClips(
             clips.map { it.toEngineClip() },
             audios.map { it.toEngineClip() },
-            clipIndex.toInt(),
+            clipIndex.toIntChecked("clipIndex"),
             positionInClipUs,
             canvasAspectRatio,
         )
@@ -64,27 +72,19 @@ class EngineBridge(
     override fun pause() = requirePreview().pause()
 
     override fun seekTo(clipIndex: Long, positionInClipUs: Long) =
-        requirePreview().seekTo(clipIndex.toInt(), positionInClipUs)
+        requirePreview().seekTo(clipIndex.toIntChecked("clipIndex"), positionInClipUs)
 
     override fun setScrubbing(enabled: Boolean) = requirePreview().setScrubbing(enabled)
 
-    override fun setVolumes(volumes: List<Double>, audioVolumes: List<Double>, muted: Boolean) =
-        requirePreview().setVolumes(volumes.map { it.toFloat() }, audioVolumes.map { it.toFloat() }, muted)
-
-    override fun setFilters(lutAssets: List<String?>) = requirePreview().setFilters(lutAssets)
-
-    override fun setAdjusts(adjusts: List<AdjustMessage>) =
-        requirePreview().setAdjusts(adjusts.map { it.toColorAdjust() })
-
-    override fun setFades(fadeInsUs: List<Long>, fadeOutsUs: List<Long>) =
-        requirePreview().setFades(fadeInsUs, fadeOutsUs)
-
-    override fun setTransitionSpans(
-        zoomInsUs: List<Long>,
-        zoomOutsUs: List<Long>,
-        blurInsUs: List<Long>,
-        blurOutsUs: List<Long>,
-    ) = requirePreview().setTransitionSpans(zoomInsUs, zoomOutsUs, blurInsUs, blurOutsUs)
+    override fun setLiveParams(clips: List<ClipLiveMessage>, audios: List<ClipLiveMessage>, muted: Boolean) {
+        try {
+            requirePreview().setLiveParams(clips.map { it.toLiveClip() }, audios.map { it.toLiveClip() }, muted)
+        } catch (e: LiveParamsMismatch) {
+            // Dart pushed for clips native does not hold (e.g. after a failed setClips). Failing would only surface
+            // an error for a state the next setClips fixes, so the push is dropped.
+            Log.w(TAG, "Ignoring live params that do not match the loaded clips", e)
+        }
+    }
 
     override fun startExport(
         clips: List<ClipMessage>,
@@ -95,7 +95,7 @@ class EngineBridge(
         preview?.releaseDecoders()
         onExportStarting()
         mapErrors {
-            ExportCoordinator.start(
+            coordinator.start(
                 context,
                 ExportRequest(
                     clips.map { it.toEngineClip() },
@@ -107,10 +107,10 @@ class EngineBridge(
         }
     }
 
-    override fun cancelExport() = ExportCoordinator.cancel()
+    override fun cancelExport() = coordinator.cancel()
 
     override fun exportStatus(): ExportStatusMessage? {
-        val session = ExportCoordinator.store.state.value
+        val session = coordinator.store.state.value
         val request = session.request ?: return null
         return ExportStatusMessage(
             targets = request.targets.map { t ->
@@ -146,6 +146,10 @@ class EngineBridge(
         events.onExportFailed(error.code.wireName, error.message ?: "")
     }
 
+    override fun onBatchFinished(outcomes: Map<Int, TargetOutcome>) = send {
+        events.onExportBatchFinished(outcomes.map { (index, outcome) -> outcome.toMessage(index) })
+    }
+
     override fun disposePreview() {
         preview?.release()
         preview = null
@@ -154,7 +158,7 @@ class EngineBridge(
     }
 
     fun dispose() {
-        if (ExportCoordinator.events === this) ExportCoordinator.events = null
+        if (coordinator.events === this) coordinator.events = null
         disposePreview()
         // The engine is process-wide (EngineHolder, shared with ExportService): it is not ours to release.
         scope.cancel()
