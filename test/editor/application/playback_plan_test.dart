@@ -1,4 +1,6 @@
+import 'package:klipo_mobile/editor/domain/media_time.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:klipo_mobile/engine/message_mapper.dart';
 import 'package:klipo_mobile/editor/application/playback_plan.dart';
 import 'package:klipo_mobile/editor/domain/clip_transform.dart';
 import 'package:klipo_mobile/editor/domain/project.dart';
@@ -14,8 +16,14 @@ void main() {
     final ids = ['b', 'c'].iterator;
     final project =
         Project([source, fakeClip(id: 'x', sourceUri: 'content://x')])
-            .splitAt(3000000, newId: () => (ids..moveNext()).current)
-            .splitAt(6000000, newId: () => (ids..moveNext()).current);
+            .splitAt(
+              TimelineUs(3000000),
+              newId: () => (ids..moveNext()).current,
+            )
+            .splitAt(
+              TimelineUs(6000000),
+              newId: () => (ids..moveNext()).current,
+            );
     final plan = PlaybackPlan.of(project);
     expect(plan.items.map((i) => (i.sourceUri, i.startUs, i.endUs)), [
       ('content://a', 0, 10000000),
@@ -30,14 +38,23 @@ void main() {
     ], reason: 'a removed part breaks continuity');
 
     final cases = <String, (int, ClipLocation)>{
-      'inside first item': (1000000, const ClipLocation(0, 1000000)),
-      'on the cut': (3000000, const ClipLocation(1, 0)),
-      'inside second item': (4500000, const ClipLocation(1, 1500000)),
-      'end of timeline': (17000000, const ClipLocation(2, 10000000)),
+      'inside first item': (
+        1000000,
+        const ClipLocation(0, TimelineUs(1000000)),
+      ),
+      'on the cut': (3000000, const ClipLocation(1, TimelineUs(0))),
+      'inside second item': (
+        4500000,
+        const ClipLocation(1, TimelineUs(1500000)),
+      ),
+      'end of timeline': (
+        17000000,
+        const ClipLocation(2, TimelineUs(10000000)),
+      ),
     };
     for (final MapEntry(key: name, value: (position, expected))
         in cases.entries) {
-      final location = cut.locate(position)!;
+      final location = cut.locate(TimelineUs(position))!;
       expect(location, expected, reason: name);
       expect(
         cut.timelinePosition(location.clipIndex, location.offsetUs),
@@ -49,7 +66,7 @@ void main() {
 
   test('export plan keeps differently placed parts apart', () {
     final project = Project([fakeClip(id: 'a', sourceUri: 'content://a')])
-        .splitAt(4000000, newId: () => 'b');
+        .splitAt(TimelineUs(4000000), newId: () => 'b');
     const zoomed = ClipTransform(scale: 2);
 
     final cases = <String, (Project, List<ClipTransform>)>{
@@ -76,7 +93,7 @@ void main() {
 
   test('items carry the gain of their clips', () {
     final project = Project([fakeClip(id: 'a', sourceUri: 'content://a')])
-        .splitAt(4000000, newId: () => 'b')
+        .splitAt(TimelineUs(4000000), newId: () => 'b')
         .append([fakeClip(id: 'c')]);
 
     // (project, preview gains, export gains)
@@ -135,7 +152,7 @@ void main() {
       ]);
     }
     // m slid 2 s before the start plays from 0, from 2 s of its file.
-    final hanging = project.moveAudio('m', -2000000);
+    final hanging = project.moveAudio('m', TimelineUs(-2000000));
     for (final plan in [
       PlaybackPlan.of(hanging),
       PlaybackPlan.forExport(hanging),
@@ -157,7 +174,8 @@ void main() {
       reason: 'an audio volume change keeps the loaded ranges',
     );
     expect(
-      PlaybackPlan.of(project.trimEnd('m', 5000000)).sameRangesAs(base),
+      PlaybackPlan.of(project.trimEnd('m', SourceUs(5000000)))
+          .sameRangesAs(base),
       isFalse,
       reason: 'trimming an audio needs a reload',
     );
@@ -168,22 +186,22 @@ void main() {
     // [7,9) after a gap of one second (a split with nothing removed).
     final project = Project([fakeClip(id: 'v')])
         .appendAudios([fakeAudio(id: 'm', sourceUri: 'content://m')])
-        .splitAudioAt(2000000, newId: () => 'm2')
-        .splitAudioAt(6000000, newId: () => 'm3')
-        .moveAudio('m3', 12000000);
+        .splitAudioAt(TimelineUs(2000000), newId: () => 'm2')
+        .splitAudioAt(TimelineUs(6000000), newId: () => 'm3')
+        .moveAudio('m3', TimelineUs(12000000));
     final plan = PlaybackPlan.of(project);
     expect(
       plan.audioItems.map((i) => (i.timelineStartUs, i.startUs, i.endUs)),
       [(0, 0, 6000000)],
       reason: 'contiguous pieces of one file merge; later ones are cut off',
     );
-    final gapped = project.moveAudio('m2', 3000000);
+    final gapped = project.moveAudio('m2', TimelineUs(3000000));
     for (final p in [PlaybackPlan.of(gapped), PlaybackPlan.forExport(gapped)]) {
       expect(p.audioItems.map((i) => (i.timelineStartUs, i.startUs, i.endUs)), [
         (0, 0, 2000000),
         (3000000, 2000000, 6000000),
       ], reason: 'a gap keeps them apart');
-      expect(p.audioItems.last.toMessage().timelineStartUs, 3000000);
+      expect(clipMessageOf(p.audioItems.last).timelineStartUs, 3000000);
     }
   });
 
@@ -195,9 +213,9 @@ void main() {
               fakeClip(id: 'v', sourceUri: 'content://v'),
               fakeClip(id: 'p', sourceUri: 'content://p', isImage: true),
             ])
-            .splitAt(5000000, newId: () => 'v2')
+            .splitAt(TimelineUs(5000000), newId: () => 'v2')
             .setFades('v', fadeOutUs: 1000000)
-            .splitAt(11000000, newId: () => 'p2');
+            .splitAt(TimelineUs(11000000), newId: () => 'p2');
     final plan = PlaybackPlan.of(project);
     expect(
       plan.items.map(
@@ -211,14 +229,14 @@ void main() {
         ('content://p', true, 2000000, 0, 0),
       ],
     );
-    final message = plan.items.first.toMessage();
+    final message = clipMessageOf(plan.items.first);
     expect((message.isImage, message.fadeOutUs), (false, 1000000));
   });
 
   test('sped-up parts play at their speed', () {
     // A 10 s video split at 4 s, its second part played at 2x.
     final project = Project([fakeClip(id: 'v', sourceUri: 'content://v')])
-        .splitAt(4000000, newId: () => 'w')
+        .splitAt(TimelineUs(4000000), newId: () => 'w')
         .setSpeed('w', 2);
     final plan = PlaybackPlan.of(project);
     expect(
@@ -232,7 +250,10 @@ void main() {
       ],
       reason: 'parts at different speeds are not joined',
     );
-    expect(plan.items.last.toMessage().speed, 2);
-    expect(plan.locate(5500000), const ClipLocation(1, 1500000));
+    expect(clipMessageOf(plan.items.last).speed, 2);
+    expect(
+      plan.locate(TimelineUs(5500000)),
+      const ClipLocation(1, TimelineUs(1500000)),
+    );
   });
 }
