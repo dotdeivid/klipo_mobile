@@ -1,9 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:klipo_mobile/editor/application/lyrics_scene.dart';
+import 'package:klipo_mobile/editor/domain/lyrics.dart';
 import 'package:klipo_mobile/editor/domain/overlay.dart';
 import 'package:klipo_mobile/export/application/lyrics_export.dart';
 
 void main() {
-  test('lyrics lines are sent in timeline time with their units', () async {
+  test('the lyrics scene is sent in timeline time', () async {
     // Song 1 s .. 5 s shown at timeline 4 s .. 8 s.
     final content = LyricsContent(
       lrc:
@@ -21,35 +23,57 @@ void main() {
       durationUs: 4000000,
     );
     final rendered = <int>[];
-    final lines = await lyricsLineMessages(overlay, content, 40, (
+    final scene = (await lyricsSceneMessage(overlay, content, 40, (
       c,
-      index,
+      piece,
       fontSize,
     ) async {
-      rendered.add(index);
-      return 'line_$index.png';
-    }, const []);
+      rendered.add(piece);
+      return 'piece_$piece.png';
+    }, const []))!;
 
     expect(
-      [for (final l in lines) (l.png, l.startUs, l.endUs)],
+      [for (final s in scene.shots) (s.startUs, s.endUs)],
       [
-        ('line_0.png', 4000000, 4500000),
-        ('line_1.png', 4500000, 6000000),
-        ('line_2.png', 6000000, 7000000),
-        ('line_4.png', 7500000, 8000000),
+        (4000000, 4500000),
+        (4500000, 6000000),
+        (6000000, 7000000),
+        (7500000, 8000000),
       ],
       reason: 'cut to the overlay; the pause is left out',
     );
-    expect(rendered, [0, 1, 2, 4]);
+    expect(rendered, [0, 1, 2, 4], reason: 'each piece rendered once');
+    expect(scene.pieces[scene.shots[1].sprites.first.piece], 'piece_1.png');
     expect(
-      [for (final u in lines[1].units) (u.startUs, u.fadeUs)],
-      [(4500000, 100000), (4600000, 120000)],
+      [for (final s in scene.shots[1].sprites) s.keyTimes],
+      [
+        [4500000, 4600000],
+        [4600000, 4720000],
+      ],
       reason: 'word by word, fading as the preview does',
     );
-    expect(lines[2].units.length, 1, reason: 'no word times: one unit');
-    for (final unit in [for (final l in lines) ...l.units]) {
-      expect(unit.rects.length % 4, 0);
-      expect(unit.rects.every((v) => v > -0.1 && v < 1.1), isTrue);
+    for (final sprite in [for (final s in scene.shots) ...s.sprites]) {
+      expect(sprite.keys.length, sprite.keyTimes.length * 6);
+      expect(sprite.clip.length % 4, 0);
     }
+
+    // A typewriter cursor blinks; nothing in range sends no scene.
+    final typed = await lyricsSceneMessage(
+      overlay,
+      content.copyWith(style: LyricsStyle.typewriter),
+      40,
+      (c, piece, f) async => '$piece',
+      const [],
+    );
+    expect(typed!.shots.first.sprites.last.blinkPeriodUs, greaterThan(0));
+    expect(typed.pieces, contains('${LyricsPiece.cursor}'));
+    final empty = await lyricsSceneMessage(
+      overlay,
+      content.copyWith(lrc: '[00:01.00]\n'),
+      40,
+      (c, piece, f) async => '$piece',
+      const [],
+    );
+    expect(empty, isNull);
   });
 }

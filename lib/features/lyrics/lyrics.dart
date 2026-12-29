@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/features/klipo_feature.dart';
 import '../../editor/application/editor_controller.dart';
 import '../../editor/application/playback_controller.dart';
+import '../../editor/domain/lyrics.dart';
 import '../../editor/domain/overlay.dart';
 import '../../editor/presentation/audio_picker.dart';
 import '../../editor/presentation/editor_actions.dart';
@@ -18,6 +19,7 @@ import '../../editor/presentation/widgets/editor_panel.dart';
 import 'animation_panel.dart';
 import 'lrclib_client.dart';
 import 'lyrics_search_sheet.dart';
+import 'lyrics_style_preview.dart';
 
 final lyricsFeature = KlipoFeature(
   id: 'lyrics',
@@ -32,14 +34,23 @@ final lyricsFeature = KlipoFeature(
   ],
 );
 
-const _lyricsOption = AnimationOption(
-  id: 'lyrics',
-  icon: Icons.lyrics_outlined,
-  label: 'Letra',
-  needsInternet: true,
-);
+/// One tile per lyrics style; the names stay in English.
+final _lyricsOptions = [
+  for (final style in LyricsStyle.values)
+    AnimationOption(
+      id: style.name,
+      label: switch (style) {
+        LyricsStyle.block => 'Block',
+        LyricsStyle.typewriter => 'Typewriter',
+        LyricsStyle.teleprompter => 'Teleprompter',
+        LyricsStyle.wheel => 'Wheel',
+      },
+      preview: (_) => LyricsStylePreview(style: style),
+      needsInternet: true,
+    ),
+];
 
-/// Opens the animations; the synced lyrics one searches a song, asks for
+/// Opens the animations; a lyrics style searches a song, asks for
 /// its audio and adds both at the playhead, the audio in the audio row and
 /// the lyrics over the same span. The lyrics follow the audio, so they are
 /// synced by moving it.
@@ -51,7 +62,7 @@ Future<void> addAnimation(BuildContext context, WidgetRef ref) async {
   final option = await showEditorPanel<AnimationOption>(
     context,
     builder: (panel) => AnimationPanel(
-      options: const [_lyricsOption],
+      options: _lyricsOptions,
       online: online,
       onOffline: () =>
           showEditorMessage(context, 'Necesitás conexión a internet'),
@@ -68,12 +79,16 @@ Future<void> addAnimation(BuildContext context, WidgetRef ref) async {
   final audios = await pickAudios(context, ref);
   if (audios == null || audios.isEmpty || !context.mounted) return;
   final audio = audios.first;
+  final style = LyricsStyle.values.byName(option.id);
   final added = ref
       .read(editorProvider.notifier)
       .addAudioWithOverlay(
         audio,
         LyricsContent(
           lrc: match.lrc,
+          style: style,
+          font: LyricsContent.fontFor(style),
+          sizeFraction: LyricsContent.sizeFor(style),
           songOffsetUs: audio.startUs,
           audioId: audio.id,
         ),

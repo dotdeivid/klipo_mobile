@@ -189,7 +189,7 @@ class ExportRequestBuilder {
       final placement = overlay.placement;
       var source = '';
       final double baseWidth;
-      List<LyricsLineMessage>? lyricsLines;
+      LyricsSceneMessage? lyrics;
       switch (overlay.content) {
         case ImageContent(:final sourceUri, :final baseWidthFraction):
           source = sourceUri;
@@ -199,18 +199,18 @@ class ExportRequestBuilder {
           baseWidth = await pngWidth(source) / canvasPx.width;
         case final LyricsContent content:
           final fontSize = content.sizeFraction * canvasPx.height;
-          lyricsLines = await lyricsLineMessages(
+          lyrics = await lyricsSceneMessage(
             overlay,
             content,
             fontSize,
             renderLyrics,
             project.audios,
           );
+          // Lyrics with nothing sung in their range show nothing.
+          if (lyrics == null) continue;
           baseWidth =
               LyricsLayout.of(content).sizeAt(fontSize).width / canvasPx.width;
       }
-      // Lyrics with nothing sung in their range show nothing.
-      if (lyricsLines != null && lyricsLines.isEmpty) continue;
       messages.add(
         OverlayMessage(
           isImage: overlay.content is ImageContent,
@@ -221,7 +221,7 @@ class ExportRequestBuilder {
           widthFraction: baseWidth * placement.scale,
           rotationDegrees: placement.rotationDegrees,
           source: source,
-          lyricsLines: lyricsLines,
+          lyrics: lyrics,
         ),
       );
     }

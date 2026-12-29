@@ -4,8 +4,9 @@ import com.klipo.klipo_mobile.engine.AudioSource
 import com.klipo.klipo_mobile.engine.ColorAdjust
 import com.klipo.klipo_mobile.engine.ClipTransform
 import com.klipo.klipo_mobile.engine.EngineClip
-import com.klipo.klipo_mobile.engine.EngineLyricsLine
-import com.klipo.klipo_mobile.engine.EngineLyricsUnit
+import com.klipo.klipo_mobile.engine.EngineLyricsScene
+import com.klipo.klipo_mobile.engine.EngineLyricsShot
+import com.klipo.klipo_mobile.engine.EngineLyricsSprite
 import com.klipo.klipo_mobile.engine.EngineOverlay
 import com.klipo.klipo_mobile.engine.ExportWarning
 import com.klipo.klipo_mobile.engine.MediaInfo
@@ -95,16 +96,25 @@ internal fun OverlayMessage.toEngineOverlay() = EngineOverlay(
     widthFraction = widthFraction.toFloat(),
     rotationDegrees = rotationDegrees.toFloat(),
     source = source,
-    lyricsLines = lyricsLines?.map { line ->
-        EngineLyricsLine(
-            png = line.png,
-            startUs = line.startUs,
-            endUs = line.endUs,
-            units = line.units.map { unit ->
-                EngineLyricsUnit(
-                    startUs = unit.startUs,
-                    fadeUs = unit.fadeUs,
-                    rects = FloatArray(unit.rects.size) { unit.rects[it].toFloat() },
+    lyrics = lyrics?.let { scene ->
+        EngineLyricsScene(
+            width = scene.width.toInt(),
+            height = scene.height.toInt(),
+            pieces = scene.pieces,
+            shots = scene.shots.map { shot ->
+                EngineLyricsShot(
+                    startUs = shot.startUs,
+                    endUs = shot.endUs,
+                    sprites = shot.sprites.map { sprite ->
+                        EngineLyricsSprite(
+                            piece = sprite.piece.toInt(),
+                            clip = FloatArray(sprite.clip.size) { sprite.clip[it].toFloat() },
+                            keyTimes = LongArray(sprite.keyTimes.size) { sprite.keyTimes[it] },
+                            keys = FloatArray(sprite.keys.size) { sprite.keys[it].toFloat() },
+                            blinkPeriodUs = sprite.blinkPeriodUs,
+                            blinkOffUs = sprite.blinkOffUs,
+                        )
+                    },
                 )
             },
         )

@@ -5,6 +5,7 @@ import 'dart:ui' show Size;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../editor/application/lyrics_layout.dart';
+import '../../editor/application/lyrics_scene.dart';
 import '../../editor/application/overlay_text_layout.dart';
 import '../../editor/domain/overlay.dart';
 
@@ -91,45 +92,49 @@ Future<String> renderOverlayPng(
   return path;
 }
 
-/// Draws line [lineIndex] of lyrics [content], whole, at [fontSize] onto a
-/// transparent bitmap the size of the lyrics box (see [LyricsLayout]) and
-/// writes it as a PNG; returns its path. Every line of a lyrics overlay has
-/// the same size, so the export can swap them in one bitmap.
-typedef LyricsLineRenderer = Future<String> Function(
+/// Draws piece [piece] of lyrics [content] (see [LyricsPiece]) at
+/// [fontSize] onto a transparent bitmap of its own size and writes it as a
+/// PNG; returns its path. The caller picks [fontSize] so the pieces of one
+/// overlay share the scale of its box.
+typedef LyricsPieceRenderer = Future<String> Function(
   LyricsContent content,
-  int lineIndex,
+  int piece,
   double fontSize,
 );
 
 /// The Flutter lyrics renderer; tests override it.
-final lyricsRendererProvider = Provider<LyricsLineRenderer>(
+final lyricsRendererProvider = Provider<LyricsPieceRenderer>(
   (ref) =>
-      (content, lineIndex, fontSize) =>
-          renderLyricsLinePng(content, lineIndex, fontSize),
+      (content, piece, fontSize) =>
+          renderLyricsPiecePng(content, piece, fontSize),
 );
 
-/// The real [LyricsLineRenderer], writing to [directory] (by default the
-/// same cache folder as texts), downscaled like texts when too large.
-Future<String> renderLyricsLinePng(
+/// The real [LyricsPieceRenderer], writing to [directory] (by default the
+/// same cache folder as texts).
+Future<String> renderLyricsPiecePng(
   LyricsContent content,
-  int lineIndex,
+  int piece,
   double fontSize, {
   Directory? directory,
 }) async {
   final layout = LyricsLayout.of(content);
-  final size = layout.sizeAt(fontSize);
-  final scale = overlayPngScale(size);
+  final scale = fontSize / LyricsLayout.referenceFontSize;
+  final size = layout.pieceSize(piece) * scale;
   final recorder = ui.PictureRecorder();
-  final canvas = ui.Canvas(recorder);
-  layout.paintLine(canvas, lineIndex, fontSize * scale);
-  // The line goes in the name as is: hashing it with the rest can collide.
+  final canvas = ui.Canvas(recorder)..scale(scale);
+  layout.paintPiece(canvas, piece);
+  // The piece goes in the name as is: hashing it with the rest can collide.
   final key = Object.hash(content, fontSize).toUnsigned(32);
-  final line = lineIndex < 0 ? 'waiting' : '$lineIndex';
+  final name = switch (piece) {
+    LyricsPiece.waiting => 'waiting',
+    LyricsPiece.cursor => 'cursor',
+    _ => '$piece',
+  };
   return _writePng(
     recorder.endRecording(),
-    (size.width * scale).ceil(),
-    (size.height * scale).ceil(),
-    'lyrics_${key}_$line',
+    size.width.ceil(),
+    size.height.ceil(),
+    'lyrics_${key}_$name',
     directory,
   );
 }

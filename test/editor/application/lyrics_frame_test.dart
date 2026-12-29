@@ -1,7 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/editor/application/lyrics_frame.dart';
 import 'package:klipo_mobile/editor/domain/clip_speed.dart';
-import 'package:klipo_mobile/editor/domain/lyrics.dart';
+import 'package:klipo_mobile/editor/application/lyrics_scene.dart';
+import 'package:klipo_mobile/editor/application/lyrics_styles/lyrics_styles.dart';
 import 'package:klipo_mobile/editor/domain/overlay.dart';
 
 import '../../helpers/clip_faker.dart';
@@ -16,54 +17,47 @@ void main() {
           '[00:03.00]Sin palabras\n'
           '[00:05.00]',
     );
-    LyricsFrame frame(int line, LyricsGranularity by, List<double> o) =>
-        LyricsFrame(lineIndex: line, granularity: by, opacities: o);
-    const word = LyricsGranularity.word;
-    const whole = LyricsGranularity.line;
+    // What shows: each drawn piece with its opacity.
+    List<(int, double)>? shown(LyricsFrame? frame) =>
+        frame?.sprites.map((s) => (s.piece, s.pose.alpha)).toList();
+    List<(int, double)>? at(int songUs, {int? fragmentStartUs}) =>
+        shown(lyricsSceneOf(content, fragmentStartUs).frameAt(songUs));
 
-    final cases = <String, (int, LyricsFrame?)>{
+    final cases = <String, (int, List<(int, double)>?)>{
       'before the first line nothing shows': (900000, null),
       'a word fades over the time to the next word (0.1 s)': (
         1050000,
-        frame(0, word, [0.5, 0, 0]),
+        [(0, 0.5)],
       ),
       'otherwise by its length: "tres" over 0.16 s': (
         1580000,
-        frame(0, word, [1, 1, 0.5]),
+        [(0, 1), (0, 1), (0, 0.5)],
       ),
-      'settled until the line ends': (2900000, frame(0, word, [1, 1, 1])),
-      'a line without word times is revealed whole': (
-        3075000,
-        frame(1, whole, [0.5]),
-      ),
+      'settled until the line ends': (2900000, [(0, 1), (0, 1), (0, 1)]),
+      'a line without word times is revealed whole': (3075000, [(1, 0.5)]),
       'a pause shows nothing': (5500000, null),
     };
     for (final MapEntry(key: name, value: (songUs, expected))
         in cases.entries) {
-      expect(LyricsAnimation.at(content, songUs), expected, reason: name);
+      expect(at(songUs), expected, reason: name);
     }
     expect(
       [
         for (final songUs in [400000, 900000, 1000000, 3500000])
-          LyricsAnimation.at(content, songUs, fragmentStartUs: 500000),
+          at(songUs, fragmentStartUs: 500000),
       ],
       [
         null,
-        const LyricsFrame.waiting(),
-        frame(0, word, [0, 0, 0]),
-        frame(1, whole, [1]),
+        [(LyricsPiece.waiting, 1.0)],
+        null,
+        [(1, 1.0)],
       ],
       reason: 'dots from the fragment start until the first line only',
     );
     expect(
-      LyricsAnimation.at(content, 6000000, fragmentStartUs: 5500000),
+      at(6000000, fragmentStartUs: 5500000),
       isNull,
       reason: 'no dots when no line is sung after the fragment start',
-    );
-    expect(
-      LyricsAnimation.at(content, 2900000)!.settled,
-      isTrue,
-      reason: 'nothing fading: no repaint needed',
     );
 
     // The overlay's song offset and start map the timeline to the song.
@@ -74,8 +68,10 @@ void main() {
       durationUs: 4000000,
     );
     expect(
-      lyricsFrameAt(overlay, overlay.content as LyricsContent, 6075000, []),
-      frame(1, whole, [0.5]),
+      shown(
+        lyricsFrameAt(overlay, overlay.content as LyricsContent, 6075000, []),
+      ),
+      [(1, 0.5)],
       reason: 'timeline 6.075 s is song 3.075 s',
     );
 
@@ -92,11 +88,31 @@ void main() {
         timelineStartUs: audioStartUs,
         speed: ClipSpeed(base: speed),
       );
-      expect(
-        lyricsFrameAt(linkedOverlay, linked, timelineUs, [audio]),
-        frame(1, whole, [0.5]),
-        reason: 'audio at $audioStartUs, ${speed}x',
-      );
+      expect(shown(lyricsFrameAt(linkedOverlay, linked, timelineUs, [audio])), [
+        (1, 0.5),
+      ], reason: 'audio at $audioStartUs, ${speed}x');
     }
+
+    // Split, its right part moved 2 s later: the lyrics follow that part
+    // (song 3.075 s is in it), not a duplicate of the same song.
+    final whole = fakeClip(
+      id: 'song',
+      sourceUri: 'content://song',
+      sourceDurationUs: 20000000,
+    );
+    final left = whole.copyWith(endUs: 2000000);
+    final right = whole.copyWith(
+      id: 'part',
+      startUs: 2000000,
+      timelineStartUs: 4000000,
+    );
+    final duplicate = whole.copyWith(id: 'copy', timelineStartUs: 8000000);
+    expect(
+      shown(
+        lyricsFrameAt(linkedOverlay, linked, 5075000, [left, duplicate, right]),
+      ),
+      [(1, 0.5)],
+      reason: 'split audio, right part moved',
+    );
   });
 }

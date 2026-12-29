@@ -4,51 +4,10 @@ import '../domain/clip.dart';
 import '../domain/lyrics.dart';
 import '../domain/lyrics_clock.dart';
 import '../domain/overlay.dart';
+import 'lyrics_scene.dart';
+import 'lyrics_styles/lyrics_styles.dart';
 
-/// What a lyrics overlay shows at one time: line [lineIndex] revealed by
-/// [granularity], with one opacity per unit (each word, or the whole line).
-class LyricsFrame {
-  const LyricsFrame({
-    required this.lineIndex,
-    required this.granularity,
-    required this.opacities,
-  });
-
-  /// The waiting dots shown before the first sung line of the fragment.
-  const LyricsFrame.waiting()
-    : lineIndex = waitingIndex,
-      granularity = LyricsGranularity.line,
-      opacities = const [1];
-
-  /// [lineIndex] of the waiting dots.
-  static const waitingIndex = -1;
-
-  final int lineIndex;
-  final LyricsGranularity granularity;
-  final List<double> opacities;
-
-  /// Whether nothing is fading: the image stays the same until the next
-  /// unit starts.
-  bool get settled => opacities.every((o) => o == 0 || o == 1);
-
-  @override
-  bool operator ==(Object other) {
-    if (other is! LyricsFrame ||
-        other.lineIndex != lineIndex ||
-        other.granularity != granularity ||
-        other.opacities.length != opacities.length) {
-      return false;
-    }
-    for (var i = 0; i < opacities.length; i++) {
-      if (other.opacities[i] != opacities[i]) return false;
-    }
-    return true;
-  }
-
-  @override
-  int get hashCode =>
-      Object.hash(lineIndex, granularity, Object.hashAll(opacities));
-}
+export 'lyrics_scene.dart' show LyricsFrame;
 
 /// The frame of lyrics [overlay] at timeline [timelineUs], with the song
 /// time its [LyricsClock] gives among the project's [audios]; the fragment
@@ -60,14 +19,12 @@ LyricsFrame? lyricsFrameAt(
   List<Clip> audios,
 ) {
   final clock = LyricsClock.of(overlay, content, audios);
-  return LyricsAnimation.at(
+  return lyricsSceneOf(
     content,
-    clock.songAt(timelineUs),
-    fragmentStartUs: clock.songAt(overlay.startUs),
-  );
+    clock.songAt(overlay.startUs),
+  ).frameAt(clock.songAt(timelineUs));
 }
 
-/// A unit of a line that fades in from [startUs] over [fadeUs] (song time).
 typedef LyricsReveal = ({int startUs, int fadeUs});
 
 /// The timing of lyrics animations, shared by the preview and the export.
@@ -81,35 +38,6 @@ abstract final class LyricsAnimation {
   static const wordFadePerCharUs = 40000;
   static const minWordFadeUs = 60000;
   static const maxWordFadeUs = 400000;
-
-  /// The frame of [content] at song time [songUs]; null when no line is
-  /// sung then or it is a pause. Before the first line sung after
-  /// [fragmentStartUs] (where the shown part of the song starts) it is the
-  /// waiting dots.
-  static LyricsFrame? at(
-    LyricsContent content,
-    int songUs, {
-    int? fragmentStartUs,
-  }) {
-    final index = lineIndexAt(content.lines, songUs);
-    if (index == null) {
-      if (fragmentStartUs == null || songUs < fragmentStartUs) return null;
-      final firstUs = firstSungAfter(content.lines, fragmentStartUs);
-      return firstUs != null && songUs < firstUs
-          ? const LyricsFrame.waiting()
-          : null;
-    }
-    final line = content.lines[index];
-    final granularity = content.style.shownFor(line);
-    return LyricsFrame(
-      lineIndex: index,
-      granularity: granularity,
-      opacities: [
-        for (final reveal in reveals(line, granularity))
-          _opacity(songUs, reveal),
-      ],
-    );
-  }
 
   /// The line of [lines] sung at [songUs], unless none is or it is a pause.
   static int? lineIndexAt(List<LyricLine> lines, int songUs) {
@@ -179,10 +107,4 @@ abstract final class LyricsAnimation {
       nextUs == null
       ? longest
       : math.max(0, math.min(longest, nextUs - startUs));
-
-  static double _opacity(int songUs, LyricsReveal reveal) {
-    if (songUs < reveal.startUs) return 0;
-    if (reveal.fadeUs == 0) return 1;
-    return math.min(1, (songUs - reveal.startUs) / reveal.fadeUs);
-  }
 }

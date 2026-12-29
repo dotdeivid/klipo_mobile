@@ -4,14 +4,16 @@ import 'package:material_ui/material_ui.dart';
 class AnimationOption {
   const AnimationOption({
     required this.id,
-    required this.icon,
     required this.label,
+    required this.preview,
     this.needsInternet = false,
   });
 
   final String id;
-  final IconData icon;
   final String label;
+
+  /// What the animation looks like, filling the tile above the label.
+  final WidgetBuilder preview;
 
   /// Marked with a crossed wifi and disabled while offline.
   final bool needsInternet;
@@ -28,7 +30,7 @@ class AnimationPanel extends StatelessWidget {
     super.key,
   });
 
-  static const tileSize = 76.0;
+  static const tileSize = 92.0;
 
   final List<AnimationOption> options;
   final bool online;
@@ -69,18 +71,22 @@ class AnimationPanel extends StatelessWidget {
           onTap: unavailable ? onOffline : () => Navigator.pop(context, option),
           child: Stack(
             children: [
-              Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(option.icon, color: color),
-                    const SizedBox(height: 4),
-                    Text(
+              Column(
+                children: [
+                  Expanded(
+                    child: Opacity(
+                      opacity: unavailable ? 0.38 : 1,
+                      child: option.preview(context),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Text(
                       option.label,
                       style: TextStyle(fontSize: 12, color: color),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
               if (option.needsInternet && !online)
                 Positioned(

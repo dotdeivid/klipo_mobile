@@ -58,7 +58,16 @@ enum LyricsGranularity { word, line }
 /// How lyrics are animated. Each style reveals by its own [granularity].
 enum LyricsStyle {
   /// Each line is a block of left-aligned rows; its words fade in.
-  block(LyricsGranularity.word);
+  block(LyricsGranularity.word),
+
+  /// Lines typed letter by letter down a page, with a blinking cursor.
+  typewriter(LyricsGranularity.word),
+
+  /// A centered list of the previous, current and next line that rises.
+  teleprompter(LyricsGranularity.line),
+
+  /// One line that turns away like a wheel when the next comes.
+  wheel(LyricsGranularity.line);
 
   const LyricsStyle(this.granularity);
 
