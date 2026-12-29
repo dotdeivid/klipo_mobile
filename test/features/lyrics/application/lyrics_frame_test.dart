@@ -1,3 +1,4 @@
+import 'package:klipo_mobile/editor/domain/media_time.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/editor/domain/clip_speed.dart';
 import 'package:klipo_mobile/editor/domain/overlay.dart';
@@ -73,8 +74,8 @@ void main() {
     final overlay = Overlay(
       id: 'l',
       content: content.copyWith(songOffsetUs: 1000000),
-      startUs: 4000000,
-      durationUs: 4000000,
+      startUs: TimelineUs(4000000),
+      durationUs: TimelineUs(4000000),
     );
     expect(
       shown(
@@ -82,7 +83,7 @@ void main() {
           caches,
           overlay,
           overlay.content as LyricsContent,
-          6075000,
+          TimelineUs(6075000),
           [],
         ),
       ),
@@ -100,12 +101,14 @@ void main() {
       (0, 2.0, 1537500), // twice as fast: 3.075 s of song in 1.5375 s
     ]) {
       final audio = fakeAudio(id: 'song', sourceDurationUs: 20000000).copyWith(
-        timelineStartUs: audioStartUs,
+        timelineStartUs: TimelineUs(audioStartUs),
         speed: ClipSpeed(base: speed),
       );
       expect(
         shown(
-          lyricsFrameAt(caches, linkedOverlay, linked, timelineUs, [audio]),
+          lyricsFrameAt(caches, linkedOverlay, linked, TimelineUs(timelineUs), [
+            audio,
+          ]),
         ),
         [(1, 0.5)],
         reason: 'audio at $audioStartUs, ${speed}x',
@@ -119,16 +122,19 @@ void main() {
       sourceUri: 'content://song',
       sourceDurationUs: 20000000,
     );
-    final left = whole.copyWith(endUs: 2000000);
+    final left = whole.copyWith(endUs: SourceUs(2000000));
     final right = whole.copyWith(
       id: 'part',
-      startUs: 2000000,
-      timelineStartUs: 4000000,
+      startUs: SourceUs(2000000),
+      timelineStartUs: TimelineUs(4000000),
     );
-    final duplicate = whole.copyWith(id: 'copy', timelineStartUs: 8000000);
+    final duplicate = whole.copyWith(
+      id: 'copy',
+      timelineStartUs: TimelineUs(8000000),
+    );
     expect(
       shown(
-        lyricsFrameAt(caches, linkedOverlay, linked, 5075000, [
+        lyricsFrameAt(caches, linkedOverlay, linked, TimelineUs(5075000), [
           left,
           duplicate,
           right,
@@ -142,7 +148,11 @@ void main() {
     // follow the part split from it if any, else their own offset.
     final video = fakeClip(id: 'v', sourceDurationUs: 20000000);
     for (final (name, audios, removed) in [
-      ('moved audio', [whole.copyWith(timelineStartUs: 2000000)], 'song'),
+      (
+        'moved audio',
+        [whole.copyWith(timelineStartUs: TimelineUs(2000000))],
+        'song',
+      ),
       ('split audio', [left, right], 'song'),
     ]) {
       final edited = Project([video])
@@ -155,7 +165,7 @@ void main() {
             caches,
             kept,
             kept.content as LyricsContent,
-            5075000,
+            TimelineUs(5075000),
             edited.audios,
           ),
         ),
