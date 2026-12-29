@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:klipo_mobile/engine/message_mapper.dart';
 import 'package:klipo_mobile/editor/application/playback_plan.dart';
 import 'package:klipo_mobile/editor/domain/clip.dart';
 import 'package:klipo_mobile/editor/domain/canvas_format.dart';
@@ -15,27 +16,39 @@ void main() {
     final original = trimmed();
     final project = Project([original]);
     final cases = <String, (Project, int, int)>{
-      'start inward': (project.trimStart('a', 3000000), 3000000, 8000000),
+      'start inward': (
+        project.trimStart('a', SourceUs(3000000)),
+        3000000,
+        8000000,
+      ),
       'start outward recovers': (
-        project.trimStart('a', 500000),
+        project.trimStart('a', SourceUs(500000)),
         500000,
         8000000,
       ),
-      'start stops at source start': (project.trimStart('a', -9), 0, 8000000),
+      'start stops at source start': (
+        project.trimStart('a', SourceUs(-9)),
+        0,
+        8000000,
+      ),
       'start keeps the minimum length': (
-        project.trimStart('a', 9000000),
+        project.trimStart('a', SourceUs(9000000)),
         8000000 - minClipDurationUs,
         8000000,
       ),
-      'end inward': (project.trimEnd('a', 7000000), 2000000, 7000000),
-      'end outward recovers': (project.trimEnd('a', 9500000), 2000000, 9500000),
+      'end inward': (project.trimEnd('a', SourceUs(7000000)), 2000000, 7000000),
+      'end outward recovers': (
+        project.trimEnd('a', SourceUs(9500000)),
+        2000000,
+        9500000,
+      ),
       'end stops at source end': (
-        project.trimEnd('a', 99000000),
+        project.trimEnd('a', SourceUs(99000000)),
         2000000,
         10000000,
       ),
       'end keeps the minimum length': (
-        project.trimEnd('a', 0),
+        project.trimEnd('a', SourceUs(0)),
         2000000,
         2000000 + minClipDurationUs,
       ),
@@ -45,8 +58,11 @@ void main() {
       expect(result.clips.single.startUs, start, reason: name);
       expect(result.clips.single.endUs, end, reason: name);
     }
-    expect(identical(project.trimStart('missing', 0), project), isTrue);
-    expect(identical(project.trimEnd('a', 8000000), project), isTrue);
+    expect(
+      identical(project.trimStart('missing', SourceUs(0)), project),
+      isTrue,
+    );
+    expect(identical(project.trimEnd('a', SourceUs(8000000)), project), isTrue);
     expect(
       (original.startUs, original.endUs),
       (2000000, 8000000),
@@ -57,7 +73,7 @@ void main() {
   test('splitAt cuts inside a clip and refuses edges', () {
     // Timeline: "a" = [0, 6s), "b" = [6s, 16s].
     final project = Project([trimmed(), fakeClip(id: 'b')]);
-    final split = project.splitAt(1500000, newId: () => 'a2');
+    final split = project.splitAt(TimelineUs(1500000), newId: () => 'a2');
     expect(split.clips.map((c) => c.id), ['a', 'a2', 'b']);
     expect((split.clips[0].startUs, split.clips[0].endUs), (2000000, 3500000));
     expect((split.clips[1].startUs, split.clips[1].endUs), (3500000, 8000000));
@@ -68,7 +84,9 @@ void main() {
       (3500000, 3500000),
       reason: 'each part is bounded by the cut',
     );
-    final regrown = split.trimEnd('a', 9000000).trimStart('a2', 0);
+    final regrown = split
+        .trimEnd('a', SourceUs(9000000))
+        .trimStart('a2', SourceUs(0));
     expect(
       (regrown.clips[0].endUs, regrown.clips[1].startUs),
       (3500000, 3500000),
@@ -84,7 +102,7 @@ void main() {
     };
     for (final MapEntry(key: name, value: position) in noOps.entries) {
       expect(
-        identical(project.splitAt(position), project),
+        identical(project.splitAt(TimelineUs(position)), project),
         isTrue,
         reason: name,
       );
@@ -100,7 +118,11 @@ void main() {
     final removed = project.remove('b');
     expect(removed.clips.map((c) => c.id), ['a', 'c']);
     expect(removed.durationUs, 20000000);
-    expect(removed.locate(10000000)?.clipIndex, 1, reason: '"c" moved back');
+    expect(
+      removed.locate(TimelineUs(10000000))?.clipIndex,
+      1,
+      reason: '"c" moved back',
+    );
     expect(identical(project.remove('missing'), project), isTrue);
     final single = Project([fakeClip(id: 'only')]);
     expect(
@@ -115,24 +137,24 @@ void main() {
     final second = fakeClip(id: 'b', startUs: 2000000, endUs: 8000000);
     final project = Project([first, second]);
     // 5 s on the timeline is 1 s into "b", i.e. its source at 3 s.
-    final point = project.sourceAt(5000000)!;
+    final point = project.sourceAt(TimelineUs(5000000))!;
     expect((point.clipId, point.sourceUs), ('b', 3000000));
 
     final cases = <String, (Project, int?)>{
       'earlier clip trimmed: frame moves with it': (
-        project.trimStart('a', 1000000),
+        project.trimStart('a', SourceUs(1000000)),
         4000000,
       ),
       'own clip trimmed before the frame': (
-        project.trimStart('b', 2500000),
+        project.trimStart('b', SourceUs(2500000)),
         4500000,
       ),
       'frame trimmed away: closest kept frame': (
-        project.trimStart('b', 3500000),
+        project.trimStart('b', SourceUs(3500000)),
         4000000,
       ),
       'frame trimmed from the end: last frame': (
-        project.trimEnd('b', 2500000),
+        project.trimEnd('b', SourceUs(2500000)),
         4499000,
       ),
       'clip removed': (project.remove('b'), null),
@@ -146,9 +168,9 @@ void main() {
   test('edits keep the project canvas', () {
     final project = Project([fakeClip(id: 'a')], CanvasFormat.portrait9x16);
     final edited = <String, Project>{
-      'trimStart': project.trimStart('a', 1000000),
-      'trimEnd': project.trimEnd('a', 9000000),
-      'splitAt': project.splitAt(5000000, newId: () => 'b'),
+      'trimStart': project.trimStart('a', SourceUs(1000000)),
+      'trimEnd': project.trimEnd('a', SourceUs(9000000)),
+      'splitAt': project.splitAt(TimelineUs(5000000), newId: () => 'b'),
     };
     for (final MapEntry(key: name, value: result) in edited.entries) {
       expect(result.canvas, CanvasFormat.portrait9x16, reason: name);
@@ -196,15 +218,15 @@ void main() {
     ]);
     final cases = <String, (Project, List<(String, int, int)>)>{
       'split cuts the audio under the position': (
-        project.splitAudioAt(2000000, newId: () => 'm2'),
+        project.splitAudioAt(TimelineUs(2000000), newId: () => 'm2'),
         [('m', 0, 2000000), ('m2', 2000000, 6000000), ('n', 0, 4000000)],
       ),
       'split on a cut does nothing': (
-        project.splitAudioAt(6000000),
+        project.splitAudioAt(TimelineUs(6000000)),
         [('m', 0, 6000000), ('n', 0, 4000000)],
       ),
       'trim works on audios': (
-        project.trimEnd('m', 3000000),
+        project.trimEnd('m', SourceUs(3000000)),
         [('m', 0, 3000000), ('n', 0, 4000000)],
       ),
       'every audio can be removed': (project.remove('m').remove('n'), []),
@@ -231,9 +253,9 @@ void main() {
           for (final id in ['a', 'b', 'c'])
             fakeAudio(id: id, sourceDurationUs: 3000000),
         ])
-        .moveAudio('c', 8000000);
+        .moveAudio('c', TimelineUs(8000000));
     List<(String, int)> row(Project p) => [
-      for (final a in p.audios) (a.id, a.timelineStartUs),
+      for (final a in p.audios) (a.id, a.timelineStartUs.us),
     ];
     expect(row(project), [('a', 0), ('b', 3000000), ('c', 8000000)]);
     expect(project.audiosDurationUs, 11000000);
@@ -242,31 +264,31 @@ void main() {
     final cases = <String, (Project, List<(String, int)>)>{
       'remove leaves a gap': (project.remove('b'), [('a', 0), ('c', 8000000)]),
       'move into free space moves nothing else': (
-        project.moveAudio('b', 5000000),
+        project.moveAudio('b', TimelineUs(5000000)),
         [('a', 0), ('b', 5000000), ('c', 8000000)],
       ),
       'move pushing a neighbour cascades only as far as it touches': (
-        project.moveAudio('a', 6000000),
+        project.moveAudio('a', TimelineUs(6000000)),
         [('b', 3000000), ('a', 6000000), ('c', 9000000)],
       ),
       'move past the end is free': (
-        project.moveAudio('c', 20000000),
+        project.moveAudio('c', TimelineUs(20000000)),
         [('a', 0), ('b', 3000000), ('c', 20000000)],
       ),
       'move before 0 cuts what hangs off, pushing what it reaches': (
-        project.moveAudio('b', -1000000),
+        project.moveAudio('b', TimelineUs(-1000000)),
         [('b', 0), ('a', 2000000), ('c', 8000000)],
       ),
       'move before 0 keeps 0.5 s after 0': (
-        project.moveAudio('b', -5000000),
+        project.moveAudio('b', TimelineUs(-5000000)),
         [('b', 0), ('a', 500000), ('c', 8000000)],
       ),
       'move inside the previous piece goes to its end': (
-        project.moveAudio('c', 4000000),
+        project.moveAudio('c', TimelineUs(4000000)),
         [('a', 0), ('b', 3000000), ('c', 6000000)],
       ),
       'move before the next pushes it, the rest stay': (
-        project.moveAudio('a', 2000000),
+        project.moveAudio('a', TimelineUs(2000000)),
         [('a', 2000000), ('b', 5000000), ('c', 8000000)],
       ),
       'duplicate pushes what follows just as needed': (
@@ -278,19 +300,19 @@ void main() {
         [('a', 0), ('b', 3000000), ('c', 8000000), ('c2', 11000000)],
       ),
       'split puts the second part where the first ends': (
-        project.splitAudioAt(9000000, newId: () => 'c2'),
+        project.splitAudioAt(TimelineUs(9000000), newId: () => 'c2'),
         [('a', 0), ('b', 3000000), ('c', 8000000), ('c2', 9000000)],
       ),
       'split on a gap does nothing': (
-        project.splitAudioAt(7000000),
+        project.splitAudioAt(TimelineUs(7000000)),
         row(project),
       ),
       'trim start keeps the right end': (
-        project.trimStart('c', 1000000),
+        project.trimStart('c', SourceUs(1000000)),
         [('a', 0), ('b', 3000000), ('c', 9000000)],
       ),
       'trim start recovers up to the previous end': (
-        project.trimStart('c', 1000000).trimStart('c', 0),
+        project.trimStart('c', SourceUs(1000000)).trimStart('c', SourceUs(0)),
         [('a', 0), ('b', 3000000), ('c', 8000000)],
       ),
       'replace keeps the start (a shorter file leaves a gap)': (
@@ -309,37 +331,48 @@ void main() {
 
     // Released before 0, the part that hung off is gone: sliding it back
     // right does not bring it back, and its duration shows what is left.
-    final back = project.moveAudio('a', -2000000).moveAudio('a', 0);
+    final back = project
+        .moveAudio('a', TimelineUs(-2000000))
+        .moveAudio('a', TimelineUs(0));
     expect(back.audios.first.durationUs, 1000000);
     expect(back.audios.first.startUs, 2000000);
 
     // Trims stop at the neighbours: b ends where c starts.
-    final blocked = project.moveAudio('c', 6000000);
+    final blocked = project.moveAudio('c', TimelineUs(6000000));
     expect(blocked.audioTrimLimits(1), (floorUs: 3000000, ceilingUs: 6000000));
-    expect(blocked.trimEnd('b', 1000000).audios[1].durationUs, 1000000);
     expect(
-      blocked.trimEnd('b', 1000000).trimEnd('b', 3000000).audios[1].endUs,
+      blocked.trimEnd('b', SourceUs(1000000)).audios[1].durationUs,
+      1000000,
+    );
+    expect(
+      blocked
+          .trimEnd('b', SourceUs(1000000))
+          .trimEnd('b', SourceUs(3000000))
+          .audios[1]
+          .endUs,
       3000000,
     );
-    final shortened = project.trimEnd('b', 1000000).moveAudio('c', 4000000);
+    final shortened = project
+        .trimEnd('b', SourceUs(1000000))
+        .moveAudio('c', TimelineUs(4000000));
     expect(
-      shortened.trimEnd('b', 3000000).audios[1].durationUs,
+      shortened.trimEnd('b', SourceUs(3000000)).audios[1].durationUs,
       1000000,
       reason: 'the end cannot pass the next start',
     );
-    expect(blocked.trimStart('c', -1000000), same(blocked));
+    expect(blocked.trimStart('c', SourceUs(-1000000)), same(blocked));
     expect(
       project
-          .splitAudioAt(1000000, newId: () => 'a2')
-          .trimEnd('a', 3000000)
+          .splitAudioAt(TimelineUs(1000000), newId: () => 'a2')
+          .trimEnd('a', SourceUs(3000000))
           .audios
           .first
           .endUs,
       1000000,
       reason: 'a split part cannot recover past the cut',
     );
-    expect(project.locateAudio(7000000), isNull, reason: 'a gap');
-    expect(project.locateAudio(9000000)?.clipIndex, 2);
+    expect(project.locateAudio(TimelineUs(7000000)), isNull, reason: 'a gap');
+    expect(project.locateAudio(TimelineUs(9000000))?.clipIndex, 2);
   });
 
   test('fades fit the clip and stay at its edges', () {
@@ -356,17 +389,17 @@ void main() {
         (4000000, 6000000),
       ),
       'a trim shortens both fades alike': (
-        project.trimEnd('v', 4000000),
+        project.trimEnd('v', SourceUs(4000000)),
         'v',
         (2000000, 2000000),
       ),
       'the first piece keeps the fade in': (
-        project.splitAt(5000000, newId: () => 'v2'),
+        project.splitAt(TimelineUs(5000000), newId: () => 'v2'),
         'v',
         (4000000, 0),
       ),
       'the second piece keeps the fade out': (
-        project.splitAt(5000000, newId: () => 'v2'),
+        project.splitAt(TimelineUs(5000000), newId: () => 'v2'),
         'v2',
         (0, 4000000),
       ),
@@ -378,15 +411,18 @@ void main() {
     }
 
     // Pieces of a picture can still be stretched, unlike a video's.
-    final split = project.splitAt(11000000, newId: () => 'p2');
+    final split = project.splitAt(TimelineUs(11000000), newId: () => 'p2');
     expect(
       [
         for (final clip in split.clips.skip(1))
           (clip.isImage, clip.limitStartUs, clip.limitEndUs),
       ],
-      [(true, 0, maxImageDurationUs), (true, 0, maxImageDurationUs)],
+      [(true, 0, maxImageDuration.us), (true, 0, maxImageDuration.us)],
     );
-    expect(split.trimEnd('p', 20000000).clips[1].durationUs, 20000000);
+    expect(
+      split.trimEnd('p', SourceUs(20000000)).clips[1].durationUs,
+      20000000,
+    );
   });
 
   test('speed, duplicate and move rearrange the strip', () {
@@ -408,7 +444,7 @@ void main() {
     expect(project.setSpeed('a', 9).clips.first.speed.base, maxClipSpeed);
     expect(
       fast
-          .splitAt(2000000, newId: () => 'a2')
+          .splitAt(TimelineUs(2000000), newId: () => 'a2')
           .clips
           .take(2)
           .map((c) => (c.startUs, c.endUs, c.durationUs)),
@@ -416,7 +452,7 @@ void main() {
       reason: '2 s of a 2x clip are 4 s of its source',
     );
     expect(
-      fast.positionOf(fast.sourceAt(3000000)!),
+      fast.positionOf(fast.sourceAt(TimelineUs(3000000))!),
       3000000,
       reason: 'source points round trip through the speed',
     );
@@ -425,7 +461,7 @@ void main() {
     // 100 ms of the source, so a faster speed cannot go below 100 ms either.
     final short = project
         .setSpeed('a', 0.25)
-        .trimEnd('a', 0)
+        .trimEnd('a', SourceUs(0))
         .setSpeedOfAll(maxClipSpeed);
     expect(
       (short.clips.first.sourceSpanUs, short.clips.first.durationUs),
@@ -499,10 +535,10 @@ void main() {
       );
       expect(
         (clip.id, clip.sourceUri, clip.volume, clip.isImage),
-        ('a', 'moved', 0.5, source.isImage),
+        ('a', 'moved', 0.5, isStillImage(source)),
         reason: '$name: same clip, new file, same volume',
       );
-      expect(clip.fades.inUs + clip.fades.outUs <= clip.durationUs, isTrue);
+      expect(clip.fades.inUs + clip.fades.outUs <= clip.durationUs.us, isTrue);
     }
     expect(
       edited.replaceSource('b', video(4000000)).clips.first,
@@ -569,9 +605,9 @@ void main() {
       expect(hugeIn.speed.rampInUs, limits.maxInUs, reason: '$name: in');
     }
 
-    final split = project.splitAt(3000000, newId: () => 'b');
-    final inRampIn = project.splitAt(1000000, newId: () => 'b');
-    final inRampOut = project.splitAt(5000000, newId: () => 'b');
+    final split = project.splitAt(TimelineUs(3000000), newId: () => 'b');
+    final inRampIn = project.splitAt(TimelineUs(1000000), newId: () => 'b');
+    final inRampOut = project.splitAt(TimelineUs(5000000), newId: () => 'b');
     final cases = <String, (int actual, int expected)>{
       // 10 s of source allow 2 * 10 / 3 s of ramp, minus the other ramp.
       'a ramp too long is clamped': (
@@ -595,11 +631,11 @@ void main() {
         0,
       ),
       'a trim shrinks ramps that no longer fit': (
-        clip(project.trimEnd('a', 3000000), 'a').speed.rampInUs,
+        clip(project.trimEnd('a', SourceUs(3000000)), 'a').speed.rampInUs,
         1000000,
       ),
       'the ramp in governs the body over the general speed': (
-        clip(project.setSpeed('a', 1), 'a').durationUs,
+        clip(project.setSpeed('a', 1), 'a').durationUs.us,
         6000000,
       ),
       'a ramp out speed is kept': (
@@ -636,7 +672,8 @@ void main() {
             .setSpeedRamps('a', inUs: 100000, inSpeed: 4)
             .clips
             .first
-            .durationUs,
+            .durationUs
+            .us,
         150000,
       ),
       'a split keeps the body speed in the second part': (
@@ -650,7 +687,7 @@ void main() {
         15,
       ),
       'a cut inside the ramp in keeps its stretch length': (
-        clip(inRampIn, 'a').durationUs,
+        clip(inRampIn, 'a').durationUs.us,
         1000000,
       ),
       // The second part carries on the ramp from the speed of the cut (1.5x)
@@ -664,7 +701,8 @@ void main() {
         15,
       ),
       'a cut inside the ramp in keeps the total length': (
-        ((clip(inRampIn, 'a').durationUs + clip(inRampIn, 'b').durationUs) /
+        ((clip(inRampIn, 'a').durationUs.us +
+                    clip(inRampIn, 'b').durationUs.us) /
                 1000)
             .round(),
         6000,
@@ -672,7 +710,8 @@ void main() {
       // Cut 1 s into the 2 s ramp out (2x to 1x): both parts follow the curve,
       // so the total length does not change.
       'a cut inside the ramp out keeps the total length': (
-        ((clip(inRampOut, 'a').durationUs + clip(inRampOut, 'b').durationUs) /
+        ((clip(inRampOut, 'a').durationUs.us +
+                    clip(inRampOut, 'b').durationUs.us) /
                 1000)
             .round(),
         6000,
@@ -703,7 +742,7 @@ void main() {
       expect(filters(project.setFilterOfAll('mood_2')), ['mood_2', 'mood_2']);
       expect(project.setFilter('missing', 'bw_1'), project);
 
-      final split = one.splitAt(4000000, newId: () => 'a2');
+      final split = one.splitAt(TimelineUs(4000000), newId: () => 'a2');
       expect(filters(split), ['bw_1', 'bw_1', null]);
       expect(filters(one.duplicate('a', newId: () => 'a3')), [
         'bw_1',
@@ -716,7 +755,7 @@ void main() {
       final differing = split.setFilter('a2', 'bw_2');
       expect(PlaybackPlan.of(differing).items, hasLength(3));
       expect(
-        PlaybackPlan.of(differing).items[1].toMessage().lutAsset,
+        clipMessageOf(PlaybackPlan.of(differing).items[1]).lutAsset,
         'assets/filters/luts/bw_2.png',
       );
     },
@@ -743,7 +782,7 @@ void main() {
       expect(warm.copyWith(contrast: 900, vignette: -4).contrast, 100);
       expect(warm.copyWith(vignette: -4).vignette, 0);
 
-      final split = one.splitAt(4000000, newId: () => 'a2');
+      final split = one.splitAt(TimelineUs(4000000), newId: () => 'a2');
       expect(adjusts(split), [warm, warm, ClipAdjust.neutral]);
       expect(adjusts(one.duplicate('a', newId: () => 'a3')), [
         warm,
@@ -757,14 +796,14 @@ void main() {
       final differing = split.setAdjust('a2', const ClipAdjust(contrast: -10));
       final plan = PlaybackPlan.of(differing);
       expect(plan.items, hasLength(3));
-      expect(plan.items[1].toMessage().adjust?.contrast, -10);
-      expect(plan.items[0].toMessage().adjust?.vignette, 30);
+      expect(clipMessageOf(plan.items[1]).adjust?.contrast, -10);
+      expect(clipMessageOf(plan.items[0]).adjust?.vignette, 30);
       // Only the adjustments differ: the player needs no reload.
       final tweaked = PlaybackPlan.of(
         differing.setAdjust('a2', const ClipAdjust(contrast: 5)),
       );
       expect(plan.sameRangesAs(tweaked), isTrue);
-      expect(plan.sameAdjustsAs(tweaked), isFalse);
+      expect(plan.sameAspect(LiveAspect.adjusts, tweaked), isFalse);
     },
   );
 
@@ -842,7 +881,7 @@ void main() {
       );
       final items = PlaybackPlan.forExport(withOwn).items;
       expect(
-        (items[1].toMessage().fadeInUs, items[0].toMessage().fadeOutUs),
+        (clipMessageOf(items[1]).fadeInUs, clipMessageOf(items[0]).fadeOutUs),
         (500000, 800000),
       );
 
@@ -854,14 +893,14 @@ void main() {
       ]) {
         final plan = PlaybackPlan.of(edited);
         expect(plan.sameRangesAs(base), isTrue);
-        expect(plan.sameFadesAs(base), isFalse);
+        expect(plan.sameAspect(LiveAspect.fades, base), isFalse);
       }
 
       // Structure edits drop the junctions they touch.
       final linked = project
           .setTransition('a', const ClipTransition.fadeBlack(1000000))
           .setTransition('b', const ClipTransition.fadeBlack(500000));
-      final split = linked.splitAt(4000000, newId: () => 'a2');
+      final split = linked.splitAt(TimelineUs(4000000), newId: () => 'a2');
       expect(
         (durationOf(split, 'a'), durationOf(split, 'a2')),
         (null, 1000000),
@@ -934,10 +973,10 @@ void main() {
       final base = PlaybackPlan.of(project);
       expect(plan.sameRangesAs(base), isTrue, reason: name);
       expect(
-        plan.sameSpansAs(base),
+        plan.sameAspect(LiveAspect.spans, base),
         transition.type == TransitionType.fadeBlack,
       );
-      final message = PlaybackPlan.forExport(edited).items[0].toMessage();
+      final message = clipMessageOf(PlaybackPlan.forExport(edited).items[0]);
       expect((message.zoomOutUs, message.blurOutUs), (zoom[0].$2, blur[0].$2));
     }
   });
