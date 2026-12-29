@@ -24,8 +24,9 @@ extension OverlayEdits on Project {
   }
 
   /// Adds an overlay at [startUs] (clamped to 0), on top of the others. It
-  /// lasts [durationUs] or, by default, 3 s cut to the end of the video
-  /// (never under [minOverlayDurationUs]).
+  /// lasts [durationUs] or, by default, 3 s: cut to the end of the video
+  /// when it starts over it (never under [minOverlayDurationUs]), whole when
+  /// it starts past it.
   Project addOverlay(
     OverlayContent content, {
     required int startUs,
@@ -36,10 +37,12 @@ extension OverlayEdits on Project {
     final start = math.max(0, startUs);
     final length =
         durationUs ??
-        math.min(
-          defaultOverlayDurationUs,
-          math.max(minOverlayDurationUs, this.durationUs - start),
-        );
+        (start >= this.durationUs
+            ? defaultOverlayDurationUs
+            : math.min(
+                defaultOverlayDurationUs,
+                math.max(minOverlayDurationUs, this.durationUs - start),
+              ));
     return copyWith(
       overlays: [
         ...overlays,

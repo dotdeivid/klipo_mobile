@@ -18,6 +18,9 @@ class RowMoveGesture {
   /// Where the piece ends up on drop, once neighbours are pushed aside.
   int landingUs = 0;
 
+  /// How long the piece is once landed.
+  int landingDurationUs = 0;
+
   /// The point the piece is snapped to now; null when it moves freely.
   int? snappedToUs;
 
@@ -45,6 +48,7 @@ class RowMoveGesture {
     this.fingerX = fingerX;
     startUs = pieceStartUs;
     landingUs = pieceStartUs;
+    landingDurationUs = durationUs;
     snappedToUs = null;
   }
 

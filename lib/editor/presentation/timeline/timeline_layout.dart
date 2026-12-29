@@ -227,6 +227,24 @@ class TimelineLayout {
     return endUs * pxPerUs;
   }
 
+  /// Where row [kind]'s strip ends: at the video's end, or further when an
+  /// item of that row passes it; each row on its own.
+  double rowEndPx(TimelineRowKind kind) {
+    var endUs = project.durationUs;
+    switch (kind) {
+      case TimelineRowKind.audio:
+        endUs = math.max(endUs, project.audiosDurationUs);
+      case TimelineRowKind.text || TimelineRowKind.image:
+        final images = kind == TimelineRowKind.image;
+        for (final overlay in project.overlays) {
+          if (isImageOverlay(overlay) == images && overlay.endUs > endUs) {
+            endUs = overlay.endUs;
+          }
+        }
+    }
+    return endUs * pxPerUs;
+  }
+
   /// Where the audio row ends; it may pass the video's end.
   double get audiosWidthPx => project.audiosDurationUs * pxPerUs;
 

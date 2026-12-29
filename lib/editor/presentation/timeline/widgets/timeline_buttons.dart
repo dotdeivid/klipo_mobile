@@ -36,8 +36,9 @@ class VideoMuteButton extends StatelessWidget {
 }
 
 /// Background of the audio, text and picture rows. It spans the timeline
-/// even when the row is [empty], where it shows an icon and [label] at the
-/// start and tapping it adds the first item (the timeline handles the tap).
+/// and stays when items are added; while the row is [empty] it shows an
+/// icon and [label] at the start and tapping it adds the first item (the
+/// timeline handles the tap).
 class TimelineRowPlaceholder extends StatelessWidget {
   const TimelineRowPlaceholder({
     required this.icon,
@@ -60,9 +61,7 @@ class TimelineRowPlaceholder extends StatelessWidget {
     return IgnorePointer(
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: scheme.surfaceContainerHighest.withValues(
-            alpha: empty ? 1 : TimelineMetrics.rowBackgroundAlpha,
-          ),
+          color: scheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(TimelineMetrics.clipRadiusPx),
         ),
         child: empty && showLabel
@@ -87,6 +86,41 @@ class TimelineRowPlaceholder extends StatelessWidget {
                 ),
               )
             : null,
+      ),
+    );
+  }
+}
+
+/// The icon of a row (audio, text, picture) before its start, in line with
+/// the videos' mute button; adds an item to that row.
+class RowIconButton extends StatelessWidget {
+  const RowIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    super.key,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(TimelineMetrics.clipRadiusPx),
+    );
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: scheme.surfaceContainerHighest,
+        shape: shape,
+        child: InkWell(
+          onTap: onPressed,
+          customBorder: shape,
+          child: Icon(icon, size: 20, color: scheme.onSurfaceVariant),
+        ),
       ),
     );
   }

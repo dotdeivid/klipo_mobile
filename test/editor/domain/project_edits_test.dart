@@ -253,21 +253,13 @@ void main() {
         project.moveAudio('c', 20000000),
         [('a', 0), ('b', 3000000), ('c', 20000000)],
       ),
-      'move before 0 hangs off the start, pushing what it reaches': (
+      'move before 0 cuts what hangs off, pushing what it reaches': (
         project.moveAudio('b', -1000000),
-        [('b', -1000000), ('a', 2000000), ('c', 8000000)],
+        [('b', 0), ('a', 2000000), ('c', 8000000)],
       ),
       'move before 0 keeps 0.5 s after 0': (
         project.moveAudio('b', -5000000),
-        [('b', -2500000), ('a', 500000), ('c', 8000000)],
-      ),
-      'shortening a hanging audio keeps 0.5 s after 0': (
-        project.moveAudio('a', -2000000).trimEnd('a', 1500000),
-        [('a', -1000000), ('b', 3000000), ('c', 8000000)],
-      ),
-      'trimming the start of a hanging audio trims from what shows at 0': (
-        project.moveAudio('a', -2000000).trimStart('a', 2500000),
-        [('a', 500000), ('b', 3000000), ('c', 8000000)],
+        [('b', 0), ('a', 500000), ('c', 8000000)],
       ),
       'move inside the previous piece goes to its end': (
         project.moveAudio('c', 4000000),
@@ -315,10 +307,11 @@ void main() {
       expect(edited.clips, project.clips, reason: '$name: video intact');
     }
 
-    // Slid back right, a hanging audio plays all of its media again.
+    // Released before 0, the part that hung off is gone: sliding it back
+    // right does not bring it back, and its duration shows what is left.
     final back = project.moveAudio('a', -2000000).moveAudio('a', 0);
-    expect(row(back), row(project), reason: 'hanging part recovered');
-    expect(back.audios.first.durationUs, 3000000);
+    expect(back.audios.first.durationUs, 1000000);
+    expect(back.audios.first.startUs, 2000000);
 
     // Trims stop at the neighbours: b ends where c starts.
     final blocked = project.moveAudio('c', 6000000);
