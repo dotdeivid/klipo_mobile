@@ -1036,6 +1036,84 @@ data class ExportTargetMessage (
 }
 
 /**
+ * What of a clip can change while the preview plays, without loading it
+ * again (see `setLiveParams`). An audio only has meaning for [volume].
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class ClipLiveMessage (
+  /** Gain of the clip's sound: 0 silences it, 1 keeps it, 2 doubles it. */
+  val volume: Double,
+  /** Fades and transition spans, in timeline time; 0 means none. */
+  val fadeInUs: Long,
+  val fadeOutUs: Long,
+  val zoomInUs: Long,
+  val zoomOutUs: Long,
+  val blurInUs: Long,
+  val blurOutUs: Long,
+  /** Asset of the clip's color filter; null for none. */
+  val lutAsset: String? = null,
+  /** Color adjustments; null for neutral. */
+  val adjust: AdjustMessage? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): ClipLiveMessage {
+      val volume = pigeonVar_list[0] as Double
+      val fadeInUs = pigeonVar_list[1] as Long
+      val fadeOutUs = pigeonVar_list[2] as Long
+      val zoomInUs = pigeonVar_list[3] as Long
+      val zoomOutUs = pigeonVar_list[4] as Long
+      val blurInUs = pigeonVar_list[5] as Long
+      val blurOutUs = pigeonVar_list[6] as Long
+      val lutAsset = pigeonVar_list[7] as String?
+      val adjust = pigeonVar_list[8] as AdjustMessage?
+      return ClipLiveMessage(volume, fadeInUs, fadeOutUs, zoomInUs, zoomOutUs, blurInUs, blurOutUs, lutAsset, adjust)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      volume,
+      fadeInUs,
+      fadeOutUs,
+      zoomInUs,
+      zoomOutUs,
+      blurInUs,
+      blurOutUs,
+      lutAsset,
+      adjust,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as ClipLiveMessage
+    return EngineApiPigeonUtils.deepEquals(this.volume, other.volume) && EngineApiPigeonUtils.deepEquals(this.fadeInUs, other.fadeInUs) && EngineApiPigeonUtils.deepEquals(this.fadeOutUs, other.fadeOutUs) && EngineApiPigeonUtils.deepEquals(this.zoomInUs, other.zoomInUs) && EngineApiPigeonUtils.deepEquals(this.zoomOutUs, other.zoomOutUs) && EngineApiPigeonUtils.deepEquals(this.blurInUs, other.blurInUs) && EngineApiPigeonUtils.deepEquals(this.blurOutUs, other.blurOutUs) && EngineApiPigeonUtils.deepEquals(this.lutAsset, other.lutAsset) && EngineApiPigeonUtils.deepEquals(this.adjust, other.adjust)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.volume)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.fadeInUs)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.fadeOutUs)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.zoomInUs)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.zoomOutUs)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.blurInUs)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.blurOutUs)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.lutAsset)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.adjust)
+    return result
+  }
+  override fun toString(): String {
+    return "ClipLiveMessage(volume=$volume, fadeInUs=$fadeInUs, fadeOutUs=$fadeOutUs, zoomInUs=$zoomInUs, zoomOutUs=$zoomOutUs, blurInUs=$blurInUs, blurOutUs=$blurOutUs, lutAsset=$lutAsset, adjust=$adjust)"
+  }
+}
+
+/**
  * How one finished output of an export batch ended.
  *
  * Generated class from Pigeon that represents data sent in messages.
@@ -1223,10 +1301,15 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
       }
       142.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportOutcomeMessage.fromList(it)
+          ClipLiveMessage.fromList(it)
         }
       }
       143.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          ExportOutcomeMessage.fromList(it)
+        }
+      }
+      144.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           ExportStatusMessage.fromList(it)
         }
@@ -1288,12 +1371,16 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
         stream.write(141)
         writeValue(stream, value.toList())
       }
-      is ExportOutcomeMessage -> {
+      is ClipLiveMessage -> {
         stream.write(142)
         writeValue(stream, value.toList())
       }
-      is ExportStatusMessage -> {
+      is ExportOutcomeMessage -> {
         stream.write(143)
+        writeValue(stream, value.toList())
+      }
+      is ExportStatusMessage -> {
+        stream.write(144)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -1325,42 +1412,20 @@ interface EngineApi {
   /** Optimizes the player for many quick seeks while the user drags. */
   fun setScrubbing(enabled: Boolean)
   /**
-   * Changes the sound while playing, without loading the clips again:
-   * [volumes] and [audioVolumes] have one gain per clip and audio of the
-   * last [setClips], and [muted] silences the clips (not the audios).
+   * Changes what varies while playing, without loading the clips again:
+   * [clips] and [audios] carry one entry per clip and audio of the last
+   * [setClips] (their lengths must match, or the call fails), and [muted]
+   * silences the clips (not the audios).
    */
-  fun setVolumes(volumes: List<Double>, audioVolumes: List<Double>, muted: Boolean)
-  /**
-   * Changes the color filter of each clip of the last [setClips] without
-   * loading them again: [lutAssets] has one LUT asset (or null) per clip.
-   */
-  fun setFilters(lutAssets: List<String?>)
-  /**
-   * Changes the color adjustments of each clip of the last [setClips]
-   * without loading them again: [adjusts] has one entry per clip.
-   */
-  fun setAdjusts(adjusts: List<AdjustMessage>)
-  /**
-   * Changes the fades of each clip of the last [setClips] without loading
-   * them again: [fadeInsUs] and [fadeOutsUs] have one value per clip, the
-   * time it takes to come from and to black.
-   */
-  fun setFades(fadeInsUs: List<Long>, fadeOutsUs: List<Long>)
-  /**
-   * Changes the zoom and blur transitions at the ends of each clip of the
-   * last [setClips] without loading them again: each list has one duration
-   * per clip (how long the effect lasts at the clip's start or end), 0 for
-   * none.
-   */
-  fun setTransitionSpans(zoomInsUs: List<Long>, zoomOutsUs: List<Long>, blurInsUs: List<Long>, blurOutsUs: List<Long>)
+  fun setLiveParams(clips: List<ClipLiveMessage>, audios: List<ClipLiveMessage>, muted: Boolean)
   /**
    * Exports [clips], with [audios] mixed in, to the gallery in one foreground
    * service session that runs every entry of [targets] one after another.
    * Releases the preview decoders; reload the preview with [setClips] when it
    * ends. Progress and the result of each target arrive, in order, through
-   * [EngineEventsApi]: each target ends with `onExportCompleted` or
-   * `onExportFailed`; a cancellation ends the current target and skips the
-   * rest.
+   * [EngineEventsApi]: each target that runs ends with `onExportCompleted`
+   * or `onExportFailed`; a cancellation ends the current target and skips the
+   * rest, which `onExportBatchFinished` reports once.
    *
    * Each video is fitted, centered and letterboxed in black, into the frame
    * its target describes (the canvas shape included).
@@ -1512,91 +1577,15 @@ interface EngineApi {
         }
       }
       run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.setVolumes$separatedMessageChannelSuffix", codec)
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.setLiveParams$separatedMessageChannelSuffix", codec)
         if (api != null) {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
-            val volumesArg = args[0] as List<Double>
-            val audioVolumesArg = args[1] as List<Double>
+            val clipsArg = args[0] as List<ClipLiveMessage>
+            val audiosArg = args[1] as List<ClipLiveMessage>
             val mutedArg = args[2] as Boolean
             val wrapped: List<Any?> = try {
-              api.setVolumes(volumesArg, audioVolumesArg, mutedArg)
-              listOf(null)
-            } catch (exception: Throwable) {
-              EngineApiPigeonUtils.wrapError(exception)
-            }
-            reply.reply(wrapped)
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.setFilters$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { message, reply ->
-            val args = message as List<Any?>
-            val lutAssetsArg = args[0] as List<String?>
-            val wrapped: List<Any?> = try {
-              api.setFilters(lutAssetsArg)
-              listOf(null)
-            } catch (exception: Throwable) {
-              EngineApiPigeonUtils.wrapError(exception)
-            }
-            reply.reply(wrapped)
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.setAdjusts$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { message, reply ->
-            val args = message as List<Any?>
-            val adjustsArg = args[0] as List<AdjustMessage>
-            val wrapped: List<Any?> = try {
-              api.setAdjusts(adjustsArg)
-              listOf(null)
-            } catch (exception: Throwable) {
-              EngineApiPigeonUtils.wrapError(exception)
-            }
-            reply.reply(wrapped)
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.setFades$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { message, reply ->
-            val args = message as List<Any?>
-            val fadeInsUsArg = args[0] as List<Long>
-            val fadeOutsUsArg = args[1] as List<Long>
-            val wrapped: List<Any?> = try {
-              api.setFades(fadeInsUsArg, fadeOutsUsArg)
-              listOf(null)
-            } catch (exception: Throwable) {
-              EngineApiPigeonUtils.wrapError(exception)
-            }
-            reply.reply(wrapped)
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.setTransitionSpans$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { message, reply ->
-            val args = message as List<Any?>
-            val zoomInsUsArg = args[0] as List<Long>
-            val zoomOutsUsArg = args[1] as List<Long>
-            val blurInsUsArg = args[2] as List<Long>
-            val blurOutsUsArg = args[3] as List<Long>
-            val wrapped: List<Any?> = try {
-              api.setTransitionSpans(zoomInsUsArg, zoomOutsUsArg, blurInsUsArg, blurOutsUsArg)
+              api.setLiveParams(clipsArg, audiosArg, mutedArg)
               listOf(null)
             } catch (exception: Throwable) {
               EngineApiPigeonUtils.wrapError(exception)
@@ -1788,6 +1777,30 @@ class EngineEventsApi(private val binaryMessenger: BinaryMessenger, private val 
       val channelName = "dev.flutter.pigeon.klipo_mobile.EngineEventsApi.onExportFailed$separatedMessageChannelSuffix"
       val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
       channel.send(listOf(codeArg, messageArg)) {
+        if (it is List<*>) {
+          if (it.size > 1) {
+            continuation.resumeWithException(EngineApiError(it[0] as String, it[1] as String, it[2] as String?))
+          } else {
+            continuation.resume(Unit)
+          }
+        } else {
+          continuation.resumeWithException(EngineApiPigeonUtils.createConnectionError(channelName))
+        } 
+      }
+    }
+  }
+  /**
+   * The batch ended with outputs that never ran (skipped after a failure or
+   * a cancel): the outcome of every output, in order, once. Outputs that
+   * ran were already reported by [onExportCompleted] / [onExportFailed].
+   */
+  suspend fun onExportBatchFinished(outcomesArg: List<ExportOutcomeMessage>)
+{
+    val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+    return suspendCancellableCoroutine { continuation ->
+      val channelName = "dev.flutter.pigeon.klipo_mobile.EngineEventsApi.onExportBatchFinished$separatedMessageChannelSuffix"
+      val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
+      channel.send(listOf(outcomesArg)) {
         if (it is List<*>) {
           if (it.size > 1) {
             continuation.resumeWithException(EngineApiError(it[0] as String, it[1] as String, it[2] as String?))
