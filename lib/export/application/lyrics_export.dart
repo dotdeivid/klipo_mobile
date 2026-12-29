@@ -31,7 +31,10 @@ Future<LyricsSceneMessage?> lyricsSceneMessage(
   final pieces = <int, int>{};
   final shots = <LyricsShotMessage>[];
   for (final shot in scene.shots) {
-    final startUs = math.max(overlay.startUs, clock.timelineAt(shot.startUs));
+    // Blinks count from where the shot starts in the song, as in the
+    // preview, even when the overlay starts later; at the audio's speed.
+    final originUs = clock.timelineAt(shot.startUs);
+    final startUs = math.max(overlay.startUs, originUs);
     final endUs = shot.endUs >= LyricsScene.openEndUs
         ? overlay.endUs
         : math.min(overlay.endUs, clock.timelineAt(shot.endUs));
@@ -65,8 +68,9 @@ Future<LyricsSceneMessage?> lyricsSceneMessage(
                   if (key.hold) 1 else 0,
                 ],
               ],
-              blinkPeriodUs: sprite.blink?.periodUs ?? 0,
-              blinkOffUs: sprite.blink?.offUs ?? 0,
+              blinkPeriodUs: _timelineSpan(clock, shot, sprite.blink?.periodUs),
+              blinkOffUs: _timelineSpan(clock, shot, sprite.blink?.offUs),
+              blinkOriginUs: originUs,
             ),
         ],
       ),
@@ -84,3 +88,10 @@ Future<LyricsSceneMessage?> lyricsSceneMessage(
     shots: shots,
   );
 }
+
+/// How long [songUs] of song lasts on the timeline from [shot]'s start,
+/// following the audio's speed; 0 without it.
+int _timelineSpan(LyricsClock clock, LyricsShot shot, int? songUs) =>
+    songUs == null
+    ? 0
+    : clock.timelineAt(shot.startUs + songUs) - clock.timelineAt(shot.startUs);

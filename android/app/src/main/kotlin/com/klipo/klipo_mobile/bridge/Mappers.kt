@@ -113,6 +113,7 @@ internal fun OverlayMessage.toEngineOverlay() = EngineOverlay(
                             keys = FloatArray(sprite.keys.size) { sprite.keys[it].toFloat() },
                             blinkPeriodUs = sprite.blinkPeriodUs,
                             blinkOffUs = sprite.blinkOffUs,
+                            blinkOriginUs = sprite.blinkOriginUs,
                         )
                     },
                 )

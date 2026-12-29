@@ -4,7 +4,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
@@ -32,20 +31,16 @@ class MediaPicker(private val activity: ComponentActivity) {
         deliver(uris)
     }
 
-    private val document = activity.registerForActivityResult(OpenDocument()) { uri ->
-        deliver(listOfNotNull(uri))
-    }
-
     suspend fun pick(): String? = launch { single.launch(imagesAndVideos()) }.firstOrNull()
 
     /** Several videos and photos, in the order the user chose them; empty if cancelled. */
     suspend fun pickMany(): List<String> = launch { multiple.launch(imagesAndVideos()) }
 
-    /** One video from the file picker, which keeps its real name; null if cancelled. */
-    suspend fun pickVideoFile(): String? = launch { document.launch(arrayOf("video/*")) }.firstOrNull()
-
-    /** Several audio files, in the order the picker returns them; empty if cancelled. */
-    suspend fun pickAudios(): List<String> = launch { audios.launch(arrayOf("audio/*")) }
+    /**
+     * Several audio files or videos (their sound is used), in the order the picker returns them; the file picker
+     * keeps their real names. Empty if cancelled.
+     */
+    suspend fun pickAudios(): List<String> = launch { audios.launch(arrayOf("audio/*", "video/*")) }
 
     private suspend fun launch(start: () -> Unit): List<String> = suspendCancellableCoroutine { continuation ->
         pending?.resume(emptyList())

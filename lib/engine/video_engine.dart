@@ -62,11 +62,6 @@ class VideoEngine
   @override
   Future<List<String>> pickManyMedia() => _guard(_picker.pickManyMedia);
 
-  /// Opens the file picker for a video, which gives its real name. Null when
-  /// cancelled.
-  @override
-  Future<String?> pickVideoFile() => _guard(_picker.pickVideoFile);
-
   /// Opens the system file picker for audio files. Empty when cancelled.
   @override
   Future<List<String>> pickAudios() => _guard(_picker.pickAudios);

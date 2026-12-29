@@ -10,14 +10,16 @@ import '../../export/domain/export_failure.dart';
 import 'editor_actions.dart';
 import 'widgets/editor_panel.dart';
 
-enum _AudioSource { file, video }
+/// The panel's choice of the file picker.
+const _fileSource = #file;
 
-/// Asks whether to import audio files or take the sound of a video, and
-/// returns the chosen audios; null when the user cancels or it fails (the
-/// failure is shown). Shared by the features that bring audio in.
+/// Opens the file picker for audio files or videos (their sound is used)
+/// and returns the chosen audios; null when the user cancels or it fails
+/// (the failure is shown). Shared by the features that bring audio in.
 ///
 /// With [extraSources], the sources features contribute (e.g. recording) are
-/// offered too; one of them adds its audio on its own, so the result is null.
+/// offered first in a panel next to the file picker; one of them adds its
+/// audio on its own, so the result is null.
 Future<List<Clip>?> pickAudios(
   BuildContext context,
   WidgetRef ref, {
@@ -26,50 +28,41 @@ Future<List<Clip>?> pickAudios(
   final extras = extraSources
       ? ref.read(featureRegistryProvider).audioSources
       : const <AudioSourceOption>[];
-  final source = await showEditorPanel<Object>(
-    context,
-    builder: (context) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            leading: const Icon(Icons.library_music_outlined),
-            title: const Text('Importar audio'),
-            subtitle: const Text('Música o sonidos de tus archivos'),
-            onTap: () => Navigator.pop(context, _AudioSource.file),
-          ),
-          ListTile(
-            leading: const Icon(Icons.movie_outlined),
-            title: const Text('Extraer de un video'),
-            subtitle: const Text('Usá solo el sonido de un video'),
-            onTap: () => Navigator.pop(context, _AudioSource.video),
-          ),
-          for (final extra in extras)
+  // Without other sources the file picker opens right away.
+  if (extras.isNotEmpty) {
+    final source = await showEditorPanel<Object>(
+      context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
             ListTile(
-              leading: Icon(extra.icon),
-              title: Text(extra.title),
-              subtitle: Text(extra.subtitle),
-              onTap: () => Navigator.pop(context, extra),
+              leading: const Icon(Icons.library_music_outlined),
+              title: const Text('Importar audio'),
+              subtitle: const Text('Música, sonidos o el audio de un video'),
+              onTap: () => Navigator.pop(context, _fileSource),
             ),
-          const SizedBox(height: 8),
-        ],
+            for (final extra in extras)
+              ListTile(
+                leading: Icon(extra.icon),
+                title: Text(extra.title),
+                subtitle: Text(extra.subtitle),
+                onTap: () => Navigator.pop(context, extra),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
       ),
-    ),
-  );
-  if (source == null) return null;
-  if (source is AudioSourceOption) {
-    if (context.mounted) await source.onSelected(context, ref);
-    return null;
+    );
+    if (source == null) return null;
+    if (source is AudioSourceOption) {
+      if (context.mounted) await source.onSelected(context, ref);
+      return null;
+    }
   }
   final importer = ref.read(audioImporterProvider);
   try {
-    return switch (source as _AudioSource) {
-      _AudioSource.file => await importer.pickFiles(),
-      _AudioSource.video => switch (await importer.extractFromVideo()) {
-        final audio? => [audio],
-        null => null,
-      },
-    };
+    return await importer.pickFiles();
   } on EngineFailure catch (failure) {
     if (!context.mounted) return null;
     showEditorMessage(

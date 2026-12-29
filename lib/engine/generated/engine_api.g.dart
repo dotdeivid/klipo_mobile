@@ -786,7 +786,7 @@ class LyricsShotMessage {
 /// to that key instead of moving there linearly (else 0). Before the first
 /// key it has the first pose; after the last, the last. With [blinkPeriodUs]
 /// above 0 it is hidden for the last [blinkOffUs] of every period counted
-/// from its shot's start.
+/// from [blinkOriginUs] (timeline), where its shot starts in the song.
 class LyricsSpriteMessage {
   LyricsSpriteMessage({
     required this.piece,
@@ -795,6 +795,7 @@ class LyricsSpriteMessage {
     required this.keys,
     required this.blinkPeriodUs,
     required this.blinkOffUs,
+    required this.blinkOriginUs,
   });
 
   int piece;
@@ -809,6 +810,8 @@ class LyricsSpriteMessage {
 
   int blinkOffUs;
 
+  int blinkOriginUs;
+
   List<Object?> _toList() {
     return <Object?>[
       piece,
@@ -817,6 +820,7 @@ class LyricsSpriteMessage {
       keys,
       blinkPeriodUs,
       blinkOffUs,
+      blinkOriginUs,
     ];
   }
 
@@ -832,6 +836,7 @@ class LyricsSpriteMessage {
       keys: (result[3]! as List<Object?>).cast<double>(),
       blinkPeriodUs: result[4]! as int,
       blinkOffUs: result[5]! as int,
+      blinkOriginUs: result[6]! as int,
     );
   }
 
@@ -844,7 +849,7 @@ class LyricsSpriteMessage {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(piece, other.piece) && _deepEquals(clip, other.clip) && _deepEquals(keyTimes, other.keyTimes) && _deepEquals(keys, other.keys) && _deepEquals(blinkPeriodUs, other.blinkPeriodUs) && _deepEquals(blinkOffUs, other.blinkOffUs);
+    return _deepEquals(piece, other.piece) && _deepEquals(clip, other.clip) && _deepEquals(keyTimes, other.keyTimes) && _deepEquals(keys, other.keys) && _deepEquals(blinkPeriodUs, other.blinkPeriodUs) && _deepEquals(blinkOffUs, other.blinkOffUs) && _deepEquals(blinkOriginUs, other.blinkOriginUs);
   }
 
   @override
@@ -853,7 +858,7 @@ class LyricsSpriteMessage {
 
   @override
   String toString() {
-    return 'LyricsSpriteMessage(piece: $piece, clip: $clip, keyTimes: $keyTimes, keys: $keys, blinkPeriodUs: $blinkPeriodUs, blinkOffUs: $blinkOffUs)';
+    return 'LyricsSpriteMessage(piece: $piece, clip: $clip, keyTimes: $keyTimes, keys: $keys, blinkPeriodUs: $blinkPeriodUs, blinkOffUs: $blinkOffUs, blinkOriginUs: $blinkOriginUs)';
   }
 }
 
@@ -1450,28 +1455,8 @@ class VideoPickerApi {
     return (pigeonVar_replyValue! as List<Object?>).cast<String>();
   }
 
-  /// Opens the system file picker for one video, which, unlike the gallery
-  /// picker, gives its real file name. Null when the user cancels.
-  Future<String?> pickVideoFile() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickVideoFile$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
-    return pigeonVar_replyValue as String?;
-  }
-
-  /// Opens the system file picker for audio files, allowing several.
-  /// Returns an empty list when the user cancels.
+  /// Opens the system file picker for audio files and videos (for their
+  /// sound), allowing several. Returns an empty list when the user cancels.
   Future<List<String>> pickAudios() async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickAudios$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
