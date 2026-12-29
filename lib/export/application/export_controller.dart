@@ -3,87 +3,25 @@ import 'dart:developer' as developer;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../editor/application/playback_controller.dart';
 import '../../editor/domain/project.dart';
 import '../../engine/engine_providers.dart';
-import '../../engine/export_warnings.dart';
 import '../domain/export_failure.dart';
 import '../domain/export_options.dart';
 import '../domain/export_resolution.dart';
+import 'export_batch.dart';
 import 'export_request_builder.dart';
+import 'export_state.dart';
 import '../domain/export_events.dart';
 
-sealed class ExportState {
-  const ExportState();
-}
-
-class ExportIdle extends ExportState {
-  const ExportIdle();
-}
-
-class ExportRunning extends ExportState {
-  const ExportRunning(
-    this.percent, {
-    this.index = 0,
-    this.total = 1,
-    this.resolution = ExportResolution.original,
-  });
-
-  /// Progress of the current export.
-  final int percent;
-
-  /// Position of the current export in the batch, from 0.
-  final int index;
-  final int total;
-  final ExportResolution resolution;
-}
-
-/// One failed export of a batch.
-class ExportFailure {
-  const ExportFailure(this.resolution, this.failure);
-
-  final ExportResolution resolution;
-  final EngineFailure failure;
-}
-
-/// The batch ended with at least one video saved.
-class ExportDone extends ExportState {
-  const ExportDone(
-    this.warnings, {
-    this.saved = const [],
-    this.failed = const [],
-    this.cancelled = false,
-  });
-
-  final List<ExportWarning> warnings;
-
-  /// File names of the videos saved, in export order.
-  final List<String> saved;
-  final List<ExportFailure> failed;
-
-  /// The user cancelled, so the remaining exports were skipped.
-  final bool cancelled;
-}
-
-class ExportError extends ExportState {
-  const ExportError(this.failure);
-
-  final EngineFailure failure;
-}
+export 'export_state.dart';
 
 /// Runs the exports of one batch in a single native session (one output per
 /// resolution, one after another) and brings the preview back when the last
-/// ends.
+/// ends. A thin shell: the rules of the batch live in [ExportBatch]; this
+/// holds it, talks to the engine and shows its state.
 class ExportController extends Notifier<ExportState> {
-  // Batch in progress. Empty while idle or following an export started
-  // before the app was reopened.
-  var _queue = const <ExportResolution>[];
-  var _fileNames = const <String>[];
-  var _index = 0;
-  var _cancelled = false;
-  final _saved = <String>[];
-  final _failed = <ExportFailure>[];
-  final _warnings = <ExportWarning>[];
+  // Batch in progress; null while idle or before it is attached.
+  ExportBatch? _batch;
 
   @override
   ExportState build() {
@@ -95,7 +33,7 @@ class ExportController extends Notifier<ExportState> {
     return const ExportIdle();
   }
 
-  ExportRequestBuilder get _builder => ExportRequestBuilder(ref);
+  ExportRequestBuilder get _builder => ref.read(exportRequestBuilderProvider);
 
   /// Short side of the project's native output, or null when unknown.
   Future<int?> nativeShortSide(Project project) =>
@@ -118,24 +56,24 @@ class ExportController extends Notifier<ExportState> {
     DateTime? now,
   }) async {
     if (state is ExportRunning || resolutions.isEmpty) return;
-    _queue = resolutions;
-    _fileNames = ExportRequestBuilder.fileNames(
+    final batch = _batch = ExportBatch.start(
       resolutions,
-      now ?? DateTime.now(),
+      ExportRequestBuilder.fileNames(resolutions, now ?? DateTime.now()),
     );
-    _index = 0;
-    _cancelled = false;
-    _saved.clear();
-    _failed.clear();
-    _warnings.clear();
-    state = ExportRunning(0, total: _queue.length, resolution: _queue.first);
+    state = batch.running();
     final ExportRequest request;
     try {
-      request = await _builder.build(project, _queue, _fileNames, options);
+      request = await _builder.build(
+        project,
+        resolutions,
+        batch.fileNames,
+        options,
+      );
     } on Object catch (error) {
-      _fail(error);
+      if (ref.mounted) _fail(error);
       return;
     }
+    if (!ref.mounted) return;
     try {
       await ref
           .read(exportEngineProvider)
@@ -146,13 +84,14 @@ class ExportController extends Notifier<ExportState> {
             targets: request.targets,
           );
     } on EngineFailure catch (failure) {
+      if (!ref.mounted) return;
       // An export started before the app was reopened is still running:
       // show its progress instead of failing.
       if (failure.kind == EngineFailureKind.exportBusy &&
           await attachToRunning()) {
         return;
       }
-      _fail(failure);
+      if (ref.mounted) _fail(failure);
     }
   }
 
@@ -160,63 +99,24 @@ class ExportController extends Notifier<ExportState> {
   /// activity was recreated). Returns whether there is one.
   Future<bool> attachToRunning() async {
     if (state is ExportRunning) return true;
-    final ExportStatusMessage? status;
+    final ExportStatus? status;
     try {
       status = await ref.read(exportEngineProvider).exportStatus();
     } on Object catch (error) {
       developer.log('Cannot query the running export', error: error);
       return false;
     }
-    if (status == null || status.targets.isEmpty) return false;
-    _queue = [
-      for (final target in status.targets)
-        ExportResolution.values.firstWhere(
-          (r) => (r.shortSide ?? 0) == target.targetShortSide,
-          orElse: () => ExportResolution.original,
-        ),
-    ];
-    _fileNames = [for (final target in status.targets) target.fileName];
-    _index = status.index.clamp(0, _queue.length - 1);
-    _cancelled = false;
-    _saved.clear();
-    _failed.clear();
-    _warnings.clear();
-    // The outputs that ended while the app was away, as they really did.
-    for (final outcome in status.outcomes) {
-      final i = outcome.index;
-      if (i < 0 || i >= _queue.length) continue;
-      if (outcome.saved) {
-        _saved.add(_fileNames[i]);
-        for (final warning in exportWarningsOf(outcome.warnings)) {
-          if (!_warnings.contains(warning)) _warnings.add(warning);
-        }
-      } else {
-        final failure = EngineFailure(
-          EngineFailureKind.fromWire(outcome.errorCode),
-          outcome.errorMessage,
-        );
-        _failed.add(ExportFailure(_queue[i], failure));
-        if (failure.kind == EngineFailureKind.cancelled) _cancelled = true;
-      }
-    }
-    // Between two outputs the native index still names the one that ended:
-    // the running one is the first without an outcome.
-    final ended = {for (final outcome in status.outcomes) outcome.index};
-    while (_index < _queue.length - 1 && ended.contains(_index)) {
-      _index++;
-    }
-    state = ExportRunning(
-      _index == status.index ? status.percent : 0,
-      index: _index,
-      total: _queue.length,
-      resolution: _queue[_index],
-    );
+    if (!ref.mounted) return false;
+    if (status == null || status.resolutions.isEmpty) return false;
+    final (:batch, :percent) = ExportBatch.fromStatus(status);
+    _batch = batch;
+    state = batch.running(percent);
     return true;
   }
 
   /// Cancels the running export and skips the rest of the batch.
   Future<void> cancel() {
-    _cancelled = true;
+    _batch = _batch?.cancelRequested();
     return ref.read(exportEngineProvider).cancelExport();
   }
 
@@ -226,96 +126,34 @@ class ExportController extends Notifier<ExportState> {
   }
 
   void _onEvent(ExportEvent event) {
-    final current = state;
-    if (current is! ExportRunning) return;
+    final batch = _batch;
+    if (batch == null || state is! ExportRunning) return;
     switch (event) {
       case ExportProgress(:final percent):
-        state = ExportRunning(
-          percent,
-          index: current.index,
-          total: current.total,
-          resolution: current.resolution,
-        );
+        state = batch.running(percent);
       case ExportCompleted(:final warnings):
-        if (_queue.isEmpty) {
-          _end(ExportDone(warnings));
-          return;
-        }
-        _saved.add(_fileNames[_index]);
-        for (final warning in warnings) {
-          if (!_warnings.contains(warning)) _warnings.add(warning);
-        }
-        _finishOne(null);
+        _apply(batch.onCompleted(warnings));
       case ExportFailed(:final failure):
-        if (_queue.isEmpty) {
-          _end(ExportError(failure));
-          return;
-        }
-        _finishOne(failure);
+        _apply(batch.onFailed(failure));
+      case ExportBatchFinished(:final outcomes):
+        _apply(batch.onBatchFinished(outcomes));
     }
   }
 
-  /// Records how the current export ended ([failure] null means saved) and
-  /// moves to the next one, which the native session starts by itself, or
-  /// ends the batch.
-  void _finishOne(EngineFailure? failure) {
-    if (failure != null) {
-      _failed.add(ExportFailure(_queue[_index], failure));
-      if (failure.kind == EngineFailureKind.cancelled) _cancelled = true;
-    }
-    if (!_cancelled && _index + 1 < _queue.length) {
-      _index++;
-      state = ExportRunning(
-        0,
-        index: _index,
-        total: _queue.length,
-        resolution: _queue[_index],
-      );
-      return;
-    }
-    final result = _saved.isEmpty
-        ? ExportError(
-            _cancelled
-                ? const EngineFailure(EngineFailureKind.cancelled)
-                : _failed.last.failure,
-          )
-        : ExportDone(
-            List.of(_warnings),
-            saved: List.of(_saved),
-            failed: [
-              for (final f in _failed)
-                if (f.failure.kind != EngineFailureKind.cancelled) f,
-            ],
-            cancelled: _cancelled,
-          );
-    _reset();
-    _end(result);
+  void _apply(ExportStep step) {
+    _batch = step.batch;
+    state = step.state;
   }
 
   /// Ends the batch with [error], an engine failure or anything else the
   /// request building threw (wrapped as an export failure).
   void _fail(Object error) {
-    _reset();
-    _end(
-      ExportError(
-        error is EngineFailure
-            ? error
-            : EngineFailure(EngineFailureKind.exportFailed, '$error'),
-      ),
+    _batch = null;
+    state = ExportError(
+      error is EngineFailure
+          ? error
+          : EngineFailure(EngineFailureKind.exportFailed, '$error'),
     );
-  }
-
-  void _reset() {
-    _queue = const [];
-    _fileNames = const [];
-    _index = 0;
-  }
-
-  void _end(ExportState result) {
-    state = result;
-    if (ref.read(playbackProvider.exists)) {
-      ref.read(playbackProvider.notifier).reload();
-    }
   }
 }
 
