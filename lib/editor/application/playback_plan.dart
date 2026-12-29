@@ -1,11 +1,14 @@
 import '../domain/audio_edits.dart';
 import '../domain/clip.dart';
-import '../domain/clip_transform.dart';
 import '../domain/project.dart';
 import '../domain/project_queries.dart';
 import 'playback_item.dart';
 
 export 'playback_item.dart';
+
+/// What of a plan the player can change while it plays, without loading it
+/// again (see [PlaybackPlan.liveChangesFrom]).
+enum LiveAspect { filters, adjusts, fades, spans, sound }
 
 /// How a project is played. Consecutive video clips that continue the same
 /// source exactly where the previous one ends (a split with nothing removed)
@@ -15,15 +18,15 @@ export 'playback_item.dart';
 /// where the video ends.
 class PlaybackPlan {
   PlaybackPlan(
-    List<PlaybackItem> items, [
-    List<PlaybackItem> audioItems = const [],
+    List<VisualPlaybackItem> items, [
+    List<AudioPlaybackItem> audioItems = const [],
   ]) : items = List.unmodifiable(items),
        audioItems = List.unmodifiable(audioItems);
 
   /// For the preview, which draws each clip's transform itself and applies
   /// the project's video mute live: items carry neither, so moving a clip or
   /// muting does not reload the player.
-  factory PlaybackPlan.of(Project project) => PlaybackPlan.ofClips(
+  factory PlaybackPlan.of(Project project) => PlaybackPlan._build(
     project.clipsAsPlayed,
     merge: true,
     spans: project.transitionSpans,
@@ -32,7 +35,7 @@ class PlaybackPlan {
 
   /// For the export: contiguous clips are joined only when they are placed
   /// the same way, and each item carries its transform.
-  factory PlaybackPlan.forExport(Project project) => PlaybackPlan.ofClips(
+  factory PlaybackPlan.forExport(Project project) => PlaybackPlan._build(
     project.clipsAsPlayed,
     merge: true,
     withTransforms: true,
@@ -41,9 +44,12 @@ class PlaybackPlan {
     audios: project.audios,
   );
 
-  /// One item per clip unless [merge] joins contiguous ones. Clips are only
-  /// joined when they sound the same.
-  factory PlaybackPlan.ofClips(
+  /// One item per clip, none joined and no audio: the playlist of a trim
+  /// preview.
+  factory PlaybackPlan.unmerged(List<VisualClip> clips) =>
+      PlaybackPlan._build(clips, merge: false);
+
+  factory PlaybackPlan._build(
     List<VisualClip> clips, {
     required bool merge,
     bool withTransforms = false,
@@ -51,37 +57,71 @@ class PlaybackPlan {
     List<AudioClip> audios = const [],
     List<TransitionSpans> spans = const [],
   }) {
-    final items = _itemsOf(
-      clips,
-      merge: merge,
-      spans: spans,
-      withTransforms: withTransforms,
-      volumeOf: (clip) => videoMuted ? 0.0 : clip.volume,
-    );
-    final videoEndUs = clips.fold(0, (sum, clip) => sum + clip.durationUs);
-    final audioItems = <PlaybackItem>[
-      for (final item in _itemsOf(
-        // An audio slid before the start plays only what is after 0.
-        [
-          for (final audio in audios)
-            if (audio.timelineStartUs + audio.durationUs > 0)
-              audioFromZero(audio),
-        ],
-        merge: merge,
-        volumeOf: _ownVolume,
-        placed: true,
-      ))
-        ?_withinVideo(item, videoEndUs),
+    final visuals = [
+      for (
+        var i = 0, startUs = TimelineUs.zero;
+        i < clips.length;
+        startUs += clips[i].durationUs, i++
+      )
+        VisualPlaybackItem.fromClip(
+          clips[i],
+          timelineStartUs: startUs,
+          spans: i < spans.length ? spans[i] : TransitionSpans.none,
+          withTransforms: withTransforms,
+          videoMuted: videoMuted,
+        ),
     ];
-    return PlaybackPlan(items, audioItems);
+    final videoEndUs = clips.fold(
+      TimelineUs.zero,
+      (sum, clip) => sum + clip.durationUs,
+    );
+    final sounds = [
+      // An audio slid before the start plays only what is after 0.
+      for (final audio in audios)
+        if ((audio.timelineStartUs + audio.durationUs).isPositive)
+          AudioPlaybackItem.fromClip(audioFromZero(audio)),
+    ];
+    return PlaybackPlan(merge ? _merged(visuals, withTransforms) : visuals, [
+      for (final item in merge ? _merged(sounds, withTransforms) : sounds)
+        ?_withinVideo(item, videoEndUs),
+    ]);
   }
 
-  final List<PlaybackItem> items;
-  final List<PlaybackItem> audioItems;
+  /// [items] with each one that [PlaybackItem.canMergeWith] the previous
+  /// joined into it.
+  static List<T> _merged<T extends PlaybackItem>(
+    List<T> items,
+    bool withTransforms,
+  ) {
+    final merged = <T>[];
+    for (final item in items) {
+      final last = merged.isEmpty ? null : merged.last;
+      if (last != null &&
+          last.canMergeWith(item, withTransforms: withTransforms)) {
+        merged.last = last.cutAt(
+          item.endUs,
+          fadeOutUs: item.fades.outUs,
+          rampOutUs: item.speed.rampOutUs,
+          rampOutSpeed: item.speed.rampOutSpeed,
+          endSpans: item is VisualPlaybackItem
+              ? item.spans
+              : TransitionSpans.none,
+        ) as T;
+      } else {
+        merged.add(item);
+      }
+    }
+    return merged;
+  }
 
-  bool sameItemsAs(PlaybackPlan other) =>
-      _sameLists(items, other.items, (a, b) => a == b) &&
-      _sameLists(audioItems, other.audioItems, (a, b) => a == b);
+  final List<VisualPlaybackItem> items;
+  final List<AudioPlaybackItem> audioItems;
+
+  /// The same plan with every item silent, e.g. while the microphone records.
+  PlaybackPlan silenced() => PlaybackPlan(
+    [for (final item in items) item.withVolume(0)],
+    [for (final item in audioItems) item.withVolume(0)],
+  );
 
   /// Whether both plans play the same ranges, whatever their volumes,
   /// filters, adjustments and clip fades: then those can be applied without loading the
@@ -94,11 +134,50 @@ class PlaybackPlan {
         (a, b) => _sameRange(a, b) && a.fades == b.fades,
       );
 
-  static double _ownVolume(Clip clip) => clip.volume;
+  /// Whether both plans agree on [aspect], item by item.
+  bool sameAspect(LiveAspect aspect, PlaybackPlan other) => switch (aspect) {
+    LiveAspect.filters => _sameLists(
+      items,
+      other.items,
+      (a, b) => a.filter == b.filter,
+    ),
+    LiveAspect.adjusts => _sameLists(
+      items,
+      other.items,
+      (a, b) => a.adjust == b.adjust,
+    ),
+    LiveAspect.fades => _sameLists(
+      items,
+      other.items,
+      (a, b) => a.fades == b.fades,
+    ),
+    LiveAspect.spans => _sameLists(
+      items,
+      other.items,
+      (a, b) => a.spans == b.spans,
+    ),
+    LiveAspect.sound =>
+      _sameLists(items, other.items, (a, b) => a.volume == b.volume) &&
+          _sameLists(
+            audioItems,
+            other.audioItems,
+            (a, b) => a.volume == b.volume,
+          ),
+  };
+
+  /// The aspects in which this plan differs from [other], which must play
+  /// the same ranges ([sameRangesAs]).
+  Set<LiveAspect> liveChangesFrom(PlaybackPlan other) => {
+    for (final aspect in LiveAspect.values)
+      if (!sameAspect(aspect, other)) aspect,
+  };
 
   /// Audio [item] cut at [videoEndUs], which keeps nothing of a fade out;
   /// null when it starts after it.
-  static PlaybackItem? _withinVideo(PlaybackItem item, int videoEndUs) {
+  static AudioPlaybackItem? _withinVideo(
+    AudioPlaybackItem item,
+    TimelineUs videoEndUs,
+  ) {
     final startUs = item.timelineStartUs;
     if (startUs >= videoEndUs) return null;
     if (startUs + item.durationUs <= videoEndUs) return item;
@@ -113,31 +192,18 @@ class PlaybackPlan {
       a.startUs == b.startUs &&
       a.endUs == b.endUs &&
       a.timelineStartUs == b.timelineStartUs &&
-      a.transform == b.transform &&
-      a.isImage == b.isImage &&
-      a.speed == b.speed;
+      a.speed == b.speed &&
+      switch ((a, b)) {
+        (final VisualPlaybackItem a, final VisualPlaybackItem b) =>
+          a.transform == b.transform && a.isImage == b.isImage,
+        (AudioPlaybackItem(), AudioPlaybackItem()) => true,
+        _ => false,
+      };
 
-  /// Whether both plans fade the clips the same way, item by item (the
-  /// user's fades and the transitions together).
-  bool sameFadesAs(PlaybackPlan other) =>
-      _sameLists(items, other.items, (a, b) => a.fades == b.fades);
-
-  /// Whether both plans zoom and blur the clips the same way, item by item.
-  bool sameSpansAs(PlaybackPlan other) =>
-      _sameLists(items, other.items, (a, b) => a.spans == b.spans);
-
-  /// Whether both plans draw the same color filters, item by item.
-  bool sameFiltersAs(PlaybackPlan other) =>
-      _sameLists(items, other.items, (a, b) => a.filter == b.filter);
-
-  /// Whether both plans adjust the colors the same way, item by item.
-  bool sameAdjustsAs(PlaybackPlan other) =>
-      _sameLists(items, other.items, (a, b) => a.adjust == b.adjust);
-
-  static bool _sameLists(
-    List<PlaybackItem> a,
-    List<PlaybackItem> b,
-    bool Function(PlaybackItem a, PlaybackItem b) same,
+  static bool _sameLists<T extends PlaybackItem>(
+    List<T> a,
+    List<T> b,
+    bool Function(T a, T b) same,
   ) {
     if (a.length != b.length) return false;
     for (var i = 0; i < a.length; i++) {
@@ -146,112 +212,49 @@ class PlaybackPlan {
     return true;
   }
 
-  /// What a clip looks like: an audio has no picture to place or color.
-  static ({ClipTransform transform, String? filter, ClipAdjust adjust}) _lookOf(
-    Clip clip,
-  ) => switch (clip) {
-    VisualClip() => (
-      transform: clip.transform,
-      filter: clip.filter,
-      adjust: clip.adjust,
-    ),
-    AudioClip() => (
-      transform: ClipTransform.identity,
-      filter: null,
-      adjust: ClipAdjust.neutral,
-    ),
-  };
-
-  static List<PlaybackItem> _itemsOf(
-    List<Clip> clips, {
-    required bool merge,
-    bool withTransforms = false,
-    required double Function(Clip clip) volumeOf,
-    bool placed = false,
-    List<TransitionSpans> spans = const [],
-  }) {
-    final items = <PlaybackItem>[];
-    var timelineUs = 0;
-    for (var i = 0; i < clips.length; i++) {
-      final clip = clips[i];
-      final clipSpans = i < spans.length ? spans[i] : TransitionSpans.none;
-      // Audios sit at their own start; clips follow each other.
-      if (placed && clip is AudioClip) timelineUs = clip.timelineStartUs;
-      final look = _lookOf(clip);
-      final last = items.isEmpty ? null : items.last;
-      final volume = volumeOf(clip);
-      if (merge &&
-          last != null &&
-          // A gap between audios keeps them apart.
-          (!placed || last.timelineStartUs + last.durationUs == timelineUs) &&
-          !last.isImage &&
-          !clip.isImage &&
-          last.fades.outUs == 0 &&
-          clip.fades.inUs == 0 &&
-          last.spans.zoom.outUs == 0 &&
-          last.spans.blur.outUs == 0 &&
-          clipSpans.zoom.inUs == 0 &&
-          clipSpans.blur.inUs == 0 &&
-          last.speed.rampOutUs == 0 &&
-          clip.speed.rampInUs == 0 &&
-          last.sourceUri == clip.sourceUri &&
-          last.endUs == clip.startUs &&
-          last.bodySpeed == clip.speed.bodySpeed &&
-          last.filter == look.filter &&
-          last.adjust == look.adjust &&
-          last.volume == volume &&
-          (!withTransforms || last.transform == look.transform)) {
-        items.last = last.cutAt(
-          clip.endUs,
-          fadeOutUs: clip.fades.outUs,
-          rampOutUs: clip.speed.rampOutUs,
-          rampOutSpeed: clip.speed.rampOutSpeed,
-          endSpans: clipSpans,
-        );
-      } else {
-        items.add(
-          PlaybackItem(
-            sourceUri: clip.sourceUri,
-            sourceDurationUs: clip.sourceDurationUs,
-            startUs: clip.startUs,
-            endUs: clip.endUs,
-            timelineStartUs: timelineUs,
-            transform: withTransforms ? look.transform : ClipTransform.identity,
-            volume: volume,
-            isImage: clip.isImage,
-            fades: clip.fades,
-            speed: clip.speed,
-            filter: look.filter,
-            adjust: look.adjust,
-            spans: clipSpans,
-          ),
-        );
-      }
-      timelineUs += clip.durationUs;
-    }
-    return items;
-  }
-
   /// Item and offset under the timeline [positionUs]. A position on a cut
   /// belongs to the item that starts there; the end belongs to the last item.
-  ClipLocation? locate(int positionUs) {
+  ClipLocation? locate(TimelineUs positionUs) {
     if (items.isEmpty) return null;
-    for (var i = 0; i < items.length; i++) {
-      final item = items[i];
-      if (positionUs < item.timelineStartUs + item.durationUs) {
-        return ClipLocation(
-          i,
-          (positionUs - item.timelineStartUs).clamp(0, item.durationUs),
-        );
+    final ends = _endsUs;
+    // The first item that ends after the position.
+    var low = 0;
+    var high = items.length;
+    while (low < high) {
+      final mid = (low + high) >> 1;
+      if (positionUs < ends[mid]) {
+        high = mid;
+      } else {
+        low = mid + 1;
       }
     }
-    return ClipLocation(items.length - 1, items.last.durationUs);
+    if (low == items.length) {
+      return ClipLocation(items.length - 1, items.last.durationUs);
+    }
+    final item = items[low];
+    return ClipLocation(
+      low,
+      (positionUs - item.timelineStartUs).clamp(
+        TimelineUs.zero,
+        item.durationUs,
+      ),
+    );
   }
 
+  /// Where each item ends on the timeline, ascending: what [locate] searches.
+  late final List<TimelineUs> _endsUs = [
+    for (final item in items) item.timelineStartUs + item.durationUs,
+  ];
+
+  /// Where the last item ends on the timeline: the end of the video; 0 when
+  /// there is nothing to play.
+  TimelineUs get endUs => items.isEmpty ? TimelineUs.zero : _endsUs.last;
+
   /// Timeline position of [offsetUs] inside item [itemIndex], clamped.
-  int timelinePosition(int itemIndex, int offsetUs) {
-    if (items.isEmpty) return 0;
+  TimelineUs timelinePosition(int itemIndex, TimelineUs offsetUs) {
+    if (items.isEmpty) return TimelineUs.zero;
     final item = items[itemIndex.clamp(0, items.length - 1)];
-    return item.timelineStartUs + offsetUs.clamp(0, item.durationUs);
+    return item.timelineStartUs +
+        offsetUs.clamp(TimelineUs.zero, item.durationUs);
   }
 }
