@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/time/time_format.dart';
+import '../ruler_steps.dart';
 import '../timeline_constants.dart';
 
 /// Time marks along the strip: a labelled mark every few seconds and dots
@@ -12,11 +13,6 @@ class RulerPainter extends CustomPainter {
     required this.pxPerSecond,
     required this.color,
   });
-
-  /// Seconds between labels; the first one that leaves enough room is used.
-  static const _labelSteps = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800];
-  static const _minLabelSpacingPx = 72.0;
-  static const _dotsPerLabel = 4;
 
   static const _maxCachedLabels = 256;
 
@@ -50,12 +46,9 @@ class RulerPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final stepSeconds = _labelSteps.firstWhere(
-      (step) => step * pxPerSecond >= _minLabelSpacingPx,
-      orElse: () => _labelSteps.last,
-    );
+    final stepSeconds = RulerSteps.labelStepSeconds(pxPerSecond);
     final labelPx = stepSeconds * pxPerSecond;
-    final dotPx = labelPx / (_dotsPerLabel + 1);
+    final dotPx = labelPx / (RulerSteps.dotsPerLabel + 1);
     final dot = Paint()
       ..color = color.withValues(alpha: TimelineMetrics.rulerDotAlpha);
     final first = (fromPx / dotPx).floor();
@@ -63,8 +56,8 @@ class RulerPainter extends CustomPainter {
     for (var i = first; i <= last; i++) {
       final x = i * dotPx - fromPx;
       if (x < 0 || x > size.width) continue;
-      if (i % (_dotsPerLabel + 1) == 0) {
-        final seconds = i ~/ (_dotsPerLabel + 1) * stepSeconds;
+      if (i % (RulerSteps.dotsPerLabel + 1) == 0) {
+        final seconds = i ~/ (RulerSteps.dotsPerLabel + 1) * stepSeconds;
         final text = _label(seconds);
         text.paint(
           canvas,
