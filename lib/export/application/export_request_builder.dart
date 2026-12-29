@@ -3,6 +3,7 @@ import 'dart:ui' show Size;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../editor/application/lyrics_layout.dart';
 import '../../editor/application/playback_plan.dart';
 import '../../editor/domain/overlay.dart';
 import '../../editor/domain/project.dart';
@@ -10,6 +11,7 @@ import '../../engine/engine_providers.dart';
 import '../domain/export_options.dart';
 import '../domain/export_resolution.dart' hide nativeShortSide;
 import '../domain/export_resolution.dart' as export_size show nativeShortSide;
+import 'lyrics_export.dart';
 import 'overlay_renderer.dart';
 
 /// Everything the engine needs to start an export, worked out from a project.
@@ -181,11 +183,13 @@ class ExportRequestBuilder {
             overlayReferenceShortSidePx / aspect,
           );
     final render = _ref.read(overlayRendererProvider);
+    final renderLyrics = _ref.read(lyricsRendererProvider);
     final messages = <OverlayMessage>[];
     for (final overlay in visible) {
       final placement = overlay.placement;
-      final String source;
+      var source = '';
       final double baseWidth;
+      List<LyricsLineMessage>? lyricsLines;
       switch (overlay.content) {
         case ImageContent(:final sourceUri, :final baseWidthFraction):
           source = sourceUri;
@@ -193,7 +197,19 @@ class ExportRequestBuilder {
         case TextContent():
           source = await render(overlay, canvasPx);
           baseWidth = await pngWidth(source) / canvasPx.width;
+        case final LyricsContent content:
+          final fontSize = content.sizeFraction * canvasPx.height;
+          lyricsLines = await lyricsLineMessages(
+            overlay,
+            content,
+            fontSize,
+            renderLyrics,
+          );
+          baseWidth =
+              LyricsLayout.of(content).sizeAt(fontSize).width / canvasPx.width;
       }
+      // Lyrics with nothing sung in their range show nothing.
+      if (lyricsLines != null && lyricsLines.isEmpty) continue;
       messages.add(
         OverlayMessage(
           isImage: overlay.content is ImageContent,
@@ -204,6 +220,7 @@ class ExportRequestBuilder {
           widthFraction: baseWidth * placement.scale,
           rotationDegrees: placement.rotationDegrees,
           source: source,
+          lyricsLines: lyricsLines,
         ),
       );
     }

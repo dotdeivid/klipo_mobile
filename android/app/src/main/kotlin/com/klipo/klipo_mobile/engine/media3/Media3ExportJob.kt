@@ -361,7 +361,7 @@ internal class Media3ExportJob(
 
     /** Lets go of the overlay bitmaps; each is recycled once the GL side has too. */
     private fun releaseOverlays() {
-        overlays.forEach { (it as? LaneBitmapOverlay)?.finish() }
+        overlays.forEach { (it as? FinishableOverlay)?.finish() }
     }
 
     private inline fun finish(report: () -> Unit) {

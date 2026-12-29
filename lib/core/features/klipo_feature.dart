@@ -8,7 +8,14 @@ import '../../export/domain/export_resolution.dart';
 import '../media_picker/media_selector.dart';
 
 /// What the editor has selected, as far as the tools care.
-enum EditorContext { idle, video, audio, textOverlay, imageOverlay }
+enum EditorContext {
+  idle,
+  video,
+  audio,
+  textOverlay,
+  imageOverlay,
+  lyricsOverlay,
+}
 
 /// The state a tool decides on when the toolbar is built.
 class EditorToolContext {

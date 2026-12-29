@@ -72,12 +72,18 @@ extension OverlayEdits on Project {
   );
 
   /// Moves the start of overlay [id] to timeline [startUs], keeping its end:
-  /// not before 0 nor closer than [minOverlayDurationUs] to the end.
+  /// not before 0 nor closer than [minOverlayDurationUs] to the end. What
+  /// it shows stays at the same timeline time (see
+  /// [OverlayContent.advancedBy]).
   Project trimOverlayStart(String id, int startUs) => updateOverlay(id, (o) {
     final start = startUs
         .clamp(0, math.max(0, o.endUs - minOverlayDurationUs))
         .toInt();
-    return o.copyWith(startUs: start, durationUs: o.endUs - start);
+    return o.copyWith(
+      startUs: start,
+      durationUs: o.endUs - start,
+      content: o.content.advancedBy(start - o.startUs),
+    );
   });
 
   /// Moves the end of overlay [id] to timeline [endUs], keeping its start,
@@ -112,6 +118,7 @@ extension OverlayEdits on Project {
           id: newId(),
           startUs: positionUs,
           durationUs: overlay.endUs - positionUs,
+          content: overlay.content.advancedBy(positionUs - overlay.startUs),
         ),
         ...overlays.skip(index + 1),
       ],

@@ -133,6 +133,26 @@ data class EngineOverlay(
     val widthFraction: Float,
     val rotationDegrees: Float,
     val source: String,
+    /** Lines of animated lyrics, in time order; null for any other overlay ([source] is then unused). */
+    val lyricsLines: List<EngineLyricsLine>? = null,
+)
+
+/** A line of animated lyrics: the PNG of the whole line at [png], shown from [startUs] until [endUs]. */
+data class EngineLyricsLine(
+    val png: String,
+    val startUs: Long,
+    val endUs: Long,
+    val units: List<EngineLyricsUnit>,
+)
+
+/**
+ * A word (or a whole line) that fades in linearly from [startUs] over [fadeUs], through [rects]: left, top, right,
+ * bottom of each rect as fractions of the bitmap, four values per rect.
+ */
+data class EngineLyricsUnit(
+    val startUs: Long,
+    val fadeUs: Long,
+    val rects: FloatArray,
 )
 
 data class PlaybackState(
