@@ -2,20 +2,28 @@ import 'dart:ui' show Rect;
 
 import 'package:flutter/foundation.dart' show listEquals;
 
-/// The pieces a lyrics scene draws: line `i` of the LRC (`i >= 0`), as the
-/// style lays it out, or one of these.
-abstract final class LyricsPiece {
-  /// The waiting dots before the first sung line of the fragment.
-  static const waiting = -1;
-
-  /// The typewriter cursor.
-  static const cursor = -2;
-}
+// Generic 2D animation primitive: an overlay animated in time is a scene of
+// sprites (laid out pieces of the content) that move, scale and fade. The
+// preview draws a scene frame by frame; the export sends it to the native
+// engine as a SpriteSceneMessage (see sprite_export.dart). What the pieces
+// are, and how they are drawn, belongs to the feature that builds the scene.
+//
+// Evaluation rules, the single specification followed by the Dart evaluator
+// below and by the Kotlin one (SpriteFrame, in SpriteBitmapOverlay.kt), each
+// pinned by its own tests (lyrics_frame_test.dart, SpriteFrameTest.kt):
+// 1. The shot shown at a time is the last one that started at or before it,
+//    if the time is before its end; otherwise nothing is drawn.
+// 2. A sprite's pose is that of the last key at or before the time (the first
+//    key's before it). Towards the next key it moves linearly, unless that
+//    key is a hold: then it jumps there when the time reaches it.
+// 3. A blinking sprite is hidden for the last offUs of every periodUs, counted
+//    from the start of its shot; a sprite that is fully transparent is not
+//    drawn.
 
 /// Where a sprite is at one time: its center as fractions of the overlay's
 /// box, its scale and its opacity.
-class LyricsPose {
-  const LyricsPose({
+class SpritePose {
+  const SpritePose({
     this.cx = 0.5,
     this.cy = 0.5,
     this.sx = 1,
@@ -29,13 +37,13 @@ class LyricsPose {
   final double sy;
   final double alpha;
 
-  LyricsPose copyWith({
+  SpritePose copyWith({
     double? cx,
     double? cy,
     double? sx,
     double? sy,
     double? alpha,
-  }) => LyricsPose(
+  }) => SpritePose(
     cx: cx ?? this.cx,
     cy: cy ?? this.cy,
     sx: sx ?? this.sx,
@@ -44,7 +52,7 @@ class LyricsPose {
   );
 
   /// The pose [t] (0 to 1) of the way from this one to [to].
-  LyricsPose lerp(LyricsPose to, double t) => LyricsPose(
+  SpritePose lerp(SpritePose to, double t) => SpritePose(
     cx: cx + (to.cx - cx) * t,
     cy: cy + (to.cy - cy) * t,
     sx: sx + (to.sx - sx) * t,
@@ -54,7 +62,7 @@ class LyricsPose {
 
   @override
   bool operator ==(Object other) =>
-      other is LyricsPose &&
+      other is SpritePose &&
       other.cx == cx &&
       other.cy == cy &&
       other.sx == sx &&
@@ -67,29 +75,29 @@ class LyricsPose {
 
 /// A sprite reaches [pose] at [timeUs]: moving there linearly from the
 /// previous key, or jumping there when [hold] is set.
-class LyricsKey {
-  const LyricsKey(this.timeUs, this.pose, {this.hold = false});
+class SpriteKey {
+  const SpriteKey(this.timeUs, this.pose, {this.hold = false});
 
   final int timeUs;
-  final LyricsPose pose;
+  final SpritePose pose;
   final bool hold;
 }
 
 /// Hidden for the last [offUs] of every [periodUs], counted from the start
 /// of the sprite's shot.
-class LyricsBlink {
-  const LyricsBlink({required this.periodUs, required this.offUs});
+class SpriteBlink {
+  const SpriteBlink({required this.periodUs, required this.offUs});
 
   final int periodUs;
   final int offUs;
 }
 
-/// A piece of a laid out line drawn with a pose that changes over time:
+/// A piece of the content drawn with a pose that changes over time:
 /// the whole [piece], or only what shows through [clip] (rects as fractions
 /// of the piece). Before its first key it has the first key's pose; after
 /// the last, the last one's.
-class LyricsSprite {
-  const LyricsSprite({
+class Sprite {
+  const Sprite({
     required this.piece,
     required this.keys,
     this.clip = const [],
@@ -97,15 +105,15 @@ class LyricsSprite {
   });
 
   /// A sprite that keeps [pose].
-  LyricsSprite.still(int piece, LyricsPose pose, {List<Rect> clip = const []})
-    : this(piece: piece, keys: [LyricsKey(0, pose)], clip: clip);
+  Sprite.still(int piece, SpritePose pose, {List<Rect> clip = const []})
+    : this(piece: piece, keys: [SpriteKey(0, pose)], clip: clip);
 
   final int piece;
-  final List<LyricsKey> keys;
+  final List<SpriteKey> keys;
   final List<Rect> clip;
-  final LyricsBlink? blink;
+  final SpriteBlink? blink;
 
-  LyricsPose poseAt(int timeUs, int shotStartUs) {
+  SpritePose poseAt(int timeUs, int shotStartUs) {
     var pose = _keyedPose(timeUs);
     final blink = this.blink;
     if (blink != null && pose.alpha > 0) {
@@ -115,7 +123,7 @@ class LyricsSprite {
     return pose;
   }
 
-  LyricsPose _keyedPose(int timeUs) {
+  SpritePose _keyedPose(int timeUs) {
     var low = 0;
     var high = keys.length;
     while (low < high) {
@@ -139,69 +147,68 @@ class LyricsSprite {
   }
 }
 
-/// The sprites shown from [startUs] until [endUs] (song time).
-class LyricsShot {
-  const LyricsShot(this.startUs, this.endUs, this.sprites);
+/// The sprites shown from [startUs] until [endUs] (source time).
+class SpriteShot {
+  const SpriteShot(this.startUs, this.endUs, this.sprites);
 
   final int startUs;
   final int endUs;
-  final List<LyricsSprite> sprites;
+  final List<Sprite> sprites;
 }
 
-/// What a lyrics style shows over the song: shots in order, never
-/// overlapping. Built once per content (see the styles in lyrics_styles/);
-/// a frame is then only a lookup.
-class LyricsScene {
-  const LyricsScene(this.shots);
+/// What an animated overlay shows over its source time: shots in order,
+/// never overlapping. Built once per content; a frame is then only a lookup.
+class SpriteScene {
+  const SpriteScene(this.shots);
 
   /// The end of a shot that lasts until the overlay ends.
   static const openEndUs = 1 << 50;
 
-  final List<LyricsShot> shots;
+  final List<SpriteShot> shots;
 
-  /// The shot shown at song time [songUs], if any.
-  LyricsShot? shotAt(int songUs) {
+  /// The shot shown at source time [sourceUs], if any.
+  SpriteShot? shotAt(int sourceUs) {
     var low = 0;
     var high = shots.length;
     while (low < high) {
       final mid = (low + high) ~/ 2;
-      if (shots[mid].startUs <= songUs) {
+      if (shots[mid].startUs <= sourceUs) {
         low = mid + 1;
       } else {
         high = mid;
       }
     }
     final index = low - 1;
-    if (index < 0 || songUs >= shots[index].endUs) return null;
+    if (index < 0 || sourceUs >= shots[index].endUs) return null;
     return shots[index];
   }
 
-  /// What is drawn at song time [songUs]; null when nothing is.
-  LyricsFrame? frameAt(int songUs) {
-    final shot = shotAt(songUs);
+  /// What is drawn at source time [sourceUs]; null when nothing is.
+  SpriteFrame? frameAt(int sourceUs) {
+    final shot = shotAt(sourceUs);
     if (shot == null) return null;
-    final sprites = <LyricsSpriteState>[];
+    final sprites = <SpriteState>[];
     for (final sprite in shot.sprites) {
-      final pose = sprite.poseAt(songUs, shot.startUs);
+      final pose = sprite.poseAt(sourceUs, shot.startUs);
       if (pose.alpha > 0) {
-        sprites.add(LyricsSpriteState(sprite.piece, sprite.clip, pose));
+        sprites.add(SpriteState(sprite.piece, sprite.clip, pose));
       }
     }
-    return sprites.isEmpty ? null : LyricsFrame(sprites);
+    return sprites.isEmpty ? null : SpriteFrame(sprites);
   }
 }
 
 /// One sprite as drawn in a frame.
-class LyricsSpriteState {
-  const LyricsSpriteState(this.piece, this.clip, this.pose);
+class SpriteState {
+  const SpriteState(this.piece, this.clip, this.pose);
 
   final int piece;
   final List<Rect> clip;
-  final LyricsPose pose;
+  final SpritePose pose;
 
   @override
   bool operator ==(Object other) =>
-      other is LyricsSpriteState &&
+      other is SpriteState &&
       other.piece == piece &&
       other.pose == pose &&
       (identical(other.clip, clip) || listEquals(other.clip, clip));
@@ -210,16 +217,16 @@ class LyricsSpriteState {
   int get hashCode => Object.hash(piece, pose, clip.length);
 }
 
-/// What a lyrics overlay draws at one time; equal frames draw the same, so
+/// What an animated overlay draws at one time; equal frames draw the same, so
 /// the preview repaints only when it changes.
-class LyricsFrame {
-  const LyricsFrame(this.sprites);
+class SpriteFrame {
+  const SpriteFrame(this.sprites);
 
-  final List<LyricsSpriteState> sprites;
+  final List<SpriteState> sprites;
 
   @override
   bool operator ==(Object other) =>
-      other is LyricsFrame && listEquals(other.sprites, sprites);
+      other is SpriteFrame && listEquals(other.sprites, sprites);
 
   @override
   int get hashCode => Object.hashAll(sprites);

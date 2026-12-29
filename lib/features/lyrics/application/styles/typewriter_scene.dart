@@ -1,9 +1,11 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
-import '../../domain/lyrics.dart';
+import '../../../../overlays/sprite_scene.dart';
+import '../../domain/lyric_line.dart';
+import '../../domain/lyrics_style.dart';
 import '../lyrics_layout.dart';
-import '../lyrics_scene.dart';
+import '../lyrics_piece.dart';
 import 'scene_helpers.dart';
 
 /// Longest a letter takes to type: the letters of a word spread evenly up
@@ -13,21 +15,21 @@ const typewriterLetterUs = 170000;
 /// Typewriter: lines typed letter by letter (whole, without word timing)
 /// down a page, a blinking block cursor after the last letter. A line that
 /// does not fit clears the page. The last state stays through pauses.
-LyricsScene typewriterScene(LyricsLayout layout, int? fragmentStartUs) {
+SpriteScene typewriterScene(LyricsLayout layout, int? fragmentStartUs) {
   final content = layout.content;
   final items = sungItems(content.lines, fragmentStartUs);
   final box = layout.size;
   final cursor = layout.pieceSize(LyricsPiece.cursor);
-  const blink = LyricsBlink(periodUs: 1000000, offUs: 150000);
+  const blink = SpriteBlink(periodUs: 1000000, offUs: 150000);
 
-  LyricsPose placed(int piece, double top) =>
-      LyricsPose(cy: (top + layout.pieceSize(piece).height / 2) / box.height);
-  LyricsPose cursorAt(Offset caret) => LyricsPose(
+  SpritePose placed(int piece, double top) =>
+      SpritePose(cy: (top + layout.pieceSize(piece).height / 2) / box.height);
+  SpritePose cursorAt(Offset caret) => SpritePose(
     cx: (caret.dx + cursor.width / 2) / box.width,
     cy: (caret.dy + cursor.height / 2) / box.height,
   );
 
-  final shots = <LyricsShot>[];
+  final shots = <SpriteShot>[];
   final page = <({int piece, double top})>[];
   var rowsUsed = 0;
   for (var k = 0; k < items.length; k++) {
@@ -35,7 +37,7 @@ LyricsScene typewriterScene(LyricsLayout layout, int? fragmentStartUs) {
     final startUs = items[k].startUs;
     final endUs = k + 1 < items.length
         ? items[k + 1].startUs
-        : LyricsScene.openEndUs;
+        : SpriteScene.openEndUs;
     final rows = math.max(
       1,
       (layout.pieceSize(piece).height / layout.rowHeight).round(),
@@ -50,7 +52,7 @@ LyricsScene typewriterScene(LyricsLayout layout, int? fragmentStartUs) {
 
     final sprites = [
       for (final shown in page)
-        LyricsSprite.still(shown.piece, placed(shown.piece, shown.top)),
+        Sprite.still(shown.piece, placed(shown.piece, shown.top)),
     ];
     final units = layout.unitRects(piece);
     final times = piece >= 0
@@ -60,35 +62,35 @@ LyricsScene typewriterScene(LyricsLayout layout, int? fragmentStartUs) {
             layout.wordStarts(piece),
           )
         : null;
-    final cursorKeys = <LyricsKey>[];
+    final cursorKeys = <SpriteKey>[];
     if (times == null) {
-      sprites.add(LyricsSprite.still(piece, pose));
-      cursorKeys.add(LyricsKey(startUs, cursorAt(caret(units.length - 1))));
+      sprites.add(Sprite.still(piece, pose));
+      cursorKeys.add(SpriteKey(startUs, cursorAt(caret(units.length - 1))));
     } else {
-      cursorKeys.add(LyricsKey(startUs, cursorAt(caret(-1))));
+      cursorKeys.add(SpriteKey(startUs, cursorAt(caret(-1))));
       for (var c = 0; c < units.length && c < times.length; c++) {
         final at = math.max(startUs, times[c]);
         sprites.add(
-          LyricsSprite(
+          Sprite(
             piece: piece,
             clip: units[c],
             keys: [
-              LyricsKey(startUs, pose.copyWith(alpha: 0)),
-              LyricsKey(at, pose, hold: true),
+              SpriteKey(startUs, pose.copyWith(alpha: 0)),
+              SpriteKey(at, pose, hold: true),
             ],
           ),
         );
-        cursorKeys.add(LyricsKey(at, cursorAt(caret(c)), hold: true));
+        cursorKeys.add(SpriteKey(at, cursorAt(caret(c)), hold: true));
       }
     }
     sprites.add(
-      LyricsSprite(piece: LyricsPiece.cursor, keys: cursorKeys, blink: blink),
+      Sprite(piece: LyricsPiece.cursor, keys: cursorKeys, blink: blink),
     );
-    shots.add(LyricsShot(startUs, endUs, sprites));
+    shots.add(SpriteShot(startUs, endUs, sprites));
     page.add((piece: piece, top: top));
     rowsUsed += rows;
   }
-  return LyricsScene(shots);
+  return SpriteScene(shots);
 }
 
 /// When each letter of [line] is typed; null when the line has no word

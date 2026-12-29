@@ -1,15 +1,22 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:klipo_mobile/editor/application/lyrics_frame.dart';
 import 'package:klipo_mobile/editor/domain/clip_speed.dart';
-import 'package:klipo_mobile/editor/application/lyrics_scene.dart';
-import 'package:klipo_mobile/editor/application/lyrics_styles/lyrics_styles.dart';
 import 'package:klipo_mobile/editor/domain/overlay.dart';
 import 'package:klipo_mobile/editor/domain/project.dart';
 import 'package:klipo_mobile/editor/domain/structure_edits.dart';
+import 'package:klipo_mobile/features/lyrics/application/lyrics_caches.dart';
+import 'package:klipo_mobile/features/lyrics/application/lyrics_frame.dart';
+import 'package:klipo_mobile/features/lyrics/application/lyrics_piece.dart';
+import 'package:klipo_mobile/features/lyrics/application/styles/lyrics_styles.dart';
+import 'package:klipo_mobile/features/lyrics/domain/lyrics_content.dart';
+import 'package:klipo_mobile/overlays/sprite_scene.dart';
 
-import '../../helpers/clip_faker.dart';
+import '../../../helpers/cache_faker.dart';
+import '../../../helpers/clip_faker.dart';
 
 void main() {
+  late LyricsCaches caches;
+  setUp(() => caches = LyricsCaches.of(testCaches()));
+
   test('lyrics frames reveal by the coarser granularity and fade in', () {
     // Line 0 has word times (words 0.1 s apart), line 1 only a line time,
     // then a pause.
@@ -20,10 +27,10 @@ void main() {
           '[00:05.00]',
     );
     // What shows: each drawn piece with its opacity.
-    List<(int, double)>? shown(LyricsFrame? frame) =>
+    List<(int, double)>? shown(SpriteFrame? frame) =>
         frame?.sprites.map((s) => (s.piece, s.pose.alpha)).toList();
     List<(int, double)>? at(int songUs, {int? fragmentStartUs}) =>
-        shown(lyricsSceneOf(content, fragmentStartUs).frameAt(songUs));
+        shown(lyricsSceneOf(caches, content, fragmentStartUs).frameAt(songUs));
 
     final cases = <String, (int, List<(int, double)>?)>{
       'before the first line nothing shows': (900000, null),
@@ -71,7 +78,13 @@ void main() {
     );
     expect(
       shown(
-        lyricsFrameAt(overlay, overlay.content as LyricsContent, 6075000, []),
+        lyricsFrameAt(
+          caches,
+          overlay,
+          overlay.content as LyricsContent,
+          6075000,
+          [],
+        ),
       ),
       [(1, 0.5)],
       reason: 'timeline 6.075 s is song 3.075 s',
@@ -86,18 +99,22 @@ void main() {
       (-1000000, 1.0, 2075000),
       (0, 2.0, 1537500), // twice as fast: 3.075 s of song in 1.5375 s
     ]) {
-      final audio = fakeClip(id: 'song', sourceDurationUs: 20000000).copyWith(
+      final audio = fakeAudio(id: 'song', sourceDurationUs: 20000000).copyWith(
         timelineStartUs: audioStartUs,
         speed: ClipSpeed(base: speed),
       );
-      expect(shown(lyricsFrameAt(linkedOverlay, linked, timelineUs, [audio])), [
-        (1, 0.5),
-      ], reason: 'audio at $audioStartUs, ${speed}x');
+      expect(
+        shown(
+          lyricsFrameAt(caches, linkedOverlay, linked, timelineUs, [audio]),
+        ),
+        [(1, 0.5)],
+        reason: 'audio at $audioStartUs, ${speed}x',
+      );
     }
 
     // Split, its right part moved 2 s later: the lyrics follow that part
     // (song 3.075 s is in it), not a duplicate of the same song.
-    final whole = fakeClip(
+    final whole = fakeAudio(
       id: 'song',
       sourceUri: 'content://song',
       sourceDurationUs: 20000000,
@@ -111,7 +128,11 @@ void main() {
     final duplicate = whole.copyWith(id: 'copy', timelineStartUs: 8000000);
     expect(
       shown(
-        lyricsFrameAt(linkedOverlay, linked, 5075000, [left, duplicate, right]),
+        lyricsFrameAt(caches, linkedOverlay, linked, 5075000, [
+          left,
+          duplicate,
+          right,
+        ]),
       ),
       [(1, 0.5)],
       reason: 'split audio, right part moved',
@@ -131,6 +152,7 @@ void main() {
       expect(
         shown(
           lyricsFrameAt(
+            caches,
             kept,
             kept.content as LyricsContent,
             5075000,

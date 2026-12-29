@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:klipo_mobile/editor/domain/lrc_parser.dart';
-import 'package:klipo_mobile/editor/domain/lyrics.dart';
+import 'package:klipo_mobile/features/lyrics/domain/lrc_parser.dart';
+import 'package:klipo_mobile/features/lyrics/domain/lyric_line.dart';
 
 void main() {
   test('LRC lines and word times are read', () {

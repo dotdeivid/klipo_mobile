@@ -1,21 +1,31 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:klipo_mobile/editor/application/lyrics_layout.dart';
-import 'package:klipo_mobile/editor/application/lyrics_scene.dart';
-import 'package:klipo_mobile/editor/application/lyrics_styles/lyrics_styles.dart';
-import 'package:klipo_mobile/editor/domain/lyrics.dart';
-import 'package:klipo_mobile/editor/domain/overlay.dart';
+import 'package:klipo_mobile/features/lyrics/application/lyrics_caches.dart';
+import 'package:klipo_mobile/features/lyrics/application/lyrics_layout.dart';
+import 'package:klipo_mobile/features/lyrics/application/lyrics_piece.dart';
+import 'package:klipo_mobile/features/lyrics/application/styles/lyrics_styles.dart';
+import 'package:klipo_mobile/features/lyrics/domain/lyrics_content.dart';
+import 'package:klipo_mobile/features/lyrics/domain/lyrics_style.dart';
+import 'package:klipo_mobile/overlays/sprite_scene.dart';
+
+import '../../../helpers/cache_faker.dart';
 
 void main() {
+  late LyricsCaches caches;
+  setUp(() => caches = LyricsCaches.of(testCaches()));
+
   // Two word-timed lines, then one with only a line time.
   const lrc =
       '[00:01.00]<00:01.00>Uno <00:01.40>dos\n'
       '[00:03.00]<00:03.00>Tres <00:03.20>cuatro\n'
       '[00:05.00]Cinco seis\n';
 
-  LyricsFrame frame(LyricsStyle style, int songUs) =>
-      lyricsSceneOf(LyricsContent(lrc: lrc, style: style), 0).frameAt(songUs)!;
-  List<int> pieces(LyricsFrame f) => [for (final s in f.sprites) s.piece];
-  LyricsPose poseOf(LyricsFrame f, int piece) =>
+  SpriteFrame frame(LyricsStyle style, int songUs) => lyricsSceneOf(
+    caches,
+    LyricsContent(lrc: lrc, style: style),
+    0,
+  ).frameAt(songUs)!;
+  List<int> pieces(SpriteFrame f) => [for (final s in f.sprites) s.piece];
+  SpritePose poseOf(SpriteFrame f, int piece) =>
       f.sprites.firstWhere((s) => s.piece == piece).pose;
 
   test('typewriter types letters down the page behind a blinking cursor', () {
@@ -55,6 +65,7 @@ void main() {
 
     // Words sharing a start type one after another, never at once.
     final shared = lyricsSceneOf(
+      caches,
       LyricsContent(
         lrc: '[00:01.00]<00:01.00>ab <00:01.00>cd <00:02.00>x',
         style: style,
@@ -76,6 +87,7 @@ void main() {
         '[00:${(i + 1).toString().padLeft(2, '0')}.00]Fila $i',
     ].join('\n');
     final paged = lyricsSceneOf(
+      caches,
       LyricsContent(lrc: long, style: style),
       null,
     ).frameAt((LyricsLayout.typewriterRows + 1) * 1000000 + 500000)!;
@@ -87,7 +99,7 @@ void main() {
     // and smaller; mid-change the list is between both places.
     final rest = frame(LyricsStyle.teleprompter, 4000000);
     expect(pieces(rest), [0, 1, 2]);
-    expect(poseOf(rest, 1), const LyricsPose());
+    expect(poseOf(rest, 1), const SpritePose());
     expect(poseOf(rest, 0).cy, lessThan(0.5));
     expect(poseOf(rest, 2).cy, greaterThan(0.5));
     expect([poseOf(rest, 0).alpha, poseOf(rest, 0).sx], [0.5, 0.85]);

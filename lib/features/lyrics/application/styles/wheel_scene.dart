@@ -1,13 +1,13 @@
 import 'dart:math' as math;
 
+import '../../../../overlays/sprite_scene.dart';
 import '../lyrics_layout.dart';
-import '../lyrics_scene.dart';
 import 'scene_helpers.dart';
 
 /// Wheel: one centered line that rises slowly while it is sung. On the next
 /// line it turns like a wheel on a horizontal axis: the old line goes up,
 /// flattens and fades while the new one unfolds from below.
-LyricsScene wheelScene(LyricsLayout layout, int? fragmentStartUs) {
+SpriteScene wheelScene(LyricsLayout layout, int? fragmentStartUs) {
   final items = sungItems(layout.content.lines, fragmentStartUs);
   final box = layout.size;
   final times = changeTimes(items, _leadUs);
@@ -25,27 +25,27 @@ LyricsScene wheelScene(LyricsLayout layout, int? fragmentStartUs) {
       em /
       box.height;
 
-  final shots = <LyricsShot>[];
+  final shots = <SpriteShot>[];
   for (var k = 0; k < items.length; k++) {
     final startUs = times[k];
-    final endUs = k + 1 < items.length ? times[k + 1] : LyricsScene.openEndUs;
-    final rest = LyricsPose(cy: center / box.height);
+    final endUs = k + 1 < items.length ? times[k + 1] : SpriteScene.openEndUs;
+    final rest = SpritePose(cy: center / box.height);
     final riseEnd = restUs(k) + (_maxRise / _risePerSecond * 1e6).round();
     final rising = [
-      LyricsKey(restUs(k), rest),
-      LyricsKey(riseEnd, rest.copyWith(cy: rest.cy - risen(k, riseEnd))),
+      SpriteKey(restUs(k), rest),
+      SpriteKey(riseEnd, rest.copyWith(cy: rest.cy - risen(k, riseEnd))),
     ];
-    final sprites = <LyricsSprite>[];
+    final sprites = <Sprite>[];
     if (k == 0) {
-      sprites.add(LyricsSprite(piece: items[k].piece, keys: rising));
+      sprites.add(Sprite(piece: items[k].piece, keys: rising));
     } else {
       final fromCy = rest.cy - risen(k - 1, startUs);
       sprites.add(
-        LyricsSprite(
+        Sprite(
           piece: items[k - 1].piece,
           keys: sampledKeys(startUs, _turnUs, (t) {
             final e = easeInOut(t);
-            return LyricsPose(
+            return SpritePose(
               cy: fromCy - 0.7 * em / box.height * e,
               sx: lerp(1, 0.96, e),
               sy: lerp(1, 0.4, e),
@@ -55,12 +55,12 @@ LyricsScene wheelScene(LyricsLayout layout, int? fragmentStartUs) {
         ),
       );
       sprites.add(
-        LyricsSprite(
+        Sprite(
           piece: items[k].piece,
           keys: [
             ...sampledKeys(startUs, _turnUs, (t) {
               final e = easeInOut(t);
-              return LyricsPose(
+              return SpritePose(
                 cy: rest.cy + 1.7 * em / box.height * (1 - e),
                 sx: lerp(0.96, 1, e),
                 sy: lerp(0.4, 1, e),
@@ -72,9 +72,9 @@ LyricsScene wheelScene(LyricsLayout layout, int? fragmentStartUs) {
         ),
       );
     }
-    shots.add(LyricsShot(startUs, endUs, sprites));
+    shots.add(SpriteShot(startUs, endUs, sprites));
   }
-  return LyricsScene(shots);
+  return SpriteScene(shots);
 }
 
 const _leadUs = 250000;

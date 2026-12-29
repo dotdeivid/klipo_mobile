@@ -1,15 +1,19 @@
 import 'package:flutter/scheduler.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../editor/application/lyrics_layout.dart';
-import '../../editor/application/lyrics_scene.dart';
-import '../../editor/application/lyrics_styles/lyrics_styles.dart';
-import '../../editor/domain/lyrics.dart';
-import '../../editor/domain/overlay.dart';
+import '../../core/cache/cache_providers.dart';
+import '../../overlays/sprite_scene.dart';
+import 'application/lyrics_caches.dart';
+import 'application/lyrics_frame_painter.dart';
+import 'application/lyrics_layout.dart';
+import 'application/styles/lyrics_styles.dart';
+import 'domain/lyrics_content.dart';
+import 'domain/lyrics_style.dart';
 
 /// A short sample of lyrics in [style], looping on a dark square: the same
 /// scene and painter the editor uses, fitted to the space it gets.
-class LyricsStylePreview extends StatefulWidget {
+class LyricsStylePreview extends ConsumerStatefulWidget {
   const LyricsStylePreview({
     required this.style,
     this.animate = true,
@@ -50,14 +54,17 @@ class LyricsStylePreview extends StatefulWidget {
   );
 
   @override
-  State<LyricsStylePreview> createState() => _LyricsStylePreviewState();
+  ConsumerState<LyricsStylePreview> createState() => _LyricsStylePreviewState();
 }
 
-class _LyricsStylePreviewState extends State<LyricsStylePreview>
+class _LyricsStylePreviewState extends ConsumerState<LyricsStylePreview>
     with SingleTickerProviderStateMixin {
   late final LyricsContent _content = LyricsStylePreview.sample(widget.style);
-  late final LyricsScene _scene = lyricsSceneOf(_content, 0);
-  late final _frame = ValueNotifier<LyricsFrame?>(
+  late final LyricsCaches _caches = LyricsCaches.of(
+    ref.read(cacheScopeProvider),
+  );
+  late final SpriteScene _scene = lyricsSceneOf(_caches, _content, 0);
+  late final _frame = ValueNotifier<SpriteFrame?>(
     _scene.frameAt(LyricsStylePreview.restUs),
   );
   late final Ticker _ticker;
@@ -96,23 +103,25 @@ class _LyricsStylePreviewState extends State<LyricsStylePreview>
   Widget build(BuildContext context) => ColoredBox(
     color: const Color(0xFF111111),
     child: CustomPaint(
-      painter: _PreviewPainter(_content, _frame),
+      painter: _PreviewPainter(_content, _frame, _caches),
       size: Size.infinite,
     ),
   );
 }
 
 class _PreviewPainter extends CustomPainter {
-  _PreviewPainter(this.content, this.frame) : super(repaint: frame);
+  _PreviewPainter(this.content, this.frame, this.caches)
+    : super(repaint: frame);
 
   final LyricsContent content;
-  final ValueNotifier<LyricsFrame?> frame;
+  final LyricsCaches caches;
+  final ValueNotifier<SpriteFrame?> frame;
 
   @override
   void paint(Canvas canvas, Size size) {
     final shown = frame.value;
     if (shown == null) return;
-    final layout = LyricsLayout.of(content);
+    final layout = caches.layoutOf(content);
     const margin = 6.0;
     final box = layout.size;
     final focus = LyricsStylePreview.focusOf(content.style);
@@ -134,5 +143,6 @@ class _PreviewPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_PreviewPainter old) => old.content != content;
+  bool shouldRepaint(_PreviewPainter old) =>
+      old.content != content || old.caches != caches;
 }

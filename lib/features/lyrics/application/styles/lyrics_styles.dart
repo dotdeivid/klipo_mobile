@@ -1,8 +1,10 @@
-import '../../domain/lyrics.dart';
-import '../../domain/overlay.dart';
-import '../lyrics_frame.dart';
+import '../../../../overlays/sprite_scene.dart';
+import '../../domain/lyric_line.dart';
+import '../../domain/lyrics_content.dart';
+import '../../domain/lyrics_style.dart';
+import '../lyrics_animation.dart';
+import '../lyrics_caches.dart';
 import '../lyrics_layout.dart';
-import '../lyrics_scene.dart';
 import 'block_scene.dart';
 import 'teleprompter_scene.dart';
 import 'typewriter_scene.dart';
@@ -12,14 +14,14 @@ import 'wheel_scene.dart';
 /// [fragmentStartUs] (null: the whole song, without waiting dots). Built by
 /// its style and shared while the content and the line the fragment starts
 /// in stay, so trimming or sliding inside a sung line reuses it.
-LyricsScene lyricsSceneOf(LyricsContent content, int? fragmentStartUs) {
+SpriteScene lyricsSceneOf(
+  LyricsCaches caches,
+  LyricsContent content,
+  int? fragmentStartUs,
+) {
   final startUs = _sceneStart(content.lines, fragmentStartUs);
   final key = (content.lrc, content.style, content.font, startUs);
-  final hit = _cache.remove(key);
-  final scene = hit ?? _build(LyricsLayout.of(content), startUs);
-  _cache[key] = scene;
-  if (_cache.length > _cacheLimit) _cache.remove(_cache.keys.first);
-  return scene;
+  return caches.sceneFor(key, () => _build(caches.layoutOf(content), startUs));
 }
 
 /// The start that builds the same scene as [fragmentStartUs]: inside a
@@ -31,13 +33,10 @@ int? _sceneStart(List<LyricLine> lines, int? fragmentStartUs) {
   return index == null ? fragmentStartUs : lines[index].startUs;
 }
 
-LyricsScene _build(LyricsLayout layout, int? fragmentStartUs) =>
+SpriteScene _build(LyricsLayout layout, int? fragmentStartUs) =>
     switch (layout.content.style) {
       LyricsStyle.block => blockScene(layout, fragmentStartUs),
       LyricsStyle.typewriter => typewriterScene(layout, fragmentStartUs),
       LyricsStyle.teleprompter => teleprompterScene(layout, fragmentStartUs),
       LyricsStyle.wheel => wheelScene(layout, fragmentStartUs),
     };
-
-const _cacheLimit = 8;
-final _cache = <Object, LyricsScene>{};

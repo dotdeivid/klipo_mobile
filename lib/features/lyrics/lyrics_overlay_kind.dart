@@ -1,0 +1,99 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/features/overlay_kind.dart';
+import '../../editor/domain/overlay.dart';
+import '../../projects/data/overlay_content_codec.dart';
+import 'application/lyrics_caches.dart';
+import 'application/lyrics_frame.dart';
+import 'application/lyrics_frame_painter.dart';
+import 'domain/lyrics_content.dart';
+import 'domain/lyrics_style.dart';
+import 'export/lyrics_export.dart';
+import 'export/lyrics_piece_renderer.dart';
+
+/// How [LyricsContent] is saved: the `type: lyrics` overlays of the project
+/// files.
+final lyricsCodec = OverlayContentCodec<LyricsContent>(
+  type: 'lyrics',
+  decode: (json) => LyricsContent(
+    lrc: json['lrc'] as String,
+    style: LyricsStyle.values.firstWhere(
+      (style) => style.name == json['style'],
+      orElse: () => LyricsStyle.block,
+    ),
+    font: OverlayFont.values.firstWhere(
+      (font) => font.name == json['font'],
+      orElse: () => OverlayFont.sansSerif,
+    ),
+    sizeFraction: (json['sizeFraction'] as num).toDouble(),
+    color: json['color'] as int,
+    songOffsetUs: json['songOffsetUs'] as int,
+    audioId: json['audioId'] as String?,
+  ),
+  encode: (content) => {
+    'lrc': content.lrc,
+    'style': content.style.name,
+    'font': content.font.name,
+    'sizeFraction': content.sizeFraction,
+    'color': content.color,
+    'songOffsetUs': content.songOffsetUs,
+    'audioId': ?content.audioId,
+  },
+);
+
+/// What the core needs to save, measure, draw, label and export lyrics.
+final lyricsOverlayKind = OverlayKind<LyricsContent>(
+  codec: lyricsCodec,
+  icon: Icons.lyrics_outlined,
+  splitMessage: 'Mové el cursor dentro de la letra para dividirla.',
+  chipLabel: _chipLabel,
+  measure: (content, canvas, scale, caches) =>
+      LyricsCaches.of(caches)
+          .layoutOf(content)
+          .sizeAt(content.sizeFraction * canvas.height * scale),
+  preview: (context, args) => CustomPaint(
+    size: args.size,
+    painter: LyricsOverlayPainter(
+      args.content,
+      lyricsFrameAt(
+        LyricsCaches.of(args.caches),
+        args.overlay,
+        args.content,
+        args.positionUs,
+        args.audios,
+      ),
+      args.content.sizeFraction * args.canvas.height * args.scale,
+      LyricsCaches.of(args.caches),
+    ),
+  ),
+  export: (ref, args) async {
+    final content = args.content;
+    final fontSize = content.sizeFraction * args.canvasPx.height;
+    final scene = await lyricsSceneMessage(
+      args.caches,
+      args.overlay,
+      content,
+      fontSize,
+      ref.read(lyricsRendererProvider),
+      args.audios,
+    );
+    if (scene == null) return null;
+    return (
+      scene: scene,
+      baseWidthFraction:
+          LyricsCaches.of(args.caches)
+              .layoutOf(content)
+              .sizeAt(fontSize)
+              .width /
+          args.canvasPx.width,
+    );
+  },
+);
+
+/// "Letra" and its first sung line.
+String _chipLabel(LyricsContent content) {
+  for (final line in content.lines) {
+    if (line.text.isNotEmpty) return 'Letra · ${line.text}';
+  }
+  return 'Letra';
+}

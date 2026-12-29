@@ -1,13 +1,13 @@
 import 'dart:math' as math;
 
+import '../../../../overlays/sprite_scene.dart';
 import '../lyrics_layout.dart';
-import '../lyrics_scene.dart';
 import 'scene_helpers.dart';
 
 /// Teleprompter: a centered list of the previous, current and next line.
 /// The current one is full size; its neighbours smaller and dimmed. On each
 /// line the list rises, easing out, centered on the moment it is sung.
-LyricsScene teleprompterScene(LyricsLayout layout, int? fragmentStartUs) {
+SpriteScene teleprompterScene(LyricsLayout layout, int? fragmentStartUs) {
   final items = sungItems(layout.content.lines, fragmentStartUs);
   final box = layout.size;
   final times = changeTimes(items, _leadUs);
@@ -15,7 +15,7 @@ LyricsScene teleprompterScene(LyricsLayout layout, int? fragmentStartUs) {
   const gap = LyricsLayout.referenceFontSize * 0.2;
 
   /// Where item [j] sits, and how, while item [c] is the current one.
-  LyricsPose slot(int j, int c) {
+  SpritePose slot(int j, int c) {
     var y = box.height / 2;
     if (j < c) {
       var edge = y - height(c) / 2;
@@ -31,7 +31,7 @@ LyricsScene teleprompterScene(LyricsLayout layout, int? fragmentStartUs) {
       }
     }
     final distance = (j - c).abs();
-    return LyricsPose(
+    return SpritePose(
       cy: y / box.height,
       sx: distance == 0 ? 1 : _small,
       sy: distance == 0 ? 1 : _small,
@@ -43,15 +43,15 @@ LyricsScene teleprompterScene(LyricsLayout layout, int? fragmentStartUs) {
     );
   }
 
-  final shots = <LyricsShot>[];
+  final shots = <SpriteShot>[];
   for (var k = 0; k < items.length; k++) {
     final startUs = times[k];
-    final endUs = k + 1 < items.length ? times[k + 1] : LyricsScene.openEndUs;
-    final sprites = <LyricsSprite>[];
+    final endUs = k + 1 < items.length ? times[k + 1] : SpriteScene.openEndUs;
+    final sprites = <Sprite>[];
     for (var j = math.max(0, k - 2); j <= k + 1 && j < items.length; j++) {
       final to = slot(j, k);
       if (k == 0) {
-        if (to.alpha > 0) sprites.add(LyricsSprite.still(items[j].piece, to));
+        if (to.alpha > 0) sprites.add(Sprite.still(items[j].piece, to));
         continue;
       }
       final from = slot(j, k - 1);
@@ -62,12 +62,12 @@ LyricsScene teleprompterScene(LyricsLayout layout, int? fragmentStartUs) {
           ? 450000
           : _changeUs;
       sprites.add(
-        LyricsSprite(
+        Sprite(
           piece: items[j].piece,
           keys: sampledKeys(startUs, _changeUs, (t) {
             final moved = easeOut(t);
             final faded = easeOut(math.min(1, t * _changeUs / fadeUs));
-            return LyricsPose(
+            return SpritePose(
               cy: lerp(from.cy, to.cy, moved),
               sx: lerp(from.sx, to.sx, faded),
               sy: lerp(from.sy, to.sy, faded),
@@ -77,9 +77,9 @@ LyricsScene teleprompterScene(LyricsLayout layout, int? fragmentStartUs) {
         ),
       );
     }
-    shots.add(LyricsShot(startUs, endUs, sprites));
+    shots.add(SpriteShot(startUs, endUs, sprites));
   }
-  return LyricsScene(shots);
+  return SpriteScene(shots);
 }
 
 const _leadUs = 250000;

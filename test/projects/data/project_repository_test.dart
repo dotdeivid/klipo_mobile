@@ -48,7 +48,7 @@ void main() {
               outSpeed: 0.5,
             )
             .appendAudios([
-              fakeClip(id: 'm', sourceUri: 'content://m', name: 'Song'),
+              fakeAudio(id: 'm', sourceUri: 'content://m', name: 'Song'),
             ])
             .setVolume('m', 0.5)
             .setFades('m', fadeOutUs: 2000000)
@@ -173,7 +173,7 @@ void main() {
     );
 
     // Version 8 saves the speed a ramp in starts from; version 7 had none.
-    final resumed = Clip(
+    final resumed = VisualClip(
       id: 'r',
       sourceUri: 'u',
       sourceDurationUs: 10000000,
@@ -206,6 +206,31 @@ void main() {
       'clips': [v7Clip],
     });
     expect(v7.project.clips.single.speed.rampInStartSpeed, 1);
+
+    // Every kind of clip round-trips and keeps the file's shape: an audio also
+    // writes the visual keys older versions require, a clip writes no audio
+    // ones.
+    final allKinds = Project(
+      [fakeClip(id: 'v'), fakeClip(id: 'p', isImage: true)],
+      CanvasFormat.original,
+      false,
+      [fakeAudio(id: 'm', name: 'Song', timelineStartUs: 2000000)],
+    ).setFilter('v', 'warm').setAdjust('p', const ClipAdjust(contrast: 20));
+    final kinds = ProjectCodec.encode(
+      SavedProject(id: 'k', updatedAt: DateTime(2026), project: allKinds),
+    );
+    expect(ProjectCodec.decode(kinds).project, allKinds);
+    final clipKeys = [
+      for (final list in [kinds['clips'], kinds['audios']].cast<List>())
+        for (final clip in list) (clip as Map<String, Object?>).keys.toSet(),
+    ];
+    const shared = {
+      'id', 'sourceUri', 'sourceDurationUs', 'startUs', 'endUs', //
+      'limitStartUs', 'limitEndUs', 'volume', 'sourceAspectRatio', 'transform',
+    };
+    expect(clipKeys[0], {...shared, 'filter'});
+    expect(clipKeys[1], {...shared, 'image', 'adjust'});
+    expect(clipKeys[2], {...shared, 'name', 'timelineStartUs'});
 
     await repository.delete('new');
     expect((await repository.list()).map((p) => p.id), ['old', 'v1', 'v4']);

@@ -60,11 +60,25 @@ void main() {
         ),
       ],
       'audios': [
-        clip(
-          id: 'song',
-          // Slid before the start: what hangs before 0 is kept.
-          extra: {'name': 'song.mp3', 'timelineStartUs': -2000000},
-        ),
+        {
+          ...clip(
+            id: 'song',
+            // Slid before the start: what hangs before 0 is kept.
+            extra: {
+              'sourceAspectRatio': 16 / 9,
+              'name': 'song.mp3',
+              'timelineStartUs': -2000000,
+            },
+          ),
+          // An audio has no placement or aspect ratio; files keep writing the
+          // default ones.
+          'transform': {
+            'scale': 1.0,
+            'rotationDegrees': 0.0,
+            'offsetX': 0.0,
+            'offsetY': 0.0,
+          },
+        },
       ],
       'overlays': [
         {

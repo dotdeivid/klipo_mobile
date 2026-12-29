@@ -2,71 +2,21 @@ import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
 
-import '../domain/lyrics.dart';
-import '../domain/overlay.dart';
-import 'lyrics_scene.dart';
-
-/// How each style sets its text.
-enum _Case { upper, lower, asIs }
-
-class _Look {
-  const _Look({
-    required this.widthEms,
-    required this.textCase,
-    this.italic = false,
-    this.center = false,
-    this.emphasis = false,
-    this.byChar = false,
-    this.waiting = '…',
-  });
-
-  /// Width of the overlay's box in font sizes.
-  final double widthEms;
-  final _Case textCase;
-  final bool italic;
-  final bool center;
-
-  /// Rows of at most two words drawn larger (Block).
-  final bool emphasis;
-
-  /// Units are letters instead of words (Typewriter).
-  final bool byChar;
-  final String waiting;
-
-  static _Look of(LyricsStyle style) => switch (style) {
-    LyricsStyle.block => const _Look(
-      widthEms: 11,
-      textCase: _Case.upper,
-      emphasis: true,
-      waiting: '•••',
-    ),
-    LyricsStyle.typewriter => const _Look(
-      widthEms: 16,
-      textCase: _Case.lower,
-      byChar: true,
-    ),
-    LyricsStyle.teleprompter => const _Look(
-      widthEms: 11,
-      textCase: _Case.asIs,
-      center: true,
-    ),
-    LyricsStyle.wheel => const _Look(
-      widthEms: 11,
-      textCase: _Case.asIs,
-      italic: true,
-      center: true,
-    ),
-  };
-}
+import '../domain/lyric_line.dart';
+import '../domain/lyrics_content.dart';
+import '../domain/lyrics_style.dart';
+import 'lyrics_laid_out_piece.dart';
+import 'lyrics_look.dart';
+import 'lyrics_piece.dart';
 
 /// The pieces a lyrics overlay draws (see [LyricsPiece]), laid out once at
 /// [referenceFontSize] and drawn scaled, so rows wrap the same in the
 /// preview and in the PNGs the export renders. Each LRC line is a block of
 /// rows as wide as the box, filled word by word; each style decides the
-/// case, alignment and font (see [_Look]) and where the pieces go (see the
+/// case, alignment and font (see [LyricsLook]) and where the pieces go (see the
 /// scenes in lyrics_styles/). The box keeps one size for the whole song.
 class LyricsLayout {
-  LyricsLayout._(this.content) : _look = _Look.of(content.style) {
+  LyricsLayout(this.content) : _look = LyricsLook.of(content.style) {
     width = _look.widthEms * referenceFontSize;
     _lines = [
       for (final line in content.lines) _piece(_wordsOf(line), wholeLine: line),
@@ -74,7 +24,7 @@ class LyricsLayout {
     _waiting = _piece([_look.waiting]);
     final measure = _painter('M', referenceFontSize);
     rowHeight = measure.height;
-    _cursor = _Piece.fill(
+    _cursor = LaidOutPiece.fill(
       Size(measure.width * 0.6, rowHeight),
       Color(content.color),
     );
@@ -94,10 +44,10 @@ class LyricsLayout {
   static const typewriterRows = 12;
 
   final LyricsContent content;
-  final _Look _look;
-  late final List<_Piece> _lines;
-  late final _Piece _waiting;
-  late final _Piece _cursor;
+  final LyricsLook _look;
+  late final List<LaidOutPiece> _lines;
+  late final LaidOutPiece _waiting;
+  late final LaidOutPiece _cursor;
 
   /// Width of the box and of every line piece, at the reference size.
   late final double width;
@@ -156,7 +106,7 @@ class LyricsLayout {
   /// Paints [piece] with its top left at the origin, at the reference size.
   void paintPiece(Canvas canvas, int piece) => _pieceOf(piece).paint(canvas);
 
-  _Piece _pieceOf(int piece) => switch (piece) {
+  LaidOutPiece _pieceOf(int piece) => switch (piece) {
     LyricsPiece.waiting => _waiting,
     LyricsPiece.cursor => _cursor,
     _ => _lines[piece],
@@ -170,7 +120,7 @@ class LyricsLayout {
   /// [words] in rows up to the width; one unit per word, or per letter for
   /// Typewriter. A line revealed whole (see [LyricsStyle.shownFor]) and the
   /// waiting dots are one unit.
-  _Piece _piece(List<String> words, {LyricLine? wholeLine}) {
+  LaidOutPiece _piece(List<String> words, {LyricLine? wholeLine}) {
     const base = referenceFontSize;
     final cased = [for (final w in words) _cased(w)];
     final measure = _painter('', base);
@@ -191,7 +141,7 @@ class LyricsLayout {
     }
     measure.dispose();
 
-    final rows = <_Row>[];
+    final rows = <PieceRow>[];
     final wordRects = List.generate(cased.length, (_) => <Rect>[]);
     final charRects = <List<Rect>>[];
     final charWord = <int>[];
@@ -254,13 +204,13 @@ class LyricsLayout {
         }
         wordStarts.add(c);
       }
-      return _Piece(rows, charRects, wordStarts, size, carets);
+      return LaidOutPiece(rows, charRects, wordStarts, size, carets);
     }
     final byWord =
         wholeLine != null &&
         content.style.shownFor(wholeLine) == LyricsGranularity.word;
     if (!byWord) {
-      return _Piece(
+      return LaidOutPiece(
         rows,
         [
           [for (final unit in wordRects) ...unit],
@@ -270,7 +220,7 @@ class LyricsLayout {
         const [],
       );
     }
-    return _Piece(
+    return LaidOutPiece(
       rows,
       wordRects,
       [for (var i = 0; i <= cased.length; i++) i],
@@ -280,9 +230,9 @@ class LyricsLayout {
   }
 
   String _cased(String word) => switch (_look.textCase) {
-    _Case.upper => word.toUpperCase(),
-    _Case.lower => word.toLowerCase(),
-    _Case.asIs => word,
+    LyricsCase.upper => word.toUpperCase(),
+    LyricsCase.lower => word.toLowerCase(),
+    LyricsCase.asIs => word,
   };
 
   TextPainter _painter(
@@ -307,144 +257,10 @@ class LyricsLayout {
     ),
   );
 
-  static const _cacheLimit = 6;
-  static final _cache = <Object, LyricsLayout>{};
-
-  /// A shared layout of [content]; owned by the cache. Keyed by what changes
-  /// the drawing only, so moving or trimming the overlay reuses it.
-  static LyricsLayout of(LyricsContent content) {
-    final key = (content.lrc, content.style, content.font, content.color);
-    final hit = _cache.remove(key);
-    final layout = hit ?? LyricsLayout._(content);
-    _cache[key] = layout;
-    if (_cache.length > _cacheLimit) {
-      _cache.remove(_cache.keys.first)!._dispose();
-    }
-    return layout;
-  }
-
-  void _dispose() {
+  /// Releases the text painters; the layout is unusable after it.
+  void dispose() {
     for (final piece in [..._lines, _waiting]) {
       piece.dispose();
     }
   }
-}
-
-/// A row of a piece: its painter and its top left in the piece.
-typedef _Row = ({TextPainter painter, Offset offset});
-
-/// One laid out piece: its rows, its units (rects at the reference size, in
-/// piece coordinates) and, for letters, the caret after each one.
-class _Piece {
-  _Piece(this.rows, this.units, this.wordStarts, this.size, this.carets)
-    : _fill = null,
-      _color = null;
-
-  /// A filled rect of [cell] in [color] (the typewriter cursor).
-  _Piece.fill(Size cell, Color color)
-    : rows = const [],
-      units = const [],
-      wordStarts = const [0],
-      size = cell,
-      carets = const [],
-      _fill = Offset.zero & cell,
-      _color = color;
-
-  final List<_Row> rows;
-  final List<List<Rect>> units;
-  final List<int> wordStarts;
-  final Size size;
-  final List<Offset> carets;
-  final Rect? _fill;
-  final Color? _color;
-
-  Offset get start => rows.isEmpty ? Offset.zero : rows.first.offset;
-
-  void paint(Canvas canvas) {
-    final fill = _fill;
-    if (fill != null) {
-      canvas.drawRect(fill, Paint()..color = _color!);
-      return;
-    }
-    for (final row in rows) {
-      row.painter.paint(canvas, row.offset);
-    }
-  }
-
-  void dispose() {
-    for (final row in rows) {
-      row.painter.dispose();
-    }
-  }
-}
-
-/// Paints [frame] of a lyrics overlay at [fontSize] into its box; repaints
-/// only when what is shown changes.
-class LyricsOverlayPainter extends CustomPainter {
-  const LyricsOverlayPainter(this.content, this.frame, this.fontSize);
-
-  final LyricsContent content;
-  final LyricsFrame? frame;
-  final double fontSize;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final shown = frame;
-    if (shown == null) return;
-    paintLyricsFrame(canvas, LyricsLayout.of(content), shown, fontSize);
-  }
-
-  @override
-  bool shouldRepaint(LyricsOverlayPainter old) =>
-      old.frame != frame || old.content != content || old.fontSize != fontSize;
-}
-
-/// Paints [frame] at [fontSize] with the box's top left at the origin,
-/// clipped to the box (the export's bitmap is the box). The native
-/// compositor draws the same poses (LyricsBitmapOverlay.kt).
-void paintLyricsFrame(
-  Canvas canvas,
-  LyricsLayout layout,
-  LyricsFrame frame,
-  double fontSize,
-) {
-  final box = layout.size;
-  canvas.save();
-  canvas.scale(fontSize / LyricsLayout.referenceFontSize);
-  canvas.clipRect(Offset.zero & box);
-  for (final sprite in frame.sprites) {
-    final piece = layout.pieceSize(sprite.piece);
-    final pose = sprite.pose;
-    canvas.save();
-    canvas.translate(pose.cx * box.width, pose.cy * box.height);
-    canvas.scale(pose.sx, pose.sy);
-    canvas.translate(-piece.width / 2, -piece.height / 2);
-    var bounds = Offset.zero & piece;
-    if (sprite.clip.isNotEmpty) {
-      final clip = Path();
-      for (final r in sprite.clip) {
-        clip.addRect(
-          Rect.fromLTRB(
-            r.left * piece.width,
-            r.top * piece.height,
-            r.right * piece.width,
-            r.bottom * piece.height,
-          ),
-        );
-      }
-      canvas.clipPath(clip);
-      bounds = bounds.intersect(clip.getBounds());
-    }
-    // The fading layer covers only what shows (e.g. one word of a line).
-    if (pose.alpha < 1) {
-      canvas.saveLayer(
-        bounds,
-        Paint()..color = Color.fromRGBO(0, 0, 0, pose.alpha),
-      );
-    }
-    layout.paintPiece(canvas, sprite.piece);
-    if (pose.alpha < 1) canvas.restore();
-    canvas.restore();
-  }
-  canvas.restore();
 }

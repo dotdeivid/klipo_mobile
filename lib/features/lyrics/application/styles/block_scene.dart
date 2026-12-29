@@ -1,19 +1,20 @@
-import '../lyrics_frame.dart';
+import '../../../../overlays/sprite_scene.dart';
+import '../lyrics_animation.dart';
 import '../lyrics_layout.dart';
-import '../lyrics_scene.dart';
+import '../lyrics_piece.dart';
 
 /// Block: each line is a block of left-aligned rows centered in the box;
 /// its words (or the whole line) fade in, and it leaves with a hard cut.
 /// Pauses show nothing; the waiting dots stand until the first sung line.
-LyricsScene blockScene(LyricsLayout layout, int? fragmentStartUs) {
+SpriteScene blockScene(LyricsLayout layout, int? fragmentStartUs) {
   final lines = layout.content.lines;
-  final shots = <LyricsShot>[];
+  final shots = <SpriteShot>[];
   if (fragmentStartUs != null) {
     final first = LyricsAnimation.firstSungAfter(lines, fragmentStartUs);
     if (first != null && first > fragmentStartUs) {
       shots.add(
-        LyricsShot(fragmentStartUs, first, [
-          LyricsSprite.still(LyricsPiece.waiting, const LyricsPose()),
+        SpriteShot(fragmentStartUs, first, [
+          Sprite.still(LyricsPiece.waiting, const SpritePose()),
         ]),
       );
     }
@@ -27,21 +28,21 @@ LyricsScene blockScene(LyricsLayout layout, int? fragmentStartUs) {
     );
     final rects = layout.unitRects(i);
     shots.add(
-      LyricsShot(line.startUs, line.endUs ?? LyricsScene.openEndUs, [
+      SpriteShot(line.startUs, line.endUs ?? SpriteScene.openEndUs, [
         for (var u = 0; u < reveals.length && u < rects.length; u++)
-          LyricsSprite(
+          Sprite(
             piece: i,
             clip: rects[u],
             keys: [
-              LyricsKey(reveals[u].startUs, const LyricsPose(alpha: 0)),
-              LyricsKey(
+              SpriteKey(reveals[u].startUs, const SpritePose(alpha: 0)),
+              SpriteKey(
                 reveals[u].startUs + reveals[u].fadeUs,
-                const LyricsPose(),
+                const SpritePose(),
               ),
             ],
           ),
       ]),
     );
   }
-  return LyricsScene(shots);
+  return SpriteScene(shots);
 }

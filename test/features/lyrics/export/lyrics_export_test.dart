@@ -1,8 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:klipo_mobile/editor/application/lyrics_scene.dart';
-import 'package:klipo_mobile/editor/domain/lyrics.dart';
 import 'package:klipo_mobile/editor/domain/overlay.dart';
-import 'package:klipo_mobile/export/application/lyrics_export.dart';
+import 'package:klipo_mobile/features/lyrics/application/lyrics_piece.dart';
+import 'package:klipo_mobile/features/lyrics/domain/lyrics_content.dart';
+import 'package:klipo_mobile/features/lyrics/domain/lyrics_style.dart';
+import 'package:klipo_mobile/features/lyrics/export/lyrics_export.dart';
+
+import '../../../helpers/cache_faker.dart';
 
 void main() {
   test('the lyrics scene is sent in timeline time', () async {
@@ -23,14 +26,17 @@ void main() {
       durationUs: 4000000,
     );
     final rendered = <int>[];
-    final scene = (await lyricsSceneMessage(overlay, content, 40, (
-      c,
-      piece,
-      fontSize,
-    ) async {
-      rendered.add(piece);
-      return 'piece_$piece.png';
-    }, const []))!;
+    final scene = (await lyricsSceneMessage(
+      testCaches(),
+      overlay,
+      content,
+      40,
+      (c, piece, fontSize, png) async {
+        rendered.add(piece);
+        return 'piece_$piece.png';
+      },
+      const [],
+    ))!;
 
     expect(
       [for (final s in scene.shots) (s.startUs, s.endUs)],
@@ -59,19 +65,21 @@ void main() {
 
     // A typewriter cursor blinks; nothing in range sends no scene.
     final typed = await lyricsSceneMessage(
+      testCaches(),
       overlay,
       content.copyWith(style: LyricsStyle.typewriter),
       40,
-      (c, piece, f) async => '$piece',
+      (c, piece, f, png) async => '$piece',
       const [],
     );
     expect(typed!.shots.first.sprites.last.blinkPeriodUs, greaterThan(0));
     expect(typed.pieces, contains('${LyricsPiece.cursor}'));
     final empty = await lyricsSceneMessage(
+      testCaches(),
       overlay,
       content.copyWith(lrc: '[00:01.00]\n'),
       40,
-      (c, piece, f) async => '$piece',
+      (c, piece, f, png) async => '$piece',
       const [],
     );
     expect(empty, isNull);

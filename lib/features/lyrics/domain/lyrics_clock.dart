@@ -1,5 +1,6 @@
-import 'clip.dart';
-import 'overlay.dart';
+import '../../../editor/domain/clip.dart';
+import '../../../editor/domain/overlay.dart';
+import 'lyrics_content.dart';
 
 /// Maps the timeline to the song time of a lyrics overlay. Lyrics linked to
 /// an audio follow it: moving, sliding or splitting the audio keeps them in
@@ -11,7 +12,7 @@ class LyricsClock {
   factory LyricsClock.of(
     Overlay overlay,
     LyricsContent content,
-    List<Clip> audios,
+    List<AudioClip> audios,
   ) {
     for (final linked in audios) {
       if (linked.id != content.audioId) continue;
@@ -32,11 +33,11 @@ class LyricsClock {
   LyricsClock._(this._parts, this._offsetUs);
 
   /// The linked audio and the parts split from it.
-  final List<Clip> _parts;
+  final List<AudioClip> _parts;
 
   /// The audios the lyrics follow: the linked one and the parts split from
   /// it; empty without an audio.
-  List<Clip> get parts => List.unmodifiable(_parts);
+  List<AudioClip> get parts => List.unmodifiable(_parts);
 
   /// Song time minus timeline time, without an audio.
   final int _offsetUs;
@@ -69,7 +70,7 @@ class LyricsClock {
   }
 
   /// The part with the smallest [distance] (0 inside it); the first on a tie.
-  Clip _closest(int Function(Clip) distance) {
+  AudioClip _closest(int Function(AudioClip) distance) {
     var best = _parts.first;
     var bestDistance = distance(best);
     for (final part in _parts.skip(1)) {

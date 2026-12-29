@@ -1,4 +1,4 @@
-import 'lyrics.dart';
+import 'lyric_line.dart';
 
 /// Reads LRC lyrics: `[mm:ss.xx]` before each line (several tags repeat the
 /// line) and, in the extended format, `<mm:ss.xx>` before each word. An

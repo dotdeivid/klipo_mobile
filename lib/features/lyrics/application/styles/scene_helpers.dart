@@ -1,8 +1,9 @@
 import 'dart:math' as math;
 
-import '../../domain/lyrics.dart';
-import '../lyrics_frame.dart';
-import '../lyrics_scene.dart';
+import '../../../../overlays/sprite_scene.dart';
+import '../../domain/lyric_line.dart';
+import '../lyrics_animation.dart';
+import '../lyrics_piece.dart';
 
 /// One step of the sung sequence: a piece and when it starts (song time).
 typedef LyricsItem = ({int piece, int startUs});
@@ -48,14 +49,14 @@ List<int> changeTimes(List<LyricsItem> items, int leadUs) {
 /// Keys every sixth of [durationUs] from [startUs], with the pose [poseAt]
 /// gives at that fraction (0 to 1) of the way: a curve drawn as short
 /// straight moves, which both the preview and the export follow.
-List<LyricsKey> sampledKeys(
+List<SpriteKey> sampledKeys(
   int startUs,
   int durationUs,
-  LyricsPose Function(double t) poseAt, {
+  SpritePose Function(double t) poseAt, {
   int steps = 6,
 }) => [
   for (var s = 0; s <= steps; s++)
-    LyricsKey(startUs + durationUs * s ~/ steps, poseAt(s / steps)),
+    SpriteKey(startUs + durationUs * s ~/ steps, poseAt(s / steps)),
 ];
 
 /// Fast at first, slow at the end.
