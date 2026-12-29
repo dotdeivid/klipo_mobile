@@ -1,3 +1,4 @@
+import 'package:klipo_mobile/editor/domain/media_time.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/editor/domain/speed_curve.dart';
 import 'package:klipo_mobile/editor/presentation/timeline/timeline_row_move_gesture.dart';
@@ -52,11 +53,11 @@ void main() {
     for (final (finger, grab, points, start, snappedTo) in cases) {
       expect(
         RowMoveGesture.startAt(
-          fingerUs: finger,
-          grabUs: grab,
-          durationUs: 2000000,
-          snapPointsUs: points,
-          radiusUs: 100000,
+          fingerUs: TimelineUs(finger),
+          grabUs: TimelineUs(grab),
+          durationUs: TimelineUs(2000000),
+          snapPointsUs: [for (final p in points) TimelineUs(p)],
+          radiusUs: TimelineUs(100000),
         ),
         (startUs: start, snappedToUs: snappedTo),
         reason: 'finger $finger, points $points',
@@ -72,12 +73,12 @@ void main() {
     ]) {
       expect(
         RowMoveGesture.startAt(
-          fingerUs: finger,
-          grabUs: 1000000,
-          durationUs: 2000000,
-          snapPointsUs: points,
-          radiusUs: 1000000,
-          minStartUs: -1500000,
+          fingerUs: TimelineUs(finger),
+          grabUs: TimelineUs(1000000),
+          durationUs: TimelineUs(2000000),
+          snapPointsUs: [for (final p in points) TimelineUs(p)],
+          radiusUs: TimelineUs(1000000),
+          minStartUs: TimelineUs(-1500000),
         ).startUs,
         start,
         reason: 'hanging: finger $finger, points $points',
@@ -95,7 +96,11 @@ void main() {
       (5000000, true),
     ];
     for (final (point, expected) in locks) {
-      expect(g.lockOnto(point), expected, reason: 'point $point');
+      expect(
+        g.lockOnto(point == null ? null : TimelineUs(point)),
+        expected,
+        reason: 'point $point',
+      );
     }
   });
 
@@ -110,10 +115,14 @@ void main() {
       final g = TrimGesture()
         ..begin(
           focalX: 10,
-          baseEdgeUs: 1000000,
-          curve: SpeedCurve(sourceSpanUs: 5000000, speed: speed),
+          baseEdge: const SourceUs(1000000),
+          curve: SpeedCurve(sourceSpan: const SourceUs(5000000), speed: speed),
         );
-      expect(g.edgeUsAt(10 + dx, 1e-3), expected, reason: 'speed $speed');
+      expect(
+        g.sourceEdgeAt(10 + dx, 1e-3).us,
+        expected,
+        reason: 'speed $speed',
+      );
     }
   });
 }
