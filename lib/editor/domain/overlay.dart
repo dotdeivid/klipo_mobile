@@ -200,6 +200,18 @@ class LyricsContent extends OverlayContent {
   LyricsContent advancedBy(int deltaUs) =>
       copyWith(songOffsetUs: songOffsetUs + deltaUs);
 
+  /// These lyrics no longer following an audio, starting at song time
+  /// [songOffsetUs] where the overlay starts.
+  LyricsContent unlinked(int songOffsetUs) => LyricsContent._sameLrc(
+    this,
+    style: style,
+    font: font,
+    sizeFraction: sizeFraction,
+    color: color,
+    songOffsetUs: songOffsetUs,
+    audioId: null,
+  );
+
   LyricsContent copyWith({
     String? lrc,
     LyricsStyle? style,

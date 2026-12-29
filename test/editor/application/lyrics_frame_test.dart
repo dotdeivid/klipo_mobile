@@ -4,6 +4,8 @@ import 'package:klipo_mobile/editor/domain/clip_speed.dart';
 import 'package:klipo_mobile/editor/application/lyrics_scene.dart';
 import 'package:klipo_mobile/editor/application/lyrics_styles/lyrics_styles.dart';
 import 'package:klipo_mobile/editor/domain/overlay.dart';
+import 'package:klipo_mobile/editor/domain/project.dart';
+import 'package:klipo_mobile/editor/domain/structure_edits.dart';
 
 import '../../helpers/clip_faker.dart';
 
@@ -114,5 +116,30 @@ void main() {
       [(1, 0.5)],
       reason: 'split audio, right part moved',
     );
+
+    // Its audio removed, the lyrics stay at the song time they had: they
+    // follow the part split from it if any, else their own offset.
+    final video = fakeClip(id: 'v', sourceDurationUs: 20000000);
+    for (final (name, audios, removed) in [
+      ('moved audio', [whole.copyWith(timelineStartUs: 2000000)], 'song'),
+      ('split audio', [left, right], 'song'),
+    ]) {
+      final edited = Project([video])
+          .copyWith(audios: audios, overlays: [linkedOverlay])
+          .remove(removed);
+      final kept = edited.overlays.single;
+      expect(
+        shown(
+          lyricsFrameAt(
+            kept,
+            kept.content as LyricsContent,
+            5075000,
+            edited.audios,
+          ),
+        ),
+        [(1, 0.5)],
+        reason: '$name removed',
+      );
+    }
   });
 }

@@ -34,6 +34,10 @@ class LyricsClock {
   /// The linked audio and the parts split from it.
   final List<Clip> _parts;
 
+  /// The audios the lyrics follow: the linked one and the parts split from
+  /// it; empty without an audio.
+  List<Clip> get parts => List.unmodifiable(_parts);
+
   /// Song time minus timeline time, without an audio.
   final int _offsetUs;
 
