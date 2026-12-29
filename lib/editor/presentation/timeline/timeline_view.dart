@@ -489,7 +489,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
         Positioned(
           left:
               stripLeftPx +
-              _layout.totalWidthPx +
+              _layout.videoEndPx +
               TimelineMetrics.addButtonGapPx,
           top: TimelineMetrics.stripTop,
           width:

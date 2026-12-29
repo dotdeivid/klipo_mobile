@@ -7,7 +7,8 @@ import 'project.dart';
 /// Shortest overlay an edit may produce.
 const minOverlayDurationUs = 100000;
 
-/// Length a new overlay gets, shortened to fit the rest of the video.
+/// Length a new overlay gets wherever it starts; what passes the video's end
+/// is shown dimmed and not exported.
 const defaultOverlayDurationUs = 3000000;
 
 /// Edits of the overlays. Each returns a new [Project], or the same
@@ -24,9 +25,8 @@ extension OverlayEdits on Project {
   }
 
   /// Adds an overlay at [startUs] (clamped to 0), on top of the others. It
-  /// lasts [durationUs] or, by default, 3 s: cut to the end of the video
-  /// when it starts over it (never under [minOverlayDurationUs]), whole when
-  /// it starts past it.
+  /// lasts [durationUs] or, by default, [defaultOverlayDurationUs], even
+  /// near or past the video's end.
   Project addOverlay(
     OverlayContent content, {
     required int startUs,
@@ -35,14 +35,7 @@ extension OverlayEdits on Project {
     String Function() newId = newClipId,
   }) {
     final start = math.max(0, startUs);
-    final length =
-        durationUs ??
-        (start >= this.durationUs
-            ? defaultOverlayDurationUs
-            : math.min(
-                defaultOverlayDurationUs,
-                math.max(minOverlayDurationUs, this.durationUs - start),
-              ));
+    final length = durationUs ?? defaultOverlayDurationUs;
     return copyWith(
       overlays: [
         ...overlays,
