@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:klipo_mobile/editor/application/lyrics_frame.dart';
 import 'package:klipo_mobile/editor/application/overlay_text_layout.dart';
 import 'package:klipo_mobile/editor/domain/overlay.dart';
 import 'package:klipo_mobile/export/application/overlay_renderer.dart';
@@ -65,6 +66,21 @@ void main() {
         ),
         throwsArgumentError,
       );
+    });
+  });
+
+  testWidgets('renderLyricsLinePng writes one file per line', (tester) async {
+    final folder = Directory.systemTemp.createTempSync('klipo_lyrics_test');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final content = LyricsContent(lrc: '[00:01.00] Uno dos\n[00:02.00] Tres\n');
+
+    await tester.runAsync(() async {
+      final paths = [
+        for (final line in [LyricsFrame.waitingIndex, 0, 1])
+          await renderLyricsLinePng(content, line, 40, directory: folder),
+      ];
+      // The waiting dots and each line never share (and overwrite) a file.
+      expect(paths.toSet(), hasLength(3));
     });
   });
 }

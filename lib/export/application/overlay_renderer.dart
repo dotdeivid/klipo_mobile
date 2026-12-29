@@ -122,12 +122,14 @@ Future<String> renderLyricsLinePng(
   final recorder = ui.PictureRecorder();
   final canvas = ui.Canvas(recorder);
   layout.paintLine(canvas, lineIndex, fontSize * scale);
-  final key = Object.hash(content, lineIndex, fontSize);
+  // The line goes in the name as is: hashing it with the rest can collide.
+  final key = Object.hash(content, fontSize).toUnsigned(32);
+  final line = lineIndex < 0 ? 'waiting' : '$lineIndex';
   return _writePng(
     recorder.endRecording(),
     (size.width * scale).ceil(),
     (size.height * scale).ceil(),
-    'lyrics_${key.toUnsigned(32)}',
+    'lyrics_${key}_$line',
     directory,
   );
 }

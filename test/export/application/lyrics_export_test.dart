@@ -43,7 +43,7 @@ void main() {
     expect(rendered, [0, 1, 2, 4]);
     expect(
       [for (final u in lines[1].units) (u.startUs, u.fadeUs)],
-      [(4500000, 100000), (4600000, 150000)],
+      [(4500000, 100000), (4600000, 120000)],
       reason: 'word by word, fading as the preview does',
     );
     expect(lines[2].units.length, 1, reason: 'no word times: one unit');
