@@ -1,8 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:klipo_mobile/core/features/feature_flags.dart';
-import 'package:klipo_mobile/core/features/feature_registry.dart';
-import 'package:klipo_mobile/core/features/klipo_feature.dart';
+import 'package:klipo_mobile/editor/presentation/builtin_tools.dart'
+    show builtinEditorFeature;
+import 'package:klipo_mobile/core/features/ui/feature_flags.dart';
+import 'package:klipo_mobile/core/features/ui/feature_registry.dart';
+import 'package:klipo_mobile/core/features/ui/klipo_feature.dart';
 import 'package:klipo_mobile/editor/application/editor_controller.dart';
 import 'package:klipo_mobile/editor/domain/project.dart';
 import 'package:klipo_mobile/editor/presentation/widgets/edit_toolbar.dart';
@@ -50,7 +52,9 @@ void main() {
     Future<void> pump(List<KlipoFeature> enabled, {bool select = false}) async {
       final container = ProviderContainer(
         overrides: [
-          featureRegistryProvider.overrideWithValue(FeatureRegistry(enabled)),
+          featureRegistryProvider.overrideWithValue(
+            FeatureRegistry([builtinEditorFeature, ...enabled]),
+          ),
         ],
       );
       addTearDown(container.dispose);
