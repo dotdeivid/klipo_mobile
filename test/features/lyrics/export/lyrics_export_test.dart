@@ -1,3 +1,4 @@
+import 'package:klipo_mobile/editor/domain/media_time.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/editor/domain/overlay.dart';
 import 'package:klipo_mobile/features/lyrics/application/lyrics_piece.dart';
@@ -22,21 +23,19 @@ void main() {
     final overlay = Overlay(
       id: 'l',
       content: content,
-      startUs: 4000000,
-      durationUs: 4000000,
+      startUs: TimelineUs(4000000),
+      durationUs: TimelineUs(4000000),
     );
     final rendered = <int>[];
-    final scene = (await lyricsSceneMessage(
-      testCaches(),
-      overlay,
-      content,
-      40,
-      (c, piece, fontSize, png) async {
-        rendered.add(piece);
-        return 'piece_$piece.png';
-      },
-      const [],
-    ))!;
+    final scene = (await lyricsSceneExport(testCaches(), overlay, content, 40, (
+      c,
+      piece,
+      fontSize,
+      png,
+    ) async {
+      rendered.add(piece);
+      return 'piece_$piece.png';
+    }, const []))!;
 
     expect(
       [for (final s in scene.shots) (s.startUs, s.endUs)],
@@ -64,7 +63,7 @@ void main() {
     }
 
     // A typewriter cursor blinks; nothing in range sends no scene.
-    final typed = await lyricsSceneMessage(
+    final typed = await lyricsSceneExport(
       testCaches(),
       overlay,
       content.copyWith(style: LyricsStyle.typewriter),
@@ -74,7 +73,7 @@ void main() {
     );
     expect(typed!.shots.first.sprites.last.blinkPeriodUs, greaterThan(0));
     expect(typed.pieces, contains('${LyricsPiece.cursor}'));
-    final empty = await lyricsSceneMessage(
+    final empty = await lyricsSceneExport(
       testCaches(),
       overlay,
       content.copyWith(lrc: '[00:01.00]\n'),

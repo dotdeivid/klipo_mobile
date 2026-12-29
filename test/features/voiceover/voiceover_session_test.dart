@@ -64,10 +64,10 @@ class _Playback implements VoiceoverPlayback {
   final ended = StreamController<void>.broadcast(sync: true);
 
   @override
-  int positionUs = 2000000;
+  TimelineUs positionUs = const TimelineUs(2000000);
 
   @override
-  int videoEndUs = 10000000;
+  TimelineUs videoEndUs = const TimelineUs(10000000);
 
   @override
   Stream<void> get stopped => ended.stream;
@@ -94,7 +94,7 @@ void main() {
     final clock = _Clock();
     late _Playback playback;
     late _Recorder recorder;
-    final added = <(AudioClip, int)>[];
+    final added = <(AudioClip, TimelineUs)>[];
 
     VoiceoverSession build({
       _Mic? mic,
