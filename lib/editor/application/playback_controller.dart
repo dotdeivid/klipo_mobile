@@ -2,15 +2,20 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../export/application/export_controller.dart';
 import '../../export/domain/export_failure.dart';
 import '../../engine/engine_providers.dart';
-import '../domain/clip_adjust.dart';
+import '../domain/media_time.dart';
 import '../domain/project.dart';
 import '../domain/project_edits.dart';
 import 'editor_controller.dart';
+import 'overlay_gesture_controller.dart';
 import 'playback_command_queue.dart';
 import 'playback_plan.dart';
 import 'playback_state.dart';
+import 'preview_diff_applier.dart';
+import 'seek_coalescer.dart';
+import 'slider_preview_session.dart';
 import 'trim_preview_session.dart';
 
 export 'playback_state.dart';
@@ -28,30 +33,26 @@ class PlaybackController extends Notifier<PlaybackViewState> {
     onFailure: _onFailure,
   );
   final _trim = TrimPreviewSession();
+  final _seeks = SeekCoalescer();
+  late final _slider = SliderPreviewSession(
+    isActive: () => ref.mounted,
+    onReload: _reloadWith,
+  );
 
-  /// Plan of the playlist currently loaded in the native player. Updated when
-  /// the queued load runs, so seeks and reports always use the right items.
-  PlaybackPlan _loadedPlan = PlaybackPlan(const []);
+  /// What the latest load or live change requested, which may still be
+  /// queued. Edits are compared against it, so a new edit never re-sends what
+  /// the player is already going to have.
+  PreviewSnapshot _requested = PreviewSnapshot(PlaybackPlan(const []));
 
-  /// Plan of the latest load requested, which may still be queued.
-  PlaybackPlan _requestedPlan = PlaybackPlan(const []);
+  /// What the player holds, updated when the queued call runs, so seeks and
+  /// reports always use the right items.
+  PreviewSnapshot _loaded = PreviewSnapshot(PlaybackPlan(const []));
 
-  /// Video mute last sent to the player; it outlives loads.
-  bool _requestedMuted = false;
+  /// Video mute last sent to the player; it outlives loads, so a load only
+  /// resends it when it differs.
+  bool _nativeMuted = false;
 
-  // Latest pending seek: a timeline position, or an explicit item location.
-  int? _pendingTimelineUs;
-  ClipLocation? _pendingLocation;
-  bool _seekQueued = false;
   bool _scrubbing = false;
-
-  /// Latest edited project waiting for a throttled reload while a slider
-  /// that changes timing is dragged; the latest edit wins.
-  Project? _pendingReload;
-  Timer? _reloadCooldown;
-
-  /// Shortest time between two reloads of a dragged slider.
-  static const _reloadGap = Duration(milliseconds: 250);
 
   PlaybackEngine get _engine => ref.read(playbackEngineProvider);
 
@@ -63,13 +64,19 @@ class PlaybackController extends Notifier<PlaybackViewState> {
       ..add(engine.videoSizes.listen(_onVideoSize))
       ..add(engine.failures.listen(_onFailure));
     ref.onDispose(() {
-      _reloadCooldown?.cancel();
+      _slider.dispose();
       for (final subscription in _subscriptions) {
         subscription.cancel();
       }
       engine.disposePreview().ignore();
     });
     ref.listen(editorProvider, _onEditorChanged);
+    // The preview stops by itself when an overlay is being moved and while
+    // an export runs; it comes back (decoders freed) when the export ends.
+    ref.listen(overlayGestureProvider, (previous, next) {
+      if (previous == null && next != null) pause();
+    });
+    ref.listen(exportProvider, _onExportChanged);
     _start();
     return const PlaybackViewState();
   }
@@ -84,8 +91,8 @@ class PlaybackController extends Notifier<PlaybackViewState> {
   /// Prepares the preview again at the current position, e.g. after an
   /// export freed its decoders.
   void reload() {
-    final int positionUs = ref.read(playbackPositionProvider);
-    _load(PlaybackPlan.of(ref.read(editorProvider).project), positionUs);
+    final positionUs = ref.read(playbackPositionProvider);
+    _load(_snapshotOf(ref.read(editorProvider).project), positionUs);
   }
 
   /// Starts a user drag over the timeline: pauses and enables scrubbing.
@@ -98,16 +105,57 @@ class PlaybackController extends Notifier<PlaybackViewState> {
   }
 
   /// Moves the preview to the timeline [positionUs].
-  void scrubTo(int positionUs) {
+  void scrubTo(TimelineUs positionUs) {
     ref.read(playbackPositionProvider.notifier).set(positionUs);
-    _pendingTimelineUs = positionUs;
-    _pendingLocation = null;
-    _scheduleSeek();
+    if (_seeks.toTimeline(positionUs)) _enqueue(_runSeek);
   }
 
   void endScrub() {
     _scrubbing = false;
     _enqueue(() => _engine.setScrubbing(false));
+  }
+
+  /// Plays [edited], a draft of the editor's project, without editing it, so
+  /// a slider is seen and heard while dragged. What does not change the
+  /// playlist (filters, adjustments, fades, spans, volumes) is pushed live;
+  /// a timing change (speed, ramps) reloads the player, at most once per
+  /// [sliderReloadGap] with the latest draft, on the same clip.
+  /// [restorePreview] undoes it.
+  void previewProject(Project edited) {
+    final editor = ref.read(editorProvider);
+    if (editor.trim != null) return;
+    final plan = PlaybackPlan.of(edited);
+    _slider.anchor(editor.project, plan, ref.read(playbackPositionProvider));
+    final next = _requested.copyWith(
+      plan: plan,
+      muted: edited.videoMuted,
+      canvasRatio: edited.canvasAspectRatio,
+    );
+    final change = PreviewDiffApplier.apply(
+      _requested,
+      next,
+      onLive: () => _pushLive(next),
+      onReload: () => _slider.requestReload(edited),
+    );
+    // Back on the loaded playlist: a waiting reload no longer applies.
+    if (change != PreviewChange.reload) _slider.discardPending();
+  }
+
+  /// Plays the editor's project, undoing [previewProject].
+  void restorePreview() => previewProject(ref.read(editorProvider).project);
+
+  /// Silences the whole preview (video and audios) without editing the
+  /// project, e.g. while the microphone records. [restorePreview] undoes it.
+  void silencePreview() =>
+      _pushLive(_requested.copyWith(plan: _requested.plan.silenced()));
+
+  void _onExportChanged(ExportState? previous, ExportState next) {
+    final wasRunning = previous is ExportRunning;
+    if (!wasRunning && next is ExportRunning) {
+      pause();
+    } else if (wasRunning && next is! ExportRunning) {
+      reload();
+    }
   }
 
   void _onEditorChanged(EditorState? previous, EditorState next) {
@@ -126,35 +174,30 @@ class PlaybackController extends Notifier<PlaybackViewState> {
     } else if (previousTrim != null ||
         !identical(previous?.project, next.project)) {
       // A committed project replaces any slider preview still waiting.
-      _pendingReload = null;
-      final int currentUs = ref.read(playbackPositionProvider);
+      _slider.discardPending();
+      final currentUs = ref.read(playbackPositionProvider);
       var targetUs = next.focusUs ?? currentUs;
       if (previousTrim != null) {
         endScrub();
         targetUs = _trim.finish(next.project) ?? targetUs;
       }
-      final positionUs = targetUs.clamp(0, next.project.timelineEndUs);
-      final plan = PlaybackPlan.of(next.project);
-      final muted = next.project.videoMuted;
-      // The engine composes on the canvas: a new shape needs a reload.
-      final sameCanvas =
-          previous?.project.canvasAspectRatio == next.project.canvasAspectRatio;
-      if (sameCanvas && plan.sameRangesAs(_requestedPlan)) {
-        // Same playlist (e.g. a clip was only moved on the canvas, or only
-        // the sound changed): keep the player as is, at most move the
-        // playhead and change the volumes.
-        if (!plan.sameFiltersAs(_requestedPlan)) _setFilters(plan);
-        if (!plan.sameAdjustsAs(_requestedPlan)) _setAdjusts(plan);
-        if (!plan.sameFadesAs(_requestedPlan)) _setFades(plan);
-        if (!plan.sameSpansAs(_requestedPlan)) _setSpans(plan);
-        if (!plan.sameItemsAs(_requestedPlan) || muted != _requestedMuted) {
-          _setVolumes(plan, muted);
-        }
-        if (positionUs != currentUs) scrubTo(positionUs);
-        return;
+      final positionUs = targetUs.clamp(
+        TimelineUs.zero,
+        next.project.timelineEndUs,
+      );
+      final target = _snapshotOf(next.project);
+      // Same playlist (e.g. a clip was only moved on the canvas, or only the
+      // sound changed): the player stays as is, at most it changes the live
+      // values and the playhead moves.
+      final change = PreviewDiffApplier.apply(
+        _requested,
+        target,
+        onLive: () => _pushLive(target),
+        onReload: () => _load(target, positionUs),
+      );
+      if (change != PreviewChange.reload && positionUs != currentUs) {
+        scrubTo(positionUs);
       }
-      if (muted != _requestedMuted) _setVolumes(_requestedPlan, muted);
-      _load(plan, positionUs);
     }
   }
 
@@ -165,235 +208,103 @@ class PlaybackController extends Notifier<PlaybackViewState> {
       await _engine.pause();
       await _engine.setScrubbing(true);
     });
-    _load(preview.plan, null, location: preview.location);
+    _load(
+      _requested.copyWith(
+        plan: preview.plan,
+        canvasRatio: trim.base.canvasAspectRatio,
+      ),
+      null,
+      location: preview.location,
+    );
   }
 
   void _showTrimEdge(TrimSession trim, Project draft) {
-    _pendingLocation = _trim.edgeLocation(trim, draft);
-    _pendingTimelineUs = null;
-    _scheduleSeek();
+    if (_seeks.toLocation(_trim.edgeLocation(trim, draft))) {
+      _enqueue(_runSeek);
+    }
   }
 
-  /// Loads [plan] at the timeline [positionUs], or at an explicit [location].
-  void _load(PlaybackPlan plan, int? positionUs, {ClipLocation? location}) {
+  /// How the player should hold [project]: its playlist, the video mute and
+  /// the canvas shape, all read now, not when the queued call runs.
+  PreviewSnapshot _snapshotOf(Project project) => PreviewSnapshot(
+    PlaybackPlan.of(project),
+    muted: project.videoMuted,
+    canvasRatio: project.canvasAspectRatio,
+  );
+
+  /// Reloads with the slider draft [project], keeping on the playhead the
+  /// frame that was there in the editor's project ([point], where the draft
+  /// puts it, e.g. sooner once sped up), never the draft's own position,
+  /// which only exists while previewing.
+  void _reloadWith(Project project, SourcePoint? point) {
+    final positionUs =
+        (point == null ? null : project.positionOf(point)) ??
+        ref.read(playbackPositionProvider);
+    _load(_snapshotOf(project), positionUs);
+  }
+
+  /// Loads [snapshot] at the timeline [positionUs], or at an explicit
+  /// [location].
+  void _load(
+    PreviewSnapshot snapshot,
+    TimelineUs? positionUs, {
+    ClipLocation? location,
+  }) {
     if (positionUs != null) {
       ref.read(playbackPositionProvider.notifier).set(positionUs);
     }
-    final target = location ?? plan.locate(positionUs ?? 0);
+    final plan = snapshot.plan;
+    final target = location ?? plan.locate(positionUs ?? TimelineUs.zero);
     if (target == null) return;
-    _requestedPlan = plan;
+    _requested = snapshot;
     // Seeks requested for the previous playlist no longer apply.
-    _pendingTimelineUs = null;
-    _pendingLocation = null;
+    _seeks.clear();
     final generation = _queue.nextGeneration();
     _enqueue(() async {
       // A later playlist is already waiting: loading this one is wasted work.
       if (!_queue.isLatest(generation)) return;
-      _loadedPlan = plan;
-      return _engine.setClips(
-        _toMessages(plan.items),
-        audios: _toMessages(plan.audioItems),
+      _loaded = snapshot;
+      await _engine.setClips(
+        plan.items,
+        audios: plan.audioItems,
         clipIndex: target.clipIndex,
-        positionInClipUs: target.offsetUs,
-        canvasAspectRatio: ref.read(editorProvider).project.canvasAspectRatio,
+        positionInClip: target.offsetUs,
+        canvasAspectRatio: snapshot.canvasRatio,
       );
+      // The mute outlives loads; a change of it that was queued behind this
+      // load, and so skipped, is sent here.
+      if (snapshot.muted != _nativeMuted) await _sendLive(snapshot);
     });
   }
 
-  /// Plays clip or audio [clipId] at [volume] without editing the project,
-  /// so a volume slider is heard while it is dragged.
-  void previewVolume(String clipId, double volume) => previewProject(
-    ref.read(editorProvider).project.setVolume(clipId, volume),
-  );
-
-  /// Plays clip [clipId] (every clip when null) with [adjust] without editing
-  /// the project, so the sliders of the color adjustments are seen while
-  /// dragged. [restoreAdjust] undoes it.
-  void previewAdjust(String? clipId, ClipAdjust adjust) {
-    final project = ref.read(editorProvider).project;
-    previewProject(
-      clipId == null
-          ? project.setAdjustOfAll(adjust)
-          : project.setAdjust(clipId, adjust),
-    );
-  }
-
-  /// Plays with the adjustments the project has, undoing [previewAdjust].
-  void restoreAdjust() => restorePreview();
-
-  /// Plays [edited], a draft of the editor's project, without editing it, so
-  /// a slider is seen and heard while dragged. What does not change the
-  /// playlist (filters, adjustments, fades, spans, volumes) is pushed live;
-  /// a timing change (speed, ramps) reloads the player, at most once per
-  /// [_reloadGap] with the latest draft, on the same clip. [restorePreview]
-  /// undoes it.
-  void previewProject(Project edited) {
-    if (ref.read(editorProvider).trim != null) return;
-    final plan = PlaybackPlan.of(edited);
-    _anchorPreview(plan);
-    final muted = edited.videoMuted;
-    if (!plan.sameRangesAs(_requestedPlan)) {
-      _pendingReload = edited;
-      if (!(_reloadCooldown?.isActive ?? false)) _flushReload();
-      return;
-    }
-    // Back to the loaded playlist: a waiting reload no longer applies.
-    _pendingReload = null;
-    if (!plan.sameFiltersAs(_requestedPlan)) _setFilters(plan);
-    if (!plan.sameAdjustsAs(_requestedPlan)) _setAdjusts(plan);
-    if (!plan.sameFadesAs(_requestedPlan)) _setFades(plan);
-    if (!plan.sameSpansAs(_requestedPlan)) _setSpans(plan);
-    if (!plan.sameItemsAs(_requestedPlan) || muted != _requestedMuted) {
-      _setVolumes(plan, muted);
-    }
-  }
-
-  /// The frame under the playhead in [_PreviewAnchor.base], the editor's
-  /// project the drafts of [previewProject] come from.
-  _PreviewAnchor? _preview;
-
-  /// Anchors the drafts that change the timing ([plan] differs from the
-  /// editor's project in its ranges) to the frame under the playhead; one
-  /// that does not lets the playhead move freely again.
-  void _anchorPreview(PlaybackPlan plan) {
-    final base = ref.read(editorProvider).project;
-    if (plan.sameRangesAs(PlaybackPlan.of(base))) {
-      _preview = null;
-      return;
-    }
-    if (identical(_preview?.base, base)) return;
-    _preview = (
-      base: base,
-      point: base.sourceAt(ref.read(playbackPositionProvider)),
-    );
-  }
-
-  /// Plays the editor's project, undoing [previewProject].
-  void restorePreview() => previewProject(ref.read(editorProvider).project);
-
-  void _flushReload() {
-    final project = _pendingReload;
-    _pendingReload = null;
-    if (project == null || !ref.mounted) return;
-    _reloadCooldown = Timer(_reloadGap, _flushReload);
-    final plan = PlaybackPlan.of(project);
-    // The frame that was under the playhead in the editor's project, where
-    // the draft puts it (e.g. sooner once sped up); never the draft's own
-    // position, which only exists while previewing.
-    final point = _preview?.point;
-    final int positionUs =
-        (point == null ? null : project.positionOf(point)) ??
-        ref.read(playbackPositionProvider);
-    if (project.videoMuted != _requestedMuted) {
-      _setVolumes(_requestedPlan, project.videoMuted);
-    }
-    _load(plan, positionUs);
-  }
-
-  /// Plays with the volumes the project has, undoing [previewVolume].
-  void restoreVolume() {
-    final project = ref.read(editorProvider).project;
-    final plan = PlaybackPlan.of(project);
-    if (plan.sameRangesAs(_requestedPlan)) {
-      _setVolumes(plan, project.videoMuted);
-    }
-  }
-
-  /// Silences the whole preview (video and audios) without editing the
-  /// project, e.g. while the microphone records. [restoreVolume] undoes it.
-  void silencePreview() {
-    final plan = _requestedPlan;
-    _enqueue(
-      () => _engine.setVolumes(
-        [for (final _ in plan.items) 0.0],
-        audioVolumes: [for (final _ in plan.audioItems) 0.0],
-        muted: true,
-      ),
-    );
-  }
-
-  /// Applies the volumes of [plan], whose ranges are the loaded ones, and
-  /// the video mute, without reloading.
-  void _setVolumes(PlaybackPlan plan, bool muted) {
-    _requestedPlan = plan;
-    _requestedMuted = muted;
-    _enqueue(() {
-      _loadedPlan = plan;
-      return _engine.setVolumes(
-        [for (final item in plan.items) item.volume],
-        audioVolumes: [for (final item in plan.audioItems) item.volume],
-        muted: muted,
-      );
-    });
-  }
-
-  /// Applies the color filters of [plan], whose ranges are the loaded ones,
-  /// without reloading.
-  void _setFilters(PlaybackPlan plan) {
-    _requestedPlan = plan;
-    _enqueue(() {
-      _loadedPlan = plan;
-      return _engine.setFilters([for (final item in plan.items) item.lutAsset]);
-    });
-  }
-
-  /// Applies the color adjustments of [plan], whose ranges are the loaded
+  /// Applies the live values of [snapshot], whose ranges are the loaded
   /// ones, without reloading.
-  void _setAdjusts(PlaybackPlan plan) {
-    _requestedPlan = plan;
+  void _pushLive(PreviewSnapshot snapshot) {
+    _requested = snapshot;
+    final generation = _queue.generation;
     _enqueue(() {
-      _loadedPlan = plan;
-      return _engine.setAdjusts([
-        for (final item in plan.items) item.adjustMessage,
-      ]);
+      // A load queued after this one carries these values itself, and the
+      // counts here may no longer match the playlist the player will hold.
+      if (!_queue.isLatest(generation)) return Future.value();
+      _loaded = snapshot;
+      return _sendLive(snapshot);
     });
   }
 
-  /// Applies the clip fades of [plan], whose ranges are the loaded ones,
-  /// without reloading.
-  void _setFades(PlaybackPlan plan) {
-    _requestedPlan = plan;
-    _enqueue(() {
-      _loadedPlan = plan;
-      return _engine.setFades(
-        [for (final item in plan.items) item.fades.inUs],
-        [for (final item in plan.items) item.fades.outUs],
-      );
-    });
+  Future<void> _sendLive(PreviewSnapshot snapshot) {
+    _nativeMuted = snapshot.muted;
+    return _engine.setLiveParams(
+      snapshot.plan.items,
+      audios: snapshot.plan.audioItems,
+      muted: snapshot.muted,
+    );
   }
 
-  /// Applies the zoom and blur of [plan] at the ends of its clips, whose
-  /// ranges are the loaded ones, without reloading.
-  void _setSpans(PlaybackPlan plan) {
-    _requestedPlan = plan;
-    _enqueue(() {
-      _loadedPlan = plan;
-      return _engine.setTransitionSpans(
-        [for (final item in plan.items) item.spans.zoom.inUs],
-        [for (final item in plan.items) item.spans.zoom.outUs],
-        [for (final item in plan.items) item.spans.blur.inUs],
-        [for (final item in plan.items) item.spans.blur.outUs],
-      );
-    });
-  }
-
-  void _scheduleSeek() {
-    if (_seekQueued) return;
-    _seekQueued = true;
-    _enqueue(() async {
-      _seekQueued = false;
-      final target =
-          _pendingLocation ??
-          switch (_pendingTimelineUs) {
-            final positionUs? => _loadedPlan.locate(positionUs),
-            null => null,
-          };
-      _pendingTimelineUs = null;
-      _pendingLocation = null;
-      if (target != null) {
-        await _engine.seekTo(target.clipIndex, target.offsetUs);
-      }
-    });
+  Future<void> _runSeek() async {
+    final target = _seeks.take(_loaded.plan);
+    if (target != null) {
+      await _engine.seekTo(target.clipIndex, target.offsetUs);
+    }
   }
 
   Future<void> _start() =>
@@ -403,40 +314,34 @@ class PlaybackController extends Notifier<PlaybackViewState> {
         state = state.copyWith(textureId: textureId);
       }).then((_) {
         if (!ref.mounted) return;
-        final project = ref.read(editorProvider).project;
-        final plan = PlaybackPlan.of(project);
-        _load(plan, 0);
-        // A saved project may open with its videos muted.
-        if (project.videoMuted) _setVolumes(plan, true);
+        // A saved project may open with its videos muted: the load sends it.
+        _load(_snapshotOf(ref.read(editorProvider).project), TimelineUs.zero);
       });
 
   Future<void> _enqueue(Future<void> Function() action) =>
       _queue.enqueue(action);
 
-  void _onPlaybackState(PlaybackStateMessage message) {
+  void _onPlaybackState(EnginePlaybackState message) {
     if (message.isPlaying != state.isPlaying) {
       state = state.copyWith(isPlaying: message.isPlaying);
     }
     // While scrubbing or trimming the UI drives the position; native reports
     // would make it jump back.
     if (_scrubbing) return;
-    final reportedUs = _loadedPlan.timelinePosition(
+    final plan = _loaded.plan;
+    final reportedUs = plan.timelinePosition(
       message.clipIndex,
-      message.positionInClipUs,
+      message.positionInClip,
     );
     // Past the video's end (over a longer audio) the player rests near the
     // last frame, reporting a slightly earlier position: keep the playhead
     // where the user left it.
-    final int currentUs = ref.read(playbackPositionProvider);
-    final videoEndUs = _loadedPlan.timelinePosition(
-      _loadedPlan.items.length - 1,
-      1 << 62,
-    );
-    if (!message.isPlaying && currentUs > videoEndUs) return;
+    final currentUs = ref.read(playbackPositionProvider);
+    if (!message.isPlaying && currentUs > plan.endUs) return;
     ref.read(playbackPositionProvider.notifier).set(reportedUs);
   }
 
-  void _onVideoSize(VideoSizeMessage message) {
+  void _onVideoSize(EngineVideoSize message) {
     final ratio = message.width * message.pixelAspectRatio / message.height;
     state = state.copyWith(
       geometry: PreviewGeometry(
@@ -448,16 +353,9 @@ class PlaybackController extends Notifier<PlaybackViewState> {
 
   void _onFailure(EngineFailure failure) =>
       state = state.copyWith(failure: failure);
-
-  /// Items carry no placement: the preview draws it in Flutter.
-  static List<ClipMessage> _toMessages(List<PlaybackItem> items) => [
-    for (final item in items) item.toMessage(),
-  ];
 }
 
 final playbackProvider =
     NotifierProvider.autoDispose<PlaybackController, PlaybackViewState>(
       PlaybackController.new,
     );
-
-typedef _PreviewAnchor = ({Project base, SourcePoint? point});
