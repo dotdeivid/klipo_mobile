@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'engine_guard.dart';
 import 'engine_ports.dart';
 import 'generated/media_api.g.dart';
+import 'message_mapper.dart';
 
 /// [MediaProbe] backed by the native engine.
 class NativeMediaProbe implements MediaProbe {
@@ -11,12 +12,12 @@ class NativeMediaProbe implements MediaProbe {
   final MediaProbeApi _api;
 
   @override
-  Future<MediaInfoMessage> probe(String uri) =>
-      guardEngine(() => _api.probe(uri));
+  Future<MediaInfo> probe(String uri) =>
+      guardEngine(() async => mediaInfoOf(await _api.probe(uri)));
 
   @override
-  Future<AudioSourceMessage> probeAudio(String uri) =>
-      guardEngine(() => _api.probeAudio(uri));
+  Future<AudioSourceInfo> probeAudio(String uri) =>
+      guardEngine(() async => audioSourceOf(await _api.probeAudio(uri)));
 
   @override
   Future<Uint8List> audioLevels(String uri, {required int stepUs}) =>
