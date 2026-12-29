@@ -11,6 +11,7 @@ import android.os.Looper
 import android.os.Bundle
 import android.provider.MediaStore
 import android.util.Size
+import com.klipo.klipo_mobile.bridge.toIntChecked
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -65,6 +66,12 @@ class GalleryBridge(context: Context) : GalleryApi {
     }
 
     private suspend fun scanFolders(): List<GalleryFolderMessage> = withContext(Dispatchers.IO) {
+        // One pass over every photo and video: MediaProvider refuses aggregate projections (COUNT, MAX), so
+        // there is no per-folder query; the result is cached until the library changes (see the observer).
+        scanFoldersFully()
+    }
+
+    private fun scanFoldersFully(): List<GalleryFolderMessage> {
         val projection = arrayOf(
             MediaStore.Files.FileColumns._ID,
             MediaStore.Files.FileColumns.MEDIA_TYPE,
@@ -87,7 +94,7 @@ class GalleryBridge(context: Context) : GalleryApi {
                 folder.count++
             }
         }
-        folders.map { (id, folder) -> GalleryFolderMessage(id, folder.name, folder.count.toLong(), folder.cover) }
+        return folders.map { (id, folder) -> GalleryFolderMessage(id, folder.name, folder.count.toLong(), folder.cover) }
     }
 
     override suspend fun listItems(folderId: String, offset: Long, limit: Long): List<GalleryItemMessage> =
@@ -99,7 +106,7 @@ class GalleryBridge(context: Context) : GalleryApi {
             )
             val selection = "$MEDIA_SELECTION AND ${MediaStore.Files.FileColumns.BUCKET_ID} = ?"
             val items = ArrayList<GalleryItemMessage>()
-            val bundle = query(selection, arrayOf(folderId), offset.toInt(), limit.toInt())
+            val bundle = query(selection, arrayOf(folderId), offset.toIntChecked("offset"), limit.toIntChecked("limit"))
             resolver.query(files, projection, bundle, null)?.use { cursor ->
                 val idColumn = cursor.getColumnIndexOrThrow(projection[0])
                 val typeColumn = cursor.getColumnIndexOrThrow(projection[1])
@@ -118,7 +125,7 @@ class GalleryBridge(context: Context) : GalleryApi {
         thumbnailSlots.withPermit {
             var bitmap: Bitmap? = null
             try {
-                val size = sizePx.toInt()
+                val size = sizePx.toIntChecked("sizePx")
                 bitmap = resolver.loadThumbnail(Uri.parse(uri), Size(size, size), null)
                 ByteArrayOutputStream().use { out ->
                     bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
