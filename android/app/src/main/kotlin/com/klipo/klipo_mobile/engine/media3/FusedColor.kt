@@ -67,9 +67,10 @@ internal class FusedColor(
     private val fade: FadeSource?,
     private val timelineStartUs: Long,
     private val context: Context,
+    private val filterLuts: FilterLuts,
 ) : GlEffect {
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
-        FusedColorProgram(useHdr, lut, adjust, fade, timelineStartUs, this.context)
+        FusedColorProgram(useHdr, lut, adjust, fade, timelineStartUs, this.context, filterLuts)
 }
 
 @OptIn(UnstableApi::class)
@@ -80,9 +81,10 @@ private class FusedColorProgram(
     private val fade: FadeSource?,
     private val timelineStartUs: Long,
     context: Context,
+    filterLuts: FilterLuts,
 ) : BaseGlShaderProgram(useHdr, 1) {
     private val program: GlProgram
-    private val lutTexture = LutTexture(context)
+    private val lutTexture = LutTexture(context, filterLuts)
     private val uniforms = ColorLookUniforms()
 
     init {
@@ -200,10 +202,10 @@ private class FusedColorProgram(
  * no filter, adjustments or (with [withFade]) fades. [timelineStartUs] places its fades.
  */
 @OptIn(UnstableApi::class)
-internal fun EngineClip.colorEffect(context: Context, timelineStartUs: Long, withFade: Boolean): Effect? {
+internal fun EngineClip.colorEffect(context: Context, filterLuts: FilterLuts, timelineStartUs: Long, withFade: Boolean): Effect? {
     val fades = withFade && hasFades
     if (!hasLook && !fades) return null
     val lutAsset = lutAsset
     val adjust = adjust
-    return FusedColor({ lutAsset }, { adjust }, if (fades) FadeSource.of(this) else null, timelineStartUs, context)
+    return FusedColor({ lutAsset }, { adjust }, if (fades) FadeSource.of(this) else null, timelineStartUs, context, filterLuts)
 }
