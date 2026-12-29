@@ -7,7 +7,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/features/klipo_feature.dart';
+import '../../core/features/ui/klipo_feature.dart';
 import '../../core/media_picker/media_selector.dart';
 import 'gallery_screen.dart';
 

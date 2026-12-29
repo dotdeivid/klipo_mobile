@@ -4,7 +4,6 @@ import '../domain/clip_transform.dart';
 import '../domain/overlay.dart';
 import '../domain/transform_snapping.dart';
 import 'editor_controller.dart';
-import 'playback_controller.dart';
 
 /// A move, pinch or twist of the selected overlay, not yet in history.
 class OverlayGesture {
@@ -45,7 +44,6 @@ class OverlayGestureController extends Notifier<OverlayGesture?> {
     final editor = ref.read(editorProvider);
     final overlay = editor.selectedOverlay;
     if (editor.trim != null || overlay == null) return false;
-    ref.read(playbackProvider.notifier).pause();
     _lastTwist = 0;
     _twistTurns = 0;
     state = _gesture(
@@ -92,6 +90,7 @@ class OverlayGestureController extends Notifier<OverlayGesture?> {
     state = null;
     ref
         .read(editorProvider.notifier)
+        .overlays
         .updateOverlay(
           gesture.overlayId,
           (overlay) => overlay.copyWith(placement: gesture.placement),

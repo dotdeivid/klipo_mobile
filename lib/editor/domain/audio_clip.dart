@@ -20,26 +20,23 @@ final class AudioClip extends Clip {
     super.fades,
     super.speed,
     this.name,
-    this.timelineStartUs = 0,
+    this.timelineStartUs = TimelineUs.zero,
   });
 
   final String? name;
-  final int timelineStartUs;
-
-  @override
-  bool get isImage => false;
+  final TimelineUs timelineStartUs;
 
   @override
   AudioClip copyWith({
     String? id,
-    int? startUs,
-    int? endUs,
-    int? limitStartUs,
-    int? limitEndUs,
+    SourceUs? startUs,
+    SourceUs? endUs,
+    SourceUs? limitStartUs,
+    SourceUs? limitEndUs,
     double? volume,
     ClipFades? fades,
     ClipSpeed? speed,
-    int? timelineStartUs,
+    TimelineUs? timelineStartUs,
   }) {
     final start = startUs ?? this.startUs;
     final end = endUs ?? this.endUs;

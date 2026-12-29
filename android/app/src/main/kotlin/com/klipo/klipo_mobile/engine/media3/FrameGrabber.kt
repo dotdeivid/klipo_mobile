@@ -4,8 +4,11 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.SystemClock
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.Presentation
 import androidx.media3.exoplayer.SeekParameters
@@ -31,8 +34,9 @@ import kotlin.math.ceil
  * to open and not thread-safe) and evicts the least recently used ones.
  *
  * Frames come from Media3's [FrameExtractor] first: it decodes through the same codecs as the preview, so 4K, HDR
- * and long-GOP sources that the platform retriever fails on or returns blank for still get a picture. If it fails
- * on a source, that source falls back to the retriever for good.
+ * and long-GOP sources that the platform retriever fails on or returns blank for still get a picture. If it cannot
+ * decode a source at all (unsupported format), that source falls back to the retriever for good; after other
+ * failures it does so for a while (see [ExtractorHealth]) and is tried again.
  */
 @OptIn(UnstableApi::class)
 internal class FrameGrabber(
@@ -45,7 +49,7 @@ internal class FrameGrabber(
         val extractors = arrayOfNulls<FrameExtractor>(2)
         // The short edge each extractor scales to: another size needs another extractor.
         val extractorEdges = IntArray(2)
-        var extractorFailed = false
+        val health = ExtractorHealth()
 
         // Opened only when the extractor cannot serve a frame: opening reads the file. Under [lock].
         var retriever: MediaMetadataRetriever? = null
@@ -116,6 +120,7 @@ internal class FrameGrabber(
                 .setSeekParameters(SeekParameters.EXACT)
                 .build()
         } catch (e: Exception) {
+            Log.w(TAG, "Cannot build a full-size frame extractor for $uri", e)
             return null
         }
         return try {
@@ -123,6 +128,7 @@ internal class FrameGrabber(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            Log.w(TAG, "Full-size frame at $timeUs us of $uri failed; falling back to the retriever", e)
             null
         } finally {
             extractor.close()
@@ -131,7 +137,7 @@ internal class FrameGrabber(
 
     /** The frame from Media3's extractor, or null once it failed for this source (the caller falls back). */
     private suspend fun extract(uri: String, source: Source, timeUs: Long, minShortEdgePx: Int, exact: Boolean): Bitmap? {
-        if (source.extractorFailed) return null
+        if (source.health.blocked(SystemClock.elapsedRealtime())) return null
         return try {
             val slot = if (exact) 1 else 0
             // The extractor scales to a fixed short edge: a smaller one is replaced, a bigger one is kept (the
@@ -148,11 +154,13 @@ internal class FrameGrabber(
                     source.extractors[slot] = it
                     source.extractorEdges[slot] = minShortEdgePx
                 }
-            extractor.getFrame(timeUs / 1000).await().bitmap
+            extractor.getFrame(timeUs / 1000).await().bitmap.also { source.health.onSuccess() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            source.extractorFailed = true
+            val definitive = isDefinitiveExtractorFailure(e.playbackErrorCode())
+            Log.w(TAG, "Frame extractor failed for $uri (${if (definitive) "unsupported source" else "may retry"})", e)
+            source.health.onFailure(definitive, SystemClock.elapsedRealtime())
             source.closeExtractors()
             null
         }
@@ -197,6 +205,7 @@ internal class FrameGrabber(
     }
 
     private companion object {
+        const val TAG = "FrameGrabber"
         const val MAX_SOURCES = 4
 
         /** Long side, in short edges, a picture is decoded at: covers panoramas. */
@@ -215,3 +224,47 @@ private suspend fun <T> ListenableFuture<T>.await(): T = suspendCancellableCorou
     )
     continuation.invokeOnCancellation { cancel(true) }
 }
+
+/**
+ * Whether Media3's frame extractor can be used for a source. A source it definitely cannot decode (unsupported
+ * format or container) is blocked for good; other failures (a busy or momentarily failing codec) block it only
+ * after [MAX_FAILURES] in a row, and only for [RETRY_WINDOW_MS].
+ */
+internal class ExtractorHealth {
+    private var failures = 0
+    private var blockedUntilMs = 0L
+
+    fun blocked(nowMs: Long) = nowMs < blockedUntilMs
+
+    fun onSuccess() {
+        failures = 0
+    }
+
+    fun onFailure(definitive: Boolean, nowMs: Long) {
+        if (definitive) {
+            blockedUntilMs = Long.MAX_VALUE
+        } else if (++failures >= MAX_FAILURES) {
+            failures = 0
+            blockedUntilMs = nowMs + RETRY_WINDOW_MS
+        }
+    }
+
+    companion object {
+        const val MAX_FAILURES = 3
+        const val RETRY_WINDOW_MS = 60_000L
+    }
+}
+
+/** True for the error codes that say the file itself cannot be decoded, so trying again cannot help. */
+internal fun isDefinitiveExtractorFailure(errorCode: Int?): Boolean = errorCode in DEFINITIVE_ERROR_CODES
+
+private val DEFINITIVE_ERROR_CODES = setOf(
+    PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+    PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+    PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+    PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+)
+
+/** The code of the [PlaybackException] this failure is or wraps, if any. */
+private fun Throwable.playbackErrorCode(): Int? =
+    generateSequence(this) { it.cause }.filterIsInstance<PlaybackException>().firstOrNull()?.errorCode

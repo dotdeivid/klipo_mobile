@@ -1,7 +1,8 @@
 import 'dart:math' as math;
 
 import '../../editor/domain/project.dart';
-import '../../engine/engine_ports.dart' show ClipMessage, MediaInfoMessage;
+import '../../editor/application/playback_item.dart';
+import '../../engine/engine_models.dart' show MediaInfo;
 
 /// A size the project can be exported at. [shortSide] is the output's short
 /// side in pixels; null keeps the native size.
@@ -27,7 +28,7 @@ enum ExportResolution {
 /// Long side the engine reduces a picture to (Pictures.MAX_LONG_SIDE).
 const _pictureMaxLongSide = 1920;
 
-int? nativeShortSide(Project project, Map<String, MediaInfoMessage> infos) {
+int? nativeShortSide(Project project, Map<String, MediaInfo> infos) {
   // Like the engine: the videos set the size, or the pictures when there
   // are only pictures, reduced to a long side of [_pictureMaxLongSide].
   final sizeOf = _displaySize;
@@ -60,7 +61,7 @@ typedef _Size = ({int width, int height});
 
 /// Size of a source as displayed (rotation applied); a picture is reduced to
 /// a long side of [_pictureMaxLongSide], like the engine does when drawing it.
-_Size _displaySize(MediaInfoMessage info) {
+_Size _displaySize(MediaInfo info) {
   final turned = info.rotationDegrees % 180 != 0;
   var width = turned ? info.height : info.width;
   var height = turned ? info.width : info.height;
@@ -100,8 +101,8 @@ class ExportOutput {
 /// video; the videos set the size, or the pictures when there are only
 /// pictures.
 ExportOutput exportOutputFor({
-  required List<ClipMessage> clips,
-  required Map<String, MediaInfoMessage> infos,
+  required List<VisualPlaybackItem> clips,
+  required Map<String, MediaInfo> infos,
   int canvasAspectWidth = 0,
   int canvasAspectHeight = 0,
   int? targetShortSide,
@@ -123,14 +124,7 @@ ExportOutput exportOutputFor({
   final hasCanvas = canvasAspectWidth > 0 && canvasAspectHeight > 0;
   final needsFrame =
       hasCanvas ||
-      clips.any(
-        (clip) =>
-            clip.isImage ||
-            clip.scale != 1 ||
-            clip.rotationDegrees != 0 ||
-            clip.offsetX != 0 ||
-            clip.offsetY != 0,
-      ) ||
+      clips.any((clip) => clip.isImage || !clip.transform.isIdentity) ||
       sizes.values.toSet().length > 1;
 
   _Size? native;

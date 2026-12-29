@@ -1,3 +1,4 @@
+import 'package:klipo_mobile/editor/domain/media_time.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/editor/domain/project.dart';
 import 'package:klipo_mobile/editor/domain/project_edits.dart';
@@ -15,49 +16,55 @@ void main() {
     String newId() => 'n${n++}';
 
     List<(String, int, int)> ranges(Project p) => [
-      for (final o in p.overlays) (o.id, o.startUs, o.durationUs),
+      for (final o in p.overlays) (o.id, o.startUs.us, o.durationUs.us),
     ];
 
     final cases =
         <String, (Project Function(Project), List<(String, int, int)>)>{
           'add uses 3 s and goes on top': (
-            (p) => p.addOverlay(text, startUs: 2000000, newId: newId),
+            (p) =>
+                p.addOverlay(text, startUs: TimelineUs(2000000), newId: newId),
             [('a', 1000000, 3000000), ('n0', 2000000, 3000000)],
           ),
           'add near the end keeps 3 s': (
-            (p) => p.addOverlay(text, startUs: 9500000, newId: newId),
+            (p) =>
+                p.addOverlay(text, startUs: TimelineUs(9500000), newId: newId),
             [('a', 1000000, 3000000), ('n1', 9500000, 3000000)],
           ),
           'add past the end keeps 3 s, like over the video': (
-            (p) => p.addOverlay(text, startUs: 20000000, newId: () => 'p'),
+            (p) => p.addOverlay(
+              text,
+              startUs: TimelineUs(20000000),
+              newId: () => 'p',
+            ),
             [('a', 1000000, 3000000), ('p', 20000000, 3000000)],
           ),
           'move clamps to 0 and may overlap': (
-            (p) => p.moveOverlay('a', -5),
+            (p) => p.moveOverlay('a', TimelineUs(-5)),
             [('a', 0, 3000000)],
           ),
           'trim start keeps the end': (
-            (p) => p.trimStart('a', 2000000),
+            (p) => p.trimOverlayStart('a', TimelineUs(2000000)),
             [('a', 2000000, 2000000)],
           ),
           'trim start keeps the minimum': (
-            (p) => p.trimStart('a', 9000000),
-            [('a', 3900000, minOverlayDurationUs)],
+            (p) => p.trimOverlayStart('a', TimelineUs(9000000)),
+            [('a', 3900000, minOverlayDuration.us)],
           ),
           'trim end moves the end': (
-            (p) => p.trimEnd('a', 6000000),
+            (p) => p.trimOverlayEnd('a', TimelineUs(6000000)),
             [('a', 1000000, 5000000)],
           ),
           'trim end keeps the minimum': (
-            (p) => p.trimEnd('a', 0),
-            [('a', 1000000, minOverlayDurationUs)],
+            (p) => p.trimOverlayEnd('a', TimelineUs(0)),
+            [('a', 1000000, minOverlayDuration.us)],
           ),
           'split cuts in two': (
-            (p) => p.splitOverlayAt('a', 2500000, newId: newId),
+            (p) => p.splitOverlayAt('a', TimelineUs(2500000), newId: newId),
             [('a', 1000000, 1500000), ('n2', 2500000, 1500000)],
           ),
           'split too close to an end does nothing': (
-            (p) => p.splitOverlayAt('a', 1050000, newId: newId),
+            (p) => p.splitOverlayAt('a', TimelineUs(1050000), newId: newId),
             [('a', 1000000, 3000000)],
           ),
           'duplicate goes right after and overlaps nothing it must push': (
@@ -66,7 +73,7 @@ void main() {
           ),
           'remove deletes it': ((p) => p.removeOverlay('a'), []),
           'unknown ids change nothing': (
-            (p) => p.moveOverlay('x', 0).removeOverlay('x'),
+            (p) => p.moveOverlay('x', TimelineUs(0)).removeOverlay('x'),
             [('a', 1000000, 3000000)],
           ),
         };
@@ -76,7 +83,10 @@ void main() {
 
     final duplicated = base().duplicateOverlay('a', newId: newId);
     expect(
-      duplicated.moveOverlay('n4', 2000000).overlays.map((o) => o.startUs),
+      duplicated
+          .moveOverlay('n4', TimelineUs(2000000))
+          .overlays
+          .map((o) => o.startUs),
       [1000000, 2000000],
       reason: 'overlays overlap freely, nothing is pushed',
     );
@@ -104,14 +114,14 @@ void main() {
     int offsetOf(Project p, String id) =>
         (p.overlays.firstWhere((o) => o.id == id).content as FakeSyncedContent)
             .songOffsetUs;
-    final split = synced.splitOverlayAt('l', 2500000, newId: newId);
+    final split = synced.splitOverlayAt('l', TimelineUs(2500000), newId: newId);
     expect(
       [offsetOf(split, 'l'), offsetOf(split, split.overlays.last.id)],
       [500000, 2000000],
       reason: 'split: the right part starts 1.5 s later in its source',
     );
     expect(
-      offsetOf(synced.trimStart('l', 2000000), 'l'),
+      offsetOf(synced.trimOverlayStart('l', TimelineUs(2000000)), 'l'),
       1500000,
       reason: 'trimming the start advances the source',
     );

@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 // Generic 2D animation primitive: an overlay animated in time is a scene of
 // sprites (laid out pieces of the content) that move, scale and fade. The
 // preview draws a scene frame by frame; the export sends it to the native
-// engine as a SpriteSceneMessage (see sprite_export.dart). What the pieces
+// engine as a SpriteSceneExport (see sprite_export.dart). What the pieces
 // are, and how they are drawn, belongs to the feature that builds the scene.
 //
 // Evaluation rules, the single specification followed by the Dart evaluator

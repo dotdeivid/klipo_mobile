@@ -1,3 +1,4 @@
+import 'package:klipo_mobile/editor/domain/media_time.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/editor/domain/project.dart';
 import 'package:klipo_mobile/editor/domain/timeline_snapping.dart';
@@ -19,8 +20,8 @@ void main() {
     expect(
       TimelineSnapping.targetsUs(
         project: project,
-        playheadUs: 4000000,
-        rowEdgesUs: [2500000, 13000000],
+        playheadUs: TimelineUs(4000000),
+        rowEdgesUs: [TimelineUs(2500000), TimelineUs(13000000)],
       ),
       unorderedEquals([...cuts, 2500000]),
       reason: 'playhead and row edges on a cut are not repeated',

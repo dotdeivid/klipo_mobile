@@ -26,7 +26,7 @@ void main() {
         Project([fakeClip(id: 'a'), fakeClip(id: 'b'), fakeClip(id: 'c')]),
       );
       editor.toggleSelection('b');
-      editor.deleteSelected(playheadUs: playheadUs);
+      editor.clips.deleteSelected(playheadUs: TimelineUs(playheadUs));
 
       final state = container.read(editorProvider);
       expect(state.project.clips.map((c) => c.id), ['a', 'c'], reason: name);
@@ -47,10 +47,10 @@ void main() {
       addTearDown(container.dispose);
       final editor = container.read(editorProvider.notifier);
       editor.open(Project([fakeClip(id: 'v')])); // 10 s
-      final id = editor.addAudioWithOverlay(
+      final id = editor.audios.addAudioWithOverlay(
         fakeAudio(id: 'song', sourceDurationUs: 4000000),
         const TextContent(text: 'Hola'),
-        startUs: atUs,
+        startUs: TimelineUs(atUs),
       );
       var state = container.read(editorProvider);
       final overlay = state.project.overlays.single;
@@ -73,15 +73,15 @@ void main() {
     addTearDown(container.dispose);
     final editor = container.read(editorProvider.notifier);
     editor.open(Project([fakeClip(id: 'v')]));
-    editor.appendAudios([fakeAudio(id: 'm', sourceDurationUs: 6000000)]);
+    editor.audios.appendAudios([fakeAudio(id: 'm', sourceDurationUs: 6000000)]);
     editor.toggleSelection('m');
 
-    expect(editor.splitAt(2000000), isTrue);
+    expect(editor.clips.splitAt(TimelineUs(2000000)), isTrue);
     var project = container.read(editorProvider).project;
     expect(project.clips.single.id, 'v', reason: 'the video is not split');
     expect(project.audios.map((a) => a.durationUs), [2000000, 4000000]);
 
-    editor.deleteSelected(playheadUs: 3000000);
+    editor.clips.deleteSelected(playheadUs: TimelineUs(3000000));
     final state = container.read(editorProvider);
     project = state.project;
     expect(project.audios.map((a) => a.durationUs), [4000000]);
@@ -96,9 +96,13 @@ void main() {
     editor.open(Project([fakeClip(id: 'a'), fakeClip(id: 'b')]));
     editor.toggleSelection('b');
 
-    expect(editor.splitAt(4000000), isFalse, reason: 'the cursor is on a');
+    expect(
+      editor.clips.splitAt(TimelineUs(4000000)),
+      isFalse,
+      reason: 'the cursor is on a',
+    );
     expect(container.read(editorProvider).project.clips.length, 2);
-    expect(editor.splitAt(14000000), isTrue);
+    expect(editor.clips.splitAt(TimelineUs(14000000)), isTrue);
     expect(
       container.read(editorProvider).project.clips.map((c) => c.durationUs),
       [10000000, 4000000, 6000000],
@@ -117,9 +121,9 @@ void main() {
     const first = ClipAdjust(brightness: 10);
     const second = ClipAdjust(saturation: -50, vignette: 60);
 
-    editor.setAdjust('a', first);
+    editor.clips.setAdjust('a', first);
     expect(adjusts(), [first, ClipAdjust.neutral]);
-    editor.setAdjust(null, second);
+    editor.clips.setAdjust(null, second);
     expect(adjusts(), [second, second]);
     editor.undo();
     expect(adjusts(), [first, ClipAdjust.neutral]);
@@ -157,7 +161,10 @@ void main() {
       final original = Project([a, fakeClip(id: 'b')]);
       editor.open(original);
 
-      expect(editor.freezeFrame(SourcePoint('a', sourceUs), frame), isTrue);
+      expect(
+        editor.clips.freezeFrame(SourcePoint('a', SourceUs(sourceUs)), frame),
+        isTrue,
+      );
       var state = container.read(editorProvider);
       final clips = state.project.clips;
       expect(clips, hasLength(count), reason: name);
@@ -165,7 +172,7 @@ void main() {
       final still = clips[index];
       expect(still.isImage, isTrue, reason: name);
       expect(still.sourceUri, frame, reason: name);
-      expect(still.durationUs, defaultImageDurationUs, reason: name);
+      expect(still.durationUs, defaultImageDuration.us, reason: name);
       expect(still.filter, 'warm', reason: name);
       expect(still.adjust, const ClipAdjust(contrast: 25), reason: name);
       expect(still.transform, const ClipTransform(scale: 1.5), reason: name);
@@ -176,7 +183,7 @@ void main() {
       );
       expect(
         state.project.durationUs,
-        original.durationUs + defaultImageDurationUs,
+        original.durationUs + TimelineUs(defaultImageDuration.us),
         reason: name,
       );
       if (count == 4) {
@@ -194,6 +201,9 @@ void main() {
     addTearDown(container.dispose);
     final editor = container.read(editorProvider.notifier);
     editor.open(Project([fakeClip(id: 'p', isImage: true)]));
-    expect(editor.freezeFrame(const SourcePoint('p', 0), frame), isFalse);
+    expect(
+      editor.clips.freezeFrame(const SourcePoint('p', SourceUs(0)), frame),
+      isFalse,
+    );
   });
 }

@@ -1,5 +1,7 @@
+import '../../domain/media_time.dart';
+import '../../domain/project.dart';
 import '../editor_state.dart';
-import '../trim_controller.dart';
+import '../trim_rules.dart';
 import 'edit_commands.dart';
 
 /// The frames of a trim drag: a draft until the drag ends, then one history
@@ -9,9 +11,9 @@ class TrimCommands extends EditCommands {
 
   void beginTrim(String clipId, TrimEdge edge) {
     if (state.trim != null) return;
-    final trim = TrimController.begin(state.project, clipId, edge);
+    final trim = TrimRules.begin(state.project, clipId, edge);
     if (trim == null) return;
-    state = EditorState(
+    state = EditorTrimming(
       history: state.history,
       draft: trim.base,
       selection: EditorSelection.of(trim.base, clipId),
@@ -19,13 +21,20 @@ class TrimCommands extends EditCommands {
     );
   }
 
-  /// Moves the dragged edge to [edgeUs] of the clip's source.
-  void updateTrim(int edgeUs) {
+  /// Moves the dragged edge of a clip or audio to [edgeUs] of its source.
+  void updateTrim(SourceUs edgeUs) =>
+      _update((trim) => TrimRules.draftAt(trim, edgeUs));
+
+  /// Moves the dragged edge of an overlay to [edgeUs] of the timeline.
+  void updateOverlayTrim(TimelineUs edgeUs) =>
+      _update((trim) => TrimRules.draftOverlayAt(trim, edgeUs));
+
+  void _update(Project Function(TrimSession trim) draft) {
     final trim = state.trim;
     if (trim == null) return;
-    state = EditorState(
+    state = EditorTrimming(
       history: state.history,
-      draft: TrimController.draftAt(trim, edgeUs),
+      draft: draft(trim),
       selection: state.selection,
       trim: trim,
     );

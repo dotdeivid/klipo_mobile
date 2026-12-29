@@ -76,6 +76,23 @@ data class EngineClip(
 }
 
 /**
+ * What of a clip changes while the preview plays, without loading it again: the gain of its sound, its
+ * filter and adjustments, and its fades and transition spans (timeline microseconds, 0 for none). An audio
+ * only uses [volume].
+ */
+data class LiveClip(
+    val volume: Float,
+    val lutAsset: String? = null,
+    val adjust: ColorAdjust = ColorAdjust.NEUTRAL,
+    val fadeInUs: Long = 0L,
+    val fadeOutUs: Long = 0L,
+    val zoomInUs: Long = 0L,
+    val zoomOutUs: Long = 0L,
+    val blurInUs: Long = 0L,
+    val blurOutUs: Long = 0L,
+)
+
+/**
  * Color adjustments of a clip as the user set them: [brightness], [contrast], [saturation] and
  * [temperature] from -100 to 100 (0 changes nothing), [vignette] from 0 to 100.
  */

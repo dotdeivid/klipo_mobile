@@ -12,7 +12,7 @@ class ClipCommands extends EditCommands {
 
   /// Splits the clip under [positionUs], or the audio there when an audio
   /// is selected. Returns false when it cannot.
-  bool splitAt(int positionUs) {
+  bool splitAt(TimelineUs positionUs) {
     if (state.trim != null) return false;
     final project = state.project;
     final selected = state.selectedClipId;
@@ -67,7 +67,7 @@ class ClipCommands extends EditCommands {
   /// Deletes the selected clip. The playhead stays on the frame it shows,
   /// or moves to where the clip started if it was inside the clip.
   /// Deleting an audio leaves the playhead where it is.
-  void deleteSelected({required int playheadUs}) {
+  void deleteSelected({required TimelineUs playheadUs}) {
     final clipId = state.selectedClipId;
     if (!state.canDelete || clipId == null) return;
     final project = state.project;
@@ -94,7 +94,7 @@ class ClipCommands extends EditCommands {
     final remaining = project.remove(clipId);
     state = EditorState(
       history: state.history.commit(remaining),
-      focusUs: focusUs.clamp(0, remaining.durationUs),
+      focusUs: focusUs.clamp(TimelineUs.zero, remaining.durationUs),
     );
   }
 
@@ -180,7 +180,11 @@ class ClipCommands extends EditCommands {
 
   /// Sets the speed of video clip [clipId], or of every video clip when
   /// null. The playhead stays on the frame it shows. One history step.
-  void setSpeed(String? clipId, double speed, {required int playheadUs}) {
+  void setSpeed(
+    String? clipId,
+    double speed, {
+    required TimelineUs playheadUs,
+  }) {
     if (state.trim != null) return;
     final project = state.project;
     final edited = clipId == null

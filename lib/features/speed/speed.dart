@@ -6,7 +6,8 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/features/klipo_feature.dart';
+import '../../editor/domain/clip.dart';
+import '../../core/features/ui/klipo_feature.dart';
 import 'speed_sheet.dart';
 
 final speedFeature = KlipoFeature(
@@ -19,7 +20,8 @@ final speedFeature = KlipoFeature(
       placements: const {EditorContext.idle: 20, EditorContext.video: 50},
       // Only videos have a speed: pictures last what they are given.
       visible: (c) =>
-          c.kind == EditorContext.idle || (c.clip != null && !c.clip!.isImage),
+          c.kind == EditorContext.idle ||
+          (c.clip != null && !isStillImage(c.clip)),
       onPressed: (context, ref, c) =>
           showSpeedSheet(context, ref, c.selectedId),
     ),

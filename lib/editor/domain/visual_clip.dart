@@ -4,7 +4,7 @@ part of 'clip.dart';
 /// a still picture ([isImage]) shown for a while. Visual clips play back to
 /// back, without gaps.
 ///
-/// A picture has no length of its own: its source lasts [maxImageDurationUs],
+/// A picture has no length of its own: its source lasts [maxImageDuration],
 /// so it can be stretched like a long video.
 ///
 /// [sourceAspectRatio] is the source's width / height as displayed (after
@@ -41,20 +41,19 @@ final class VisualClip extends Clip {
   factory VisualClip.full({
     required String id,
     required String sourceUri,
-    required int sourceDurationUs,
+    required SourceUs sourceDurationUs,
     required double sourceAspectRatio,
   }) => VisualClip(
     id: id,
     sourceUri: sourceUri,
     sourceDurationUs: sourceDurationUs,
     sourceAspectRatio: sourceAspectRatio,
-    startUs: 0,
+    startUs: SourceUs.zero,
     endUs: sourceDurationUs,
   );
 
   final double sourceAspectRatio;
   final ClipTransform transform;
-  @override
   final bool isImage;
   final String? filter;
   final ClipAdjust adjust;
@@ -63,10 +62,10 @@ final class VisualClip extends Clip {
   @override
   VisualClip copyWith({
     String? id,
-    int? startUs,
-    int? endUs,
-    int? limitStartUs,
-    int? limitEndUs,
+    SourceUs? startUs,
+    SourceUs? endUs,
+    SourceUs? limitStartUs,
+    SourceUs? limitEndUs,
     double? volume,
     ClipFades? fades,
     ClipSpeed? speed,
@@ -122,3 +121,6 @@ final class VisualClip extends Clip {
     transition,
   ]);
 }
+
+/// Whether [clip] is a still picture: only a [VisualClip] can be one.
+bool isStillImage(Clip? clip) => clip is VisualClip && clip.isImage;

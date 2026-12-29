@@ -1,6 +1,6 @@
 // Optional feature module: animations over the video, starting with synced
 // lyrics searched on lrclib.net ("Animación" button), and text for a chosen
-// audio: its lyrics or a plain text (uses the text_overlay module's sheet).
+// audio: its lyrics or a plain text (through the core's `TextCreator`, when a feature provides it).
 //
 // The core only knows the `KlipoFeature` contributions (lib/core/features/),
 // here also the overlay kind that saves, draws and exports lyrics.
@@ -10,13 +10,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/features/klipo_feature.dart';
+import '../../core/features/ui/feature_registry.dart';
+import '../../core/features/ui/klipo_feature.dart';
 import '../../editor/application/editor_controller.dart';
 import '../../editor/application/playback_controller.dart';
 import '../../editor/domain/clip.dart';
 import '../../editor/presentation/editor_actions.dart';
 import '../../editor/presentation/widgets/editor_panel.dart';
-import '../text_overlay/text_overlay.dart';
 import 'animation_panel.dart';
 import 'domain/lyrics_content.dart';
 import 'lyrics_overlay_kind.dart';
@@ -57,6 +57,7 @@ Future<void> addAnimation(BuildContext context, WidgetRef ref) async {
   if (choice == null || !context.mounted) return;
   final added = ref
       .read(editorProvider.notifier)
+      .audios
       .addAudioWithOverlay(
         choice.audio,
         _lyricsOf(choice),
@@ -86,6 +87,7 @@ Future<void> addTextToAudio(
     );
     return;
   }
+  final textCreator = ref.read(featureRegistryProvider).textCreator;
   final kind = await showEditorPanel<_AudioText>(
     context,
     builder: (panel) => SafeArea(
@@ -98,12 +100,13 @@ Future<void> addTextToAudio(
             subtitle: const Text('Buscá la letra de la canción'),
             onTap: () => Navigator.pop(panel, _AudioText.lyrics),
           ),
-          ListTile(
-            leading: const Icon(Icons.title),
-            title: const Text('Texto'),
-            subtitle: const Text('Escribí o pegá un texto'),
-            onTap: () => Navigator.pop(panel, _AudioText.text),
-          ),
+          if (textCreator != null)
+            ListTile(
+              leading: const Icon(Icons.title),
+              title: const Text('Texto'),
+              subtitle: const Text('Escribí o pegá un texto'),
+              onTap: () => Navigator.pop(panel, _AudioText.text),
+            ),
           const SizedBox(height: 8),
         ],
       ),
@@ -112,12 +115,13 @@ Future<void> addTextToAudio(
   if (kind == null || !context.mounted) return;
   switch (kind) {
     case _AudioText.text:
-      await addTextOverlay(context, ref, startUs: audio.timelineStartUs);
+      await textCreator?.add(context, ref, startUs: audio.timelineStartUs);
     case _AudioText.lyrics:
       final choice = await _chooseLyrics(context, ref, audio: audio);
       if (choice == null) return;
       ref
           .read(editorProvider.notifier)
+          .overlays
           .addOverlay(
             _lyricsOf(choice),
             startUs: audio.timelineStartUs,
@@ -153,7 +157,7 @@ LyricsContent _lyricsOf(LyricsChoice choice) {
     style: style,
     font: LyricsContent.fontFor(style),
     sizeFraction: LyricsContent.sizeFor(style),
-    songOffsetUs: audio.startUs,
+    songOffsetUs: audio.startUs.us,
     audioId: audio.id,
   );
 }

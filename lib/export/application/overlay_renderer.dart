@@ -4,6 +4,7 @@ import 'dart:ui' show Size;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/hash/stable_hash.dart';
 import '../../editor/application/overlay_text_layout.dart';
 import '../../editor/domain/overlay.dart';
 import 'overlay_png_cache.dart';
@@ -77,12 +78,16 @@ Future<String> renderOverlayPng(
   if (scale < 1) canvas.scale(scale);
   layout.paint(canvas);
   layout.dispose();
-  final key = Object.hash(content, canvasPx.width, canvasPx.height);
+  final key = stableHash(
+    '${content.text}|${content.font.name}|${content.sizeFraction}|'
+    '${content.color}|${content.background}|'
+    '${canvasPx.width}x${canvasPx.height}',
+  );
   final path = await writeOverlayPng(
     recorder.endRecording(),
     width,
     height,
-    'text_${key.toUnsigned(32)}',
+    'text_$key',
     directory,
     png,
   );
@@ -90,10 +95,15 @@ Future<String> renderOverlayPng(
   return path;
 }
 
+/// PNGs written or reused by this process: [_pruneOld] never deletes them,
+/// so an export that is still running keeps its files.
+final _usedThisSession = <String>{};
+
 /// Encodes [picture] as a [width] x [height] PNG named [name] in [directory]
 /// (by default the cache folder) and returns its path. Features that render
 /// their own overlay pieces for the export write them with it. The first
-/// write into [png] cleans the folder of stale files.
+/// write into [png] cleans the folder of stale files. [name] should come from
+/// [stableHash] of everything that is drawn.
 Future<String> writeOverlayPng(
   ui.Picture picture,
   int width,
@@ -107,22 +117,26 @@ Future<String> writeOverlayPng(
   image.dispose();
   picture.dispose();
   if (data == null) throw StateError('Could not encode the overlay as PNG');
+  // On Android the system temp directory is the app's own cache folder.
   final folder =
       directory ?? Directory('${Directory.systemTemp.path}/klipo_overlays');
   await folder.create(recursive: true);
   if (png.takePrune()) await _pruneOld(folder);
   final file = File('${folder.path}/$name.png');
+  _usedThisSession.add(file.path);
   await file.writeAsBytes(data.buffer.asUint8List(), flush: true);
   return file.path;
 }
 
-/// Deletes PNGs of past sessions, once per run: every export rewrites the
-/// files it uses, so only stale ones are old.
+/// Deletes PNGs of past sessions older than an hour, once per cache. Files
+/// this process wrote or reused are kept, whatever their age.
 Future<void> _pruneOld(Directory folder) async {
   final limit = DateTime.now().subtract(const Duration(hours: 1));
   try {
     await for (final entry in folder.list()) {
-      if (entry is File && (await entry.lastModified()).isBefore(limit)) {
+      if (entry is File &&
+          !_usedThisSession.contains(entry.path) &&
+          (await entry.lastModified()).isBefore(limit)) {
         await entry.delete();
       }
     }

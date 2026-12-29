@@ -4,8 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app/app.dart';
-import 'core/features/feature_flags.dart';
-import 'core/features/feature_registry.dart';
+import 'core/features/ui/feature_flags.dart';
+import 'editor/application/editor_ports.dart';
+import 'editor/presentation/builtin_tools.dart' show builtinEditorFeature;
+import 'core/features/ui/feature_registry.dart';
 import 'features/about/about_feature.dart';
 import 'features/adjust/adjust.dart';
 import 'features/audio/audio.dart';
@@ -59,7 +61,8 @@ Future<void> main() async {
   ]);
   final container = ProviderContainer(
     overrides: [
-      featureRegistryProvider.overrideWithValue(FeatureRegistry(features)),
+      ...FeatureRegistry([builtinEditorFeature, ...features]).overrides,
+      ...editorPortOverrides,
     ],
   );
   await container.read(themeModeProvider.notifier).restore();

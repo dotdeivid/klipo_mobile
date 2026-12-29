@@ -7,12 +7,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/features/klipo_feature.dart';
+import '../../core/features/ui/klipo_feature.dart';
 import '../../editor/application/editor_controller.dart';
+import '../../editor/domain/media_time.dart';
 import '../../editor/application/playback_controller.dart';
 import '../../editor/application/text_draft_controller.dart';
 import '../../editor/domain/overlay.dart';
-import '../overlays/overlay_preview_layer.dart';
+import '../../editor/presentation/widgets/overlay_preview_layer.dart';
 import 'text_overlay_sheet.dart';
 
 final textOverlayFeature = KlipoFeature(
@@ -45,6 +46,7 @@ final textOverlayFeature = KlipoFeature(
     ),
   ],
   previewLayers: [overlayPreviewLayer],
+  textCreators: [TextCreator(id: 'text', add: addTextOverlay)],
 );
 
 /// Asks for a text and adds it, centered, at [startUs] (the playhead by
@@ -52,7 +54,7 @@ final textOverlayFeature = KlipoFeature(
 Future<void> addTextOverlay(
   BuildContext context,
   WidgetRef ref, {
-  int? startUs,
+  TimelineUs? startUs,
 }) async {
   await ref.read(playbackProvider.notifier).pause();
   if (!context.mounted) return;
@@ -69,6 +71,7 @@ Future<void> addTextOverlay(
   if (content == null) return;
   ref
       .read(editorProvider.notifier)
+      .overlays
       .addOverlay(
         content,
         startUs: startUs ?? ref.read(playbackPositionProvider),
@@ -97,5 +100,6 @@ Future<void> editSelectedText(BuildContext context, WidgetRef ref) async {
   if (edited == null) return;
   ref
       .read(editorProvider.notifier)
+      .overlays
       .updateOverlay(overlay.id, (o) => o.copyWith(content: edited));
 }

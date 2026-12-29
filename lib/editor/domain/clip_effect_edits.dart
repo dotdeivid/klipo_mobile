@@ -30,14 +30,14 @@ double defaultRampOutSpeed(Clip clip) => clip.speed.rampOutUs > 0
     inSpeed: inSpeed,
     outSpeed: outSpeed,
     maxInUs: SpeedCurve.maxRampInUs(
-      sourceSpanUs: clip.sourceSpanUs,
+      sourceSpan: clip.sourceSpanUs,
       inSpeed: inSpeed,
       inStartSpeed: speed.rampInStartSpeed,
       outUs: speed.rampOutUs,
       outSpeed: outSpeed,
     ),
     maxOutUs: SpeedCurve.maxRampOutUs(
-      sourceSpanUs: clip.sourceSpanUs,
+      sourceSpan: clip.sourceSpanUs,
       speed: speed.base,
       inUs: speed.rampInUs,
       inSpeed: inSpeed,
@@ -65,11 +65,11 @@ extension ClipEffectEdits on Project {
   /// they fit in the clip; a fade not given is kept.
   Project setFades(String clipId, {int? fadeInUs, int? fadeOutUs}) =>
       replaceItem(clipId, (clip) {
-        final fadeIn = (fadeInUs ?? clip.fades.inUs).clamp(0, clip.durationUs);
-        final fadeOut = (fadeOutUs ?? clip.fades.outUs).clamp(
-          0,
-          clip.durationUs - fadeIn,
-        );
+        final duration = clip.durationUs.us;
+        final fadeIn = (fadeInUs ?? clip.fades.inUs).clamp(0, duration).toInt();
+        final fadeOut = (fadeOutUs ?? clip.fades.outUs)
+            .clamp(0, duration - fadeIn)
+            .toInt();
         return clip.copyWith(
           fades: ClipFades(inUs: fadeIn, outUs: fadeOut),
         );
@@ -165,7 +165,7 @@ extension ClipEffectEdits on Project {
         rampIn = inUs.clamp(
           0,
           SpeedCurve.maxRampInUs(
-            sourceSpanUs: clip.sourceSpanUs,
+            sourceSpan: clip.sourceSpanUs,
             inSpeed: speedIn,
             inStartSpeed: current.rampInStartSpeed,
             outUs: rampOut,
@@ -177,7 +177,7 @@ extension ClipEffectEdits on Project {
         rampOut = outUs.clamp(
           0,
           SpeedCurve.maxRampOutUs(
-            sourceSpanUs: clip.sourceSpanUs,
+            sourceSpan: clip.sourceSpanUs,
             speed: current.base,
             inUs: rampIn,
             inSpeed: speedIn,
@@ -196,7 +196,7 @@ extension ClipEffectEdits on Project {
       );
       // Like a plain speed change, never leave the clip shorter than the
       // minimum: keep the previous ramps instead.
-      return ramped.durationUs < minClipDurationUs ? clip : ramped;
+      return ramped.durationUs < minClipTimeline ? clip : ramped;
     });
   }
 
@@ -216,7 +216,7 @@ VisualClip _withSpeed(VisualClip clip, double speed) {
   if (clip.isImage) return clip;
   final fastest = math.max(
     1.0,
-    math.min(maxClipSpeed, clip.sourceSpanUs / minClipDurationUs),
+    math.min(maxClipSpeed, clip.sourceSpanUs.us / minClipDurationUs),
   );
   return clip.copyWith(
     speed: clip.speed.copyWith(base: speed.clamp(minClipSpeed, fastest)),

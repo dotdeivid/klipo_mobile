@@ -1,10 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/spacing.dart';
 import '../../editor/application/editor_controller.dart';
 import '../../editor/domain/project_edits.dart';
 import '../../editor/presentation/widgets/category_tab.dart';
 import '../../editor/presentation/widgets/editor_panel.dart';
+import '../../editor/presentation/widgets/sheet_scaffold.dart';
 import 'filter_catalog.dart';
 
 /// Lets the user pick a color filter for clip [clipId], or for every clip
@@ -45,98 +47,84 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
     final catalog = ref.watch(filterCatalogProvider);
     final editor = ref.read(editorProvider.notifier);
 
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Text(
-                  clipId == null ? 'Filtros de todos los clips' : 'Filtros',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const Spacer(),
-                if (clipId != null && project.clips.length > 1)
-                  TextButton(
-                    onPressed: () => editor.setFilter(null, current),
-                    child: const Text('Aplicar a todos'),
-                  ),
-              ],
-            ),
-            catalog.when(
-              loading: () => const Padding(
-                padding: EdgeInsets.all(24),
-                child: Center(child: CircularProgressIndicator()),
+    return SheetScaffold(
+      title: clipId == null ? 'Filtros de todos los clips' : 'Filtros',
+      trailing: clipId != null && project.clips.length > 1
+          ? TextButton(
+              onPressed: () => editor.clips.setFilter(null, current),
+              child: const Text('Aplicar a todos'),
+            )
+          : null,
+      padding: Spacing.sheetCompact,
+      children: [
+        catalog.when(
+          loading: () => const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: CircularProgressIndicator()),
+          ),
+          error: (_, _) => const Padding(
+            padding: EdgeInsets.all(24),
+            child: Text('No se pudieron cargar los filtros'),
+          ),
+          data: (categories) {
+            final category = categories.firstWhere(
+              (c) => c.id == _categoryId,
+              orElse: () => categories.firstWhere(
+                (c) => c.filters.any((f) => f.id == current),
+                orElse: () => categories.first,
               ),
-              error: (_, _) => const Padding(
-                padding: EdgeInsets.all(24),
-                child: Text('No se pudieron cargar los filtros'),
-              ),
-              data: (categories) {
-                final category = categories.firstWhere(
-                  (c) => c.id == _categoryId,
-                  orElse: () => categories.firstWhere(
-                    (c) => c.filters.any((f) => f.id == current),
-                    orElse: () => categories.first,
-                  ),
-                );
-                return Flexible(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            for (final c in categories)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: CategoryTab(
-                                  label: c.name,
-                                  selected: c.id == category.id,
-                                  onTap: () =>
-                                      setState(() => _categoryId = c.id),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Flexible(
-                        child: SingleChildScrollView(
-                          child: Wrap(
-                            spacing: 12,
-                            runSpacing: 12,
-                            children: [
-                              _FilterTile(
-                                name: 'Ninguno',
-                                asset: filterSampleAsset,
-                                selected: hasCurrent && current == null,
-                                onTap: () => editor.setFilter(clipId, null),
-                              ),
-                              for (final f in category.filters)
-                                _FilterTile(
-                                  name: f.name,
-                                  asset: f.thumbAsset,
-                                  selected: hasCurrent && current == f.id,
-                                  onTap: () => editor.setFilter(clipId, f.id),
-                                ),
-                            ],
+            );
+            return Flexible(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final c in categories)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: CategoryTab(
+                              label: c.name,
+                              selected: c.id == category.id,
+                              onTap: () => setState(() => _categoryId = c.id),
+                            ),
                           ),
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                );
-              },
-            ),
-          ],
+                  const SizedBox(height: 8),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Wrap(
+                        spacing: 12,
+                        runSpacing: 12,
+                        children: [
+                          _FilterTile(
+                            name: 'Ninguno',
+                            asset: filterSampleAsset,
+                            selected: hasCurrent && current == null,
+                            onTap: () => editor.clips.setFilter(clipId, null),
+                          ),
+                          for (final f in category.filters)
+                            _FilterTile(
+                              name: f.name,
+                              asset: f.thumbAsset,
+                              selected: hasCurrent && current == f.id,
+                              onTap: () => editor.clips.setFilter(clipId, f.id),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
         ),
-      ),
+      ],
     );
   }
 }

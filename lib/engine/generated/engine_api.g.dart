@@ -1071,6 +1071,106 @@ class ExportTargetMessage {
   }
 }
 
+/// What of a clip can change while the preview plays, without loading it
+/// again (see `setLiveParams`). An audio only has meaning for [volume].
+class ClipLiveMessage {
+  ClipLiveMessage({
+    required this.volume,
+    required this.fadeInUs,
+    required this.fadeOutUs,
+    required this.zoomInUs,
+    required this.zoomOutUs,
+    required this.blurInUs,
+    required this.blurOutUs,
+    this.lutAsset,
+    this.adjust,
+  });
+
+  /// Gain of the clip's sound: 0 silences it, 1 keeps it, 2 doubles it.
+  double volume;
+
+  /// Fades and transition spans, in timeline time; 0 means none.
+  int fadeInUs;
+
+  int fadeOutUs;
+
+  int zoomInUs;
+
+  int zoomOutUs;
+
+  int blurInUs;
+
+  int blurOutUs;
+
+  /// Asset of the clip's color filter; null for none.
+  String? lutAsset;
+
+  /// Color adjustments; null for neutral.
+  AdjustMessage? adjust;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      volume,
+      fadeInUs,
+      fadeOutUs,
+      zoomInUs,
+      zoomOutUs,
+      blurInUs,
+      blurOutUs,
+      lutAsset,
+      adjust,
+    ];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static ClipLiveMessage decode(Object result) {
+    result as List<Object?>;
+    return ClipLiveMessage(
+      volume: result[0]! as double,
+      fadeInUs: result[1]! as int,
+      fadeOutUs: result[2]! as int,
+      zoomInUs: result[3]! as int,
+      zoomOutUs: result[4]! as int,
+      blurInUs: result[5]! as int,
+      blurOutUs: result[6]! as int,
+      lutAsset: result[7] as String?,
+      adjust: result[8] as AdjustMessage?,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! ClipLiveMessage || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(volume, other.volume) &&
+        _deepEquals(fadeInUs, other.fadeInUs) &&
+        _deepEquals(fadeOutUs, other.fadeOutUs) &&
+        _deepEquals(zoomInUs, other.zoomInUs) &&
+        _deepEquals(zoomOutUs, other.zoomOutUs) &&
+        _deepEquals(blurInUs, other.blurInUs) &&
+        _deepEquals(blurOutUs, other.blurOutUs) &&
+        _deepEquals(lutAsset, other.lutAsset) &&
+        _deepEquals(adjust, other.adjust);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'ClipLiveMessage(volume: $volume, fadeInUs: $fadeInUs, fadeOutUs: $fadeOutUs, zoomInUs: $zoomInUs, zoomOutUs: $zoomOutUs, blurInUs: $blurInUs, blurOutUs: $blurOutUs, lutAsset: $lutAsset, adjust: $adjust)';
+  }
+}
+
 /// How one finished output of an export batch ended.
 class ExportOutcomeMessage {
   ExportOutcomeMessage({
@@ -1249,11 +1349,14 @@ class _PigeonCodec extends StandardMessageCodec {
     } else if (value is ExportTargetMessage) {
       buffer.putUint8(141);
       writeValue(buffer, value.encode());
-    } else if (value is ExportOutcomeMessage) {
+    } else if (value is ClipLiveMessage) {
       buffer.putUint8(142);
       writeValue(buffer, value.encode());
-    } else if (value is ExportStatusMessage) {
+    } else if (value is ExportOutcomeMessage) {
       buffer.putUint8(143);
+      writeValue(buffer, value.encode());
+    } else if (value is ExportStatusMessage) {
+      buffer.putUint8(144);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -1291,8 +1394,10 @@ class _PigeonCodec extends StandardMessageCodec {
       case 141:
         return ExportTargetMessage.decode(readValue(buffer)!);
       case 142:
-        return ExportOutcomeMessage.decode(readValue(buffer)!);
+        return ClipLiveMessage.decode(readValue(buffer)!);
       case 143:
+        return ExportOutcomeMessage.decode(readValue(buffer)!);
+      case 144:
         return ExportStatusMessage.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
@@ -1465,115 +1570,24 @@ class EngineApi {
     );
   }
 
-  /// Changes the sound while playing, without loading the clips again:
-  /// [volumes] and [audioVolumes] have one gain per clip and audio of the
-  /// last [setClips], and [muted] silences the clips (not the audios).
-  Future<void> setVolumes(
-    List<double> volumes,
-    List<double> audioVolumes,
+  /// Changes what varies while playing, without loading the clips again:
+  /// [clips] and [audios] carry one entry per clip and audio of the last
+  /// [setClips] (their lengths must match, or the call fails), and [muted]
+  /// silences the clips (not the audios).
+  Future<void> setLiveParams(
+    List<ClipLiveMessage> clips,
+    List<ClipLiveMessage> audios,
     bool muted,
   ) async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.klipo_mobile.EngineApi.setVolumes$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.klipo_mobile.EngineApi.setLiveParams$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[volumes, audioVolumes, muted],
-    );
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-      pigeonVar_replyList,
-      pigeonVar_channelName,
-      isNullValid: true,
-    );
-  }
-
-  /// Changes the color filter of each clip of the last [setClips] without
-  /// loading them again: [lutAssets] has one LUT asset (or null) per clip.
-  Future<void> setFilters(List<String?> lutAssets) async {
-    final pigeonVar_channelName =
-        'dev.flutter.pigeon.klipo_mobile.EngineApi.setFilters$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[lutAssets],
-    );
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-      pigeonVar_replyList,
-      pigeonVar_channelName,
-      isNullValid: true,
-    );
-  }
-
-  /// Changes the color adjustments of each clip of the last [setClips]
-  /// without loading them again: [adjusts] has one entry per clip.
-  Future<void> setAdjusts(List<AdjustMessage> adjusts) async {
-    final pigeonVar_channelName =
-        'dev.flutter.pigeon.klipo_mobile.EngineApi.setAdjusts$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[adjusts],
-    );
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-      pigeonVar_replyList,
-      pigeonVar_channelName,
-      isNullValid: true,
-    );
-  }
-
-  /// Changes the fades of each clip of the last [setClips] without loading
-  /// them again: [fadeInsUs] and [fadeOutsUs] have one value per clip, the
-  /// time it takes to come from and to black.
-  Future<void> setFades(List<int> fadeInsUs, List<int> fadeOutsUs) async {
-    final pigeonVar_channelName =
-        'dev.flutter.pigeon.klipo_mobile.EngineApi.setFades$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[fadeInsUs, fadeOutsUs],
-    );
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-      pigeonVar_replyList,
-      pigeonVar_channelName,
-      isNullValid: true,
-    );
-  }
-
-  /// Changes the zoom and blur transitions at the ends of each clip of the
-  /// last [setClips] without loading them again: each list has one duration
-  /// per clip (how long the effect lasts at the clip's start or end), 0 for
-  /// none.
-  Future<void> setTransitionSpans(
-    List<int> zoomInsUs,
-    List<int> zoomOutsUs,
-    List<int> blurInsUs,
-    List<int> blurOutsUs,
-  ) async {
-    final pigeonVar_channelName =
-        'dev.flutter.pigeon.klipo_mobile.EngineApi.setTransitionSpans$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[zoomInsUs, zoomOutsUs, blurInsUs, blurOutsUs],
+      <Object?>[clips, audios, muted],
     );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
@@ -1587,9 +1601,9 @@ class EngineApi {
   /// service session that runs every entry of [targets] one after another.
   /// Releases the preview decoders; reload the preview with [setClips] when it
   /// ends. Progress and the result of each target arrive, in order, through
-  /// [EngineEventsApi]: each target ends with `onExportCompleted` or
-  /// `onExportFailed`; a cancellation ends the current target and skips the
-  /// rest.
+  /// [EngineEventsApi]: each target that runs ends with `onExportCompleted`
+  /// or `onExportFailed`; a cancellation ends the current target and skips the
+  /// rest, which `onExportBatchFinished` reports once.
   ///
   /// Each video is fitted, centered and letterboxed in black, into the frame
   /// its target describes (the canvas shape included).
@@ -1689,6 +1703,11 @@ abstract class EngineEventsApi {
   void onExportCompleted(ExportResultMessage result);
 
   void onExportFailed(String code, String message);
+
+  /// The batch ended with outputs that never ran (skipped after a failure or
+  /// a cancel): the outcome of every output, in order, once. Outputs that
+  /// ran were already reported by [onExportCompleted] / [onExportFailed].
+  void onExportBatchFinished(List<ExportOutcomeMessage> outcomes);
 
   static void setUp(
     EngineEventsApi? api, {
@@ -1841,6 +1860,32 @@ abstract class EngineEventsApi {
           final String arg_message = args[1]! as String;
           try {
             api.onExportFailed(arg_code, arg_message);
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          } catch (e) {
+            return wrapResponse(
+              error: PlatformException(code: 'error', message: e.toString()),
+            );
+          }
+        });
+      }
+    }
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+        'dev.flutter.pigeon.klipo_mobile.EngineEventsApi.onExportBatchFinished$messageChannelSuffix',
+        pigeonChannelCodec,
+        binaryMessenger: binaryMessenger,
+      );
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final List<ExportOutcomeMessage> arg_outcomes =
+              (args[0]! as List<Object?>).cast<ExportOutcomeMessage>();
+          try {
+            api.onExportBatchFinished(arg_outcomes);
             return wrapResponse(empty: true);
           } on PlatformException catch (e) {
             return wrapResponse(error: e);

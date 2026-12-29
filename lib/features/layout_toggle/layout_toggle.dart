@@ -6,7 +6,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/features/klipo_feature.dart';
+import '../../core/features/ui/klipo_feature.dart';
 import '../../settings/application/editor_layout_controller.dart';
 
 final layoutToggleFeature = KlipoFeature(

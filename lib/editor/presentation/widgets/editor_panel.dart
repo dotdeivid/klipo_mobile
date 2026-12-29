@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/features/klipo_feature.dart';
-import '../builtin_tools.dart';
+import '../../../core/features/ui/feature_registry.dart';
+import '../../../core/features/ui/klipo_feature.dart';
 
 /// The state of the side layout's panel navigator: its [navigatorKey] (it
 /// has a state only while that layout is on screen) and whether a tool panel
@@ -187,7 +187,7 @@ class _Shortcuts extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tiles = editorRegistry(ref).sideShortcuts;
+    final tiles = ref.watch(featureRegistryProvider).sideShortcuts;
     final scheme = Theme.of(context).colorScheme;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(8),

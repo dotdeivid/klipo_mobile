@@ -1,7 +1,8 @@
 import 'dart:math' as math;
 
-import '../../../core/features/klipo_feature.dart' show TimelineRowKind;
+import '../../../core/features/ui/klipo_feature.dart' show TimelineRowKind;
 import '../../application/editor_controller.dart';
+import '../../domain/media_time.dart';
 import '../../domain/project_edits.dart';
 import '../../domain/speed_curve.dart';
 import 'timeline_constants.dart';
@@ -17,31 +18,45 @@ class TrimGesture {
   /// Whether the running trim started from a long press on a handle.
   bool fromLongPress = false;
 
-  /// Starts a drag of an edge sitting at [baseEdgeUs] (source time), which
-  /// is [baseOffsetUs] into a clip following [curve]. Without a [curve]
-  /// (overlays) the edge moves in timeline time.
+  /// Starts a drag of a clip or audio edge sitting at [baseEdge] (source
+  /// time), which is [baseOffset] into a clip following [curve].
   void begin({
     required double focalX,
-    required int baseEdgeUs,
-    SpeedCurve? curve,
-    int baseOffsetUs = 0,
+    required SourceUs baseEdge,
+    required SpeedCurve curve,
+    SourceUs baseOffset = SourceUs.zero,
   }) {
     _startFocalX = focalX;
-    _baseEdgeUs = baseEdgeUs;
-    _baseOffsetUs = baseOffsetUs;
+    _baseEdgeUs = baseEdge.us;
+    _baseOffsetUs = baseOffset.us;
     _curve = curve;
   }
 
-  /// Source time the dragged edge takes with the finger at [focalX].
-  int edgeUsAt(double focalX, double pxPerUs) {
+  /// Starts a drag of an overlay edge sitting at [baseEdge] (timeline time):
+  /// it moves with the finger, whatever the speeds below it.
+  void beginOverlay({required double focalX, required TimelineUs baseEdge}) {
+    _startFocalX = focalX;
+    _baseEdgeUs = baseEdge.us;
+    _baseOffsetUs = 0;
+    _curve = null;
+  }
+
+  /// Source time the dragged edge of a clip takes with the finger at
+  /// [focalX].
+  SourceUs sourceEdgeAt(double focalX, double pxPerUs) {
     final dxUs = (focalX - _startFocalX) / pxPerUs;
-    final curve = _curve;
-    if (curve == null) return _baseEdgeUs + dxUs.round();
+    final curve = _curve!;
     // The edge is in source time, which passes faster where the clip is.
     final timelineUs = curve.timelineOffsetOf(_baseOffsetUs.toDouble()) + dxUs;
-    return _baseEdgeUs +
-        (curve.sourceOffsetOf(timelineUs) - _baseOffsetUs).round();
+    return SourceUs(
+      _baseEdgeUs + (curve.sourceOffsetOf(timelineUs) - _baseOffsetUs).round(),
+    );
   }
+
+  /// Timeline time the dragged edge of an overlay takes with the finger at
+  /// [focalX].
+  TimelineUs timelineEdgeAt(double focalX, double pxPerUs) =>
+      TimelineUs(_baseEdgeUs + ((focalX - _startFocalX) / pxPerUs).round());
 
   /// The handle of the selected clip [selectedClipId] under a point at
   /// [localY] (widget space) and [timelineX] (timeline space), if any.
@@ -68,8 +83,8 @@ class TrimGesture {
         layout.overlayLanes[overlayIndex],
       );
       height = TimelineMetrics.overlayLaneHeight;
-      leftPx = overlay.startUs * pxPerUs;
-      rightPx = overlay.endUs * pxPerUs;
+      leftPx = overlay.startUs.us * pxPerUs;
+      rightPx = overlay.endUs.us * pxPerUs;
     } else {
       final clip = project.findClip(clipId);
       if (clip == null) return null;
@@ -83,9 +98,9 @@ class TrimGesture {
       final startUs = audio
           ? project.audioStartUs(audioIndex)
           : project.clipStartUs(project.indexOfClip(clipId));
-      rightPx = (startUs + clip.durationUs) * pxPerUs;
+      rightPx = (startUs + clip.durationUs).us * pxPerUs;
       // An audio slid before 0 shows its start handle at 0.
-      leftPx = math.max(0, startUs) * pxPerUs;
+      leftPx = startUs.max(TimelineUs.zero).us * pxPerUs;
     }
     // The rows are close: vertically, the slop must not reach the other row.
     const rowSlopPx = TimelineMetrics.handleRowSlopPx;

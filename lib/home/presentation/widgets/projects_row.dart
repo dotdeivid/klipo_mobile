@@ -86,7 +86,7 @@ class _ProjectCard extends ConsumerWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              formatTimecode(project.durationUs),
+              formatTimecode(project.durationUs.us),
               style: textTheme.labelLarge,
             ),
             Text(_shortDate(saved.updatedAt), style: textTheme.bodySmall),
@@ -189,7 +189,7 @@ class _CoverState extends ConsumerState<_Cover> {
         .read(thumbnailLoaderProvider)
         .load(
           uri: clip.sourceUri,
-          timeUs: clip.startUs,
+          timeUs: clip.startUs.us,
           minShortEdgePx: 240,
           exact: false,
         );

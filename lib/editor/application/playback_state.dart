@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../export/domain/export_failure.dart';
+import '../domain/media_time.dart';
 
 /// Display geometry of the preview texture.
 class PreviewGeometry {
@@ -45,14 +46,14 @@ class PlaybackViewState {
 /// Current timeline position in microseconds. Kept apart from
 /// `playbackProvider` so that position ticks only rebuild what shows time.
 /// Auto-disposed with the editor, so each session starts at zero.
-class PlaybackPositionController extends Notifier<int> {
+class PlaybackPositionController extends Notifier<TimelineUs> {
   @override
-  int build() => 0;
+  TimelineUs build() => TimelineUs.zero;
 
-  void set(int positionUs) => state = positionUs;
+  void set(TimelineUs positionUs) => state = positionUs;
 }
 
 final playbackPositionProvider =
-    NotifierProvider.autoDispose<PlaybackPositionController, int>(
+    NotifierProvider.autoDispose<PlaybackPositionController, TimelineUs>(
       PlaybackPositionController.new,
     );

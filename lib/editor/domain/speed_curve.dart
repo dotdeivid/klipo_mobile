@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'media_time.dart';
+
 /// How a clip's speed varies along it. The body plays at [bodySpeed]: the
 /// ramp in's speed when there is one, else the clip's general [speed]. A ramp
 /// in goes linearly from [rampInStartSpeed] (1x unless it is the second part
@@ -18,20 +20,25 @@ import 'dart:math' as math;
 /// engine receives [stepStarts] and [durationUs] and only executes them.
 class SpeedCurve {
   SpeedCurve({
-    required this.sourceSpanUs,
+    required SourceUs sourceSpan,
     required this.speed,
     int rampInUs = 0,
     this.rampInSpeed = 1,
     this.rampInStartSpeed = 1,
     int rampOutUs = 0,
     this.rampOutSpeed = 1,
-  }) : rampInUs = math.max(0, rampInUs),
+  }) : sourceSpanUs = sourceSpan.us,
+       rampInUs = math.max(0, rampInUs),
        rampOutUs = math.max(0, rampOutUs);
 
   /// Longest step of the engine's stepped ramps.
   static const stepUs = 100000;
 
+  /// Length of the clip's range of the source, in plain microseconds (the
+  /// curve's own maths is unit-less).
   final int sourceSpanUs;
+
+  SourceUs get sourceSpan => SourceUs(sourceSpanUs);
 
   /// The clip's general speed.
   final double speed;
@@ -68,7 +75,7 @@ class SpeedCurve {
   /// The ramps that fit in a clip of [sourceSpanUs]: both are shortened in the
   /// same proportion when their source use exceeds the span.
   static (int, int) clampRamps({
-    required int sourceSpanUs,
+    required SourceUs sourceSpan,
     required double speed,
     required int inUs,
     required double inSpeed,
@@ -86,8 +93,8 @@ class SpeedCurve {
       outUs: rampOut,
       outSpeed: outSpeed,
     );
-    if (used > sourceSpanUs) {
-      final scale = sourceSpanUs / used;
+    if (used > sourceSpan.us) {
+      final scale = sourceSpan.us / used;
       rampIn = (rampIn * scale).floor();
       rampOut = (rampOut * scale).floor();
     }
@@ -96,19 +103,19 @@ class SpeedCurve {
 
   /// Longest ramp in (at [inSpeed]) next to a ramp out of [outUs].
   static int maxRampInUs({
-    required int sourceSpanUs,
+    required SourceUs sourceSpan,
     required double inSpeed,
     double inStartSpeed = 1,
     required int outUs,
     required double outSpeed,
   }) {
-    final room = sourceSpanUs - outUs * (inSpeed + outSpeed) / 2;
+    final room = sourceSpan.us - outUs * (inSpeed + outSpeed) / 2;
     return math.max(0, (2 * room / (inStartSpeed + inSpeed)).floor());
   }
 
   /// Longest ramp out (to [outSpeed]) next to a ramp in of [inUs].
   static int maxRampOutUs({
-    required int sourceSpanUs,
+    required SourceUs sourceSpan,
     required double speed,
     required int inUs,
     required double inSpeed,
@@ -116,7 +123,7 @@ class SpeedCurve {
     required double outSpeed,
   }) {
     final body = inUs > 0 ? inSpeed : speed;
-    final room = sourceSpanUs - inUs * (inStartSpeed + inSpeed) / 2;
+    final room = sourceSpan.us - inUs * (inStartSpeed + inSpeed) / 2;
     return math.max(0, (2 * room / (body + outSpeed)).floor());
   }
 
@@ -136,11 +143,13 @@ class SpeedCurve {
   }
 
   /// Length on the timeline.
-  int get durationUs {
+  TimelineUs get duration {
     if (!hasRamps) {
-      return speed == 1 ? sourceSpanUs : (sourceSpanUs / speed).round();
+      return TimelineUs(
+        speed == 1 ? sourceSpanUs : (sourceSpanUs / speed).round(),
+      );
     }
-    return _exactDurationUs.round();
+    return TimelineUs(_exactDurationUs.round());
   }
 
   double get _exactDurationUs =>
@@ -149,20 +158,25 @@ class SpeedCurve {
       (sourceSpanUs - _inSourceUs - _outSourceUs) / bodySpeed;
 
   /// Source time, from the clip's start, covered by [timelineUs].
-  int sourceAt(int timelineUs) {
+  SourceUs sourceAt(TimelineUs timeline) {
+    final timelineUs = timeline.us;
     if (!hasRamps) {
-      return speed == 1 ? timelineUs : (timelineUs * speed).round();
+      return SourceUs(speed == 1 ? timelineUs : (timelineUs * speed).round());
     }
-    return _sourceAtExact(timelineUs.clamp(0, _exactDurationUs).toDouble())
-        .round();
+    return SourceUs(
+      _sourceAtExact(timelineUs.clamp(0, _exactDurationUs).toDouble()).round(),
+    );
   }
 
   /// Timeline time taken by [sourceUs] from the clip's start.
-  int timelineAt(int sourceUs) {
+  TimelineUs timelineAt(SourceUs source) {
+    final sourceUs = source.us;
     if (!hasRamps) {
-      return speed == 1 ? sourceUs : (sourceUs / speed).round();
+      return TimelineUs(speed == 1 ? sourceUs : (sourceUs / speed).round());
     }
-    return _timelineAtExact(sourceUs.clamp(0, sourceSpanUs).toDouble()).round();
+    return TimelineUs(
+      _timelineAtExact(sourceUs.clamp(0, sourceSpanUs).toDouble()).round(),
+    );
   }
 
   /// Like [timelineAt] but unrounded and also outside the clip: before the

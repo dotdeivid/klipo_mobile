@@ -52,6 +52,7 @@ import com.klipo.klipo_mobile.engine.isOutOfSpace
 @OptIn(UnstableApi::class)
 internal class Media3ExportJob(
     private val context: Context,
+    private val filterLuts: FilterLuts,
     private val clips: List<EngineClip>,
     private val audios: List<EngineClip>,
     /** The frame to write, computed by Dart; null writes the video as is. */
@@ -62,8 +63,6 @@ internal class Media3ExportJob(
     private val outputPath: String,
     private val listener: ExportListener,
 ) : ExportJob, Transformer.Listener {
-
-    private enum class Mode { COPY, EDIT_LIST_TRIM, REENCODE }
 
     private val handler = Handler(Looper.getMainLooper())
     // Lazy: chooseModes reads canvasPresentation, declared further down.
@@ -129,29 +128,30 @@ internal class Media3ExportJob(
         }
     }
 
-    private fun chooseModes(): List<Mode> {
-        // Composing on a canvas always draws new frames.
-        // Mixing audios in produces a new soundtrack.
-        // Overlays are drawn on every frame.
-        // A color filter changes every frame too (see the single-clip check below).
-        // Dropping frames or encoding at a lower quality needs the frames decoded too.
-        if (canvasPresentation != null || audios.isNotEmpty() || overlays.isNotEmpty() ||
-            needsFrameDrop || options.quality == ExportQuality.LOW
-        ) {
-            return listOf(Mode.REENCODE)
-        }
-        val clip = clips.singleOrNull()?.takeUnless { it.isImage || it.hasFades || it.hasLook || it.speed != 1f || it.hasSpeedSteps } ?: return listOf(Mode.REENCODE)
-        val source = sources.getValue(clip.sourceUri)
-        return when {
-            // A copy keeps the original sound, so the volume must be unchanged.
-            clip.startUs == 0L && clip.endUs >= source.durationUs && clip.volume == 1f ->
-                listOf(Mode.COPY, Mode.REENCODE)
-            // An edit list keeps the trimmed media in the file; processed
-            // sound would not line up with it.
-            source.isMp4 && clip.volume == 1f -> listOf(Mode.EDIT_LIST_TRIM, Mode.REENCODE)
-            else -> listOf(Mode.REENCODE)
-        }
-    }
+    private fun chooseModes(): List<ExportMode> = ExportModes.choose(
+        clips = clips.map { clip ->
+            // Pictures may have no probed source; they never reach the single-clip rules.
+            val source = sources[clip.sourceUri]
+            ModeClip(
+                isImage = clip.isImage,
+                hasFades = clip.hasFades,
+                hasLook = clip.hasLook,
+                speedChanged = clip.speed != 1f || clip.hasSpeedSteps,
+                startUs = clip.startUs,
+                endUs = clip.endUs,
+                volume = clip.volume,
+                sourceDurationUs = source?.durationUs ?: 0L,
+                sourceIsMp4 = source?.isMp4 ?: false,
+            )
+        },
+        context = ModeContext(
+            hasCanvas = canvasPresentation != null,
+            hasAudios = audios.isNotEmpty(),
+            hasOverlays = overlays.isNotEmpty(),
+            needsFrameDrop = needsFrameDrop,
+            lowQuality = options.quality == ExportQuality.LOW,
+        ),
+    )
 
     private fun startMode() {
         if (finished) return
@@ -184,14 +184,14 @@ internal class Media3ExportJob(
             exception.errorCode !in NON_RETRIABLE_ERRORS &&
             !exception.isOutOfSpace()
 
-    private fun buildTransformer(mode: Mode): Transformer {
+    private fun buildTransformer(mode: ExportMode): Transformer {
         val builder = Transformer.Builder(context)
             .setLooper(Looper.getMainLooper())
             .addListener(this)
         when (mode) {
-            Mode.COPY -> Unit
-            Mode.EDIT_LIST_TRIM -> builder.experimentalSetMp4EditListTrimEnabled(true)
-            Mode.REENCODE -> {
+            ExportMode.COPY -> Unit
+            ExportMode.EDIT_LIST_TRIM -> builder.experimentalSetMp4EditListTrimEnabled(true)
+            ExportMode.REENCODE -> {
                 // Pictures have no bitrate of their own; videos set it.
                 val source = mainSources.maxBy { it.videoBitrate }
                 val bitrate = ExportEncoding.bitrate(
@@ -226,10 +226,10 @@ internal class Media3ExportJob(
         return if (hevc) MimeTypes.VIDEO_H265 else MimeTypes.VIDEO_H264
     }
 
-    private fun buildComposition(mode: Mode): Composition {
+    private fun buildComposition(mode: ExportMode): Composition {
         val starts = timelineStarts(clips)
         val items = clips.mapIndexed { index, clip ->
-            val edited = if (mode == Mode.COPY) {
+            val edited = if (mode == ExportMode.COPY) {
                 EditedMediaItem.Builder(MediaItem.fromUri(clip.sourceUri))
             } else {
                 clip.editedItem(declareDuration = false, pictureFrameRate = options.frameRate)
@@ -237,14 +237,14 @@ internal class Media3ExportJob(
             val videoEffects = listOfNotNull(
                 // Colors the clip's own frames (filter, adjustments, vignette and fades in one
                 // pass), before they are fitted and placed.
-                clip.colorEffect(context, starts[index], withFade = true),
+                clip.colorEffect(context, filterLuts, starts[index], withFade = true),
                 canvasPresentation,
                 placement(clip.transform),
                 clip.zoomEffect(starts[index]),
                 clip.blurEffect(starts[index]),
             )
             // Re-encoding mixes the sound, in stereo.
-            val audioEffects = if (mode == Mode.REENCODE) {
+            val audioEffects = if (mode == ExportMode.REENCODE) {
                 listOf(stereoMix()) + clip.audioEffects()
             } else {
                 clip.audioEffects()

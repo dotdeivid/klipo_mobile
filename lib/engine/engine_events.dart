@@ -2,8 +2,10 @@ import 'dart:async';
 
 import '../export/domain/export_events.dart';
 import '../export/domain/export_failure.dart';
+import 'engine_ports.dart';
 import 'export_warnings.dart';
 import 'generated/engine_api.g.dart';
+import 'message_mapper.dart';
 
 /// Receives what the native engine reports on its own and exposes it as
 /// streams: the playback ones feed [PlaybackEngine], the export ones
@@ -13,22 +15,22 @@ class EngineEvents implements EngineEventsApi {
     EngineEventsApi.setUp(this);
   }
 
-  final _playbackStates = StreamController<PlaybackStateMessage>.broadcast();
-  final _videoSizes = StreamController<VideoSizeMessage>.broadcast();
+  final _playbackStates = StreamController<EnginePlaybackState>.broadcast();
+  final _videoSizes = StreamController<EngineVideoSize>.broadcast();
   final _failures = StreamController<EngineFailure>.broadcast();
   final _exportEvents = StreamController<ExportEvent>.broadcast();
 
-  Stream<PlaybackStateMessage> get playbackStates => _playbackStates.stream;
-  Stream<VideoSizeMessage> get videoSizes => _videoSizes.stream;
+  Stream<EnginePlaybackState> get playbackStates => _playbackStates.stream;
+  Stream<EngineVideoSize> get videoSizes => _videoSizes.stream;
   Stream<EngineFailure> get failures => _failures.stream;
   Stream<ExportEvent> get exportEvents => _exportEvents.stream;
 
   @override
   void onPlaybackState(PlaybackStateMessage state) =>
-      _playbackStates.add(state);
+      _playbackStates.add(playbackStateOf(state));
 
   @override
-  void onVideoSize(VideoSizeMessage size) => _videoSizes.add(size);
+  void onVideoSize(VideoSizeMessage size) => _videoSizes.add(videoSizeOf(size));
 
   @override
   void onError(String code, String message) =>
@@ -47,6 +49,14 @@ class EngineEvents implements EngineEventsApi {
   void onExportFailed(String code, String message) => _exportEvents.add(
     ExportFailed(EngineFailure(EngineFailureKind.fromWire(code), message)),
   );
+
+  @override
+  void onExportBatchFinished(List<ExportOutcomeMessage> outcomes) =>
+      _exportEvents.add(
+        ExportBatchFinished([
+          for (final outcome in outcomes) exportOutcomeOf(outcome),
+        ]),
+      );
 
   void dispose() {
     EngineEventsApi.setUp(null);

@@ -1,63 +1,52 @@
+import 'package:klipo_mobile/editor/domain/media_time.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/editor/application/editor_controller.dart';
 import 'package:klipo_mobile/editor/application/playback_controller.dart';
+import 'package:klipo_mobile/editor/application/playback_item.dart';
 import 'package:klipo_mobile/editor/domain/project.dart';
 import 'package:klipo_mobile/editor/domain/project_edits.dart';
 import 'package:klipo_mobile/engine/engine_providers.dart';
 import 'package:klipo_mobile/export/domain/export_failure.dart';
 
 import '../../helpers/clip_faker.dart';
+import '../../helpers/fake_video_engine.dart';
 
 /// Counts the calls the preview makes; every call succeeds.
 class _FakeEngine implements PlaybackEngine {
   int loads = 0;
-  int fades = 0;
+  int liveParams = 0;
 
   @override
-  Stream<PlaybackStateMessage> get playbackStates => const Stream.empty();
+  Stream<EnginePlaybackState> get playbackStates => const Stream.empty();
   @override
-  Stream<VideoSizeMessage> get videoSizes => const Stream.empty();
+  Stream<EngineVideoSize> get videoSizes => const Stream.empty();
   @override
   Stream<EngineFailure> get failures => const Stream.empty();
   @override
   Future<int> createPreview() async => 1;
   @override
   Future<void> setClips(
-    List<ClipMessage> clips, {
-    List<ClipMessage> audios = const [],
+    List<VisualPlaybackItem> clips, {
+    List<AudioPlaybackItem> audios = const [],
     int clipIndex = 0,
-    int positionInClipUs = 0,
+    TimelineUs positionInClip = TimelineUs.zero,
     required double canvasAspectRatio,
   }) async => loads++;
   @override
-  Future<void> setFades(List<int> fadeInsUs, List<int> fadeOutsUs) async =>
-      fades++;
+  Future<void> setLiveParams(
+    List<VisualPlaybackItem> clips, {
+    List<AudioPlaybackItem> audios = const [],
+    required bool muted,
+  }) async => liveParams++;
   @override
   Future<void> play() async {}
   @override
   Future<void> pause() async {}
   @override
-  Future<void> seekTo(int clipIndex, int positionInClipUs) async {}
+  Future<void> seekTo(int clipIndex, TimelineUs positionInClip) async {}
   @override
   Future<void> setScrubbing(bool enabled) async {}
-  @override
-  Future<void> setVolumes(
-    List<double> volumes, {
-    List<double> audioVolumes = const [],
-    required bool muted,
-  }) async {}
-  @override
-  Future<void> setFilters(List<String?> lutAssets) async {}
-  @override
-  Future<void> setAdjusts(List<AdjustMessage> adjusts) async {}
-  @override
-  Future<void> setTransitionSpans(
-    List<int> zoomInsUs,
-    List<int> zoomOutsUs,
-    List<int> blurInsUs,
-    List<int> blurOutsUs,
-  ) async {}
   @override
   Future<void> disposePreview() async {}
 }
@@ -69,7 +58,11 @@ void main() {
     {
       final engine = _FakeEngine();
       final container = ProviderContainer(
-        overrides: [playbackEngineProvider.overrideWithValue(engine)],
+        overrides: [
+          playbackEngineProvider.overrideWithValue(engine),
+          // The preview listens to the export, which needs an engine.
+          exportEngineProvider.overrideWithValue(FakeVideoEngine()),
+        ],
       );
       addTearDown(container.dispose);
       container
@@ -82,17 +75,17 @@ void main() {
       final project = container.read(editorProvider).project;
       final initialLoads = engine.loads;
 
-      // Live-only change: setter called, no reload.
+      // Live-only change: one live push, no reload.
       controller.previewProject(project.setFades('a', fadeInUs: 500000));
       await tester.pump();
-      expect(engine.fades, 1);
+      expect(engine.liveParams, 1);
       expect(engine.loads, initialLoads);
 
       // Timing changes: the first reloads at once, the rest wait; latest wins.
       // Each draft keeps the frame that was under the playhead (3 s into
       // 'a'), not the position the previous draft moved it to.
       final position = container.read(playbackPositionProvider.notifier);
-      position.set(3000000);
+      position.set(TimelineUs(3000000));
       controller.previewProject(project.setSpeed('a', 2));
       controller.previewProject(project.setSpeed('a', 4));
       controller.previewProject(project.setSpeed('a', 0.5));

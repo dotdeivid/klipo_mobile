@@ -1,11 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../editor/domain/clip.dart';
-import '../../editor/domain/overlay.dart' as model;
-import '../../export/domain/export_options.dart';
-import '../../export/domain/export_resolution.dart';
-import '../media_picker/media_selector.dart';
+import '../../../../editor/domain/clip.dart';
+import '../../../../editor/domain/overlay.dart' as model;
+import '../../../../export/domain/export_options.dart';
+import '../../../../export/domain/export_resolution.dart';
+import '../../media_picker/media_selector.dart';
 import 'overlay_kind.dart';
 
 /// What the editor has selected, as far as the tools care.
@@ -262,6 +262,24 @@ class AudioSourceOption {
   final Future<void> Function(BuildContext context, WidgetRef ref) onSelected;
 }
 
+/// What adds a text at a time of the timeline: the editor's own "add a text"
+/// flow (asking for it and placing it). Features that offer a text next to
+/// their own content (e.g. over an audio) call it through the registry, so
+/// they never import the feature that provides it.
+class TextCreator {
+  const TextCreator({required this.id, required this.add});
+
+  final String id;
+
+  /// Asks for a text and adds it at [startUs] (the playhead when null).
+  final Future<void> Function(
+    BuildContext context,
+    WidgetRef ref, {
+    TimelineUs? startUs,
+  })
+  add;
+}
+
 /// An optional piece of the app. It plugs into the core only through its
 /// contributions, so leaving it out of the list in main.dart removes it
 /// completely.
@@ -278,6 +296,7 @@ class KlipoFeature {
     this.junctionActions = const [],
     this.mediaPickers = const [],
     this.audioSources = const [],
+    this.textCreators = const [],
     this.overlayKinds = const [],
     this.init,
   });
@@ -294,6 +313,7 @@ class KlipoFeature {
   final List<JunctionAction> junctionActions;
   final List<MediaPickerOverride> mediaPickers;
   final List<AudioSourceOption> audioSources;
+  final List<TextCreator> textCreators;
 
   /// Kinds of overlay content this feature adds.
   final List<OverlayKind> overlayKinds;

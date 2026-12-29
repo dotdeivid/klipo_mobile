@@ -8,14 +8,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/failure_messages.dart';
-import '../../core/features/klipo_feature.dart';
+import '../../core/features/ui/klipo_feature.dart';
 import '../../editor/application/editor_controller.dart';
 import '../../editor/application/playback_controller.dart';
 import '../../editor/application/video_import.dart';
 import '../../editor/domain/overlay.dart';
 import '../../editor/presentation/editor_actions.dart';
 import '../../export/domain/export_failure.dart';
-import '../overlays/overlay_preview_layer.dart';
+import '../../editor/presentation/widgets/overlay_preview_layer.dart';
 
 final imageOverlayFeature = KlipoFeature(
   id: 'image_overlay',
@@ -56,6 +56,7 @@ Future<void> addImageOverlay(BuildContext context, WidgetRef ref) async {
     }
     ref
         .read(editorProvider.notifier)
+        .overlays
         .addOverlay(
           ImageContent(
             sourceUri: picture.sourceUri,

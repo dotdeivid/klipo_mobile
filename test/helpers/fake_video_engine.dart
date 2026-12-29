@@ -1,6 +1,9 @@
+import 'package:klipo_mobile/editor/domain/media_time.dart';
+
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:klipo_mobile/editor/application/playback_item.dart';
 import 'package:klipo_mobile/export/domain/export_failure.dart';
 import 'package:klipo_mobile/engine/engine_ports.dart';
 import 'package:klipo_mobile/export/domain/export_events.dart';
@@ -11,23 +14,23 @@ class FakeVideoEngine implements ExportEngine, MediaProbe {
   final exportRequests =
       <
         ({
-          List<ClipMessage> clips,
-          List<ClipMessage> audios,
-          List<OverlayMessage> overlays,
-          List<ExportTargetMessage> targets,
+          List<VisualPlaybackItem> clips,
+          List<AudioPlaybackItem> audios,
+          List<ExportOverlay> overlays,
+          List<ExportTarget> targets,
         })
       >[];
   final _events = StreamController<ExportEvent>.broadcast(sync: true);
 
   /// What [probe] returns per URI; anything else is a 1920x1080 video.
-  final probes = <String, MediaInfoMessage>{};
+  final probes = <String, MediaInfo>{};
 
   @override
-  Future<MediaInfoMessage> probe(String uri) async =>
+  Future<MediaInfo> probe(String uri) async =>
       probes[uri] ??
-      MediaInfoMessage(
+      MediaInfo(
         uri: uri,
-        durationUs: 10000000,
+        durationUs: const SourceUs(10000000),
         width: 1920,
         height: 1080,
         rotationDegrees: 0,
@@ -36,8 +39,7 @@ class FakeVideoEngine implements ExportEngine, MediaProbe {
       );
 
   @override
-  Future<AudioSourceMessage> probeAudio(String uri) =>
-      throw UnimplementedError();
+  Future<AudioSourceInfo> probeAudio(String uri) => throw UnimplementedError();
 
   @override
   Future<Uint8List> audioLevels(String uri, {required int stepUs}) =>
@@ -45,7 +47,7 @@ class FakeVideoEngine implements ExportEngine, MediaProbe {
 
   @override
   Future<List<int>> estimateBitrates(
-    List<ClipMessage> clips, {
+    List<VisualPlaybackItem> clips, {
     required double pixelRatio,
     required int frameRate,
   }) async => const [1000000, 2000000, 3000000];
@@ -58,10 +60,10 @@ class FakeVideoEngine implements ExportEngine, MediaProbe {
 
   @override
   Future<void> startExport(
-    List<ClipMessage> clips, {
-    List<ClipMessage> audios = const [],
-    List<OverlayMessage> overlays = const [],
-    required List<ExportTargetMessage> targets,
+    List<VisualPlaybackItem> clips, {
+    List<AudioPlaybackItem> audios = const [],
+    List<ExportOverlay> overlays = const [],
+    required List<ExportTarget> targets,
   }) async {
     exportRequests.add((
       clips: clips,
@@ -73,10 +75,10 @@ class FakeVideoEngine implements ExportEngine, MediaProbe {
   }
 
   /// What [exportStatus] returns.
-  ExportStatusMessage? status;
+  ExportStatus? status;
 
   @override
-  Future<ExportStatusMessage?> exportStatus() async => status;
+  Future<ExportStatus?> exportStatus() async => status;
 
   @override
   Future<void> cancelExport() async =>

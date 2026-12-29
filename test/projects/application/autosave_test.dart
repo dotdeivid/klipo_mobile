@@ -1,12 +1,15 @@
+import 'package:klipo_mobile/editor/domain/media_time.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/editor/application/editor_controller.dart';
+import 'package:klipo_mobile/editor/domain/canvas_format.dart';
 import 'package:klipo_mobile/editor/domain/project.dart';
 import 'package:klipo_mobile/projects/application/projects_controller.dart';
 import 'package:klipo_mobile/projects/data/project_repository.dart';
 import 'package:klipo_mobile/projects/domain/saved_project.dart';
 
 import '../../helpers/clip_faker.dart';
+import '../../helpers/overlay_faker.dart';
 
 /// Records saves instead of writing files.
 class _MemoryRepository implements ProjectRepository {
@@ -23,6 +26,10 @@ class _MemoryRepository implements ProjectRepository {
 
   @override
   Future<Set<String>?> sourceUris() async => null;
+
+  @override
+  Future<({List<SavedProject> projects, Set<String>? uris})> loadAll() async =>
+      (projects: const <SavedProject>[], uris: null);
 }
 
 void main() {
@@ -40,7 +47,7 @@ void main() {
       'saving again without edits writes nothing': (() {}, 0),
       'selecting is not an edit': (() => editor.toggleSelection('a'), 0),
       'a committed edit is saved': (
-        () => editor.deleteSelected(playheadUs: 0),
+        () => editor.clips.deleteSelected(playheadUs: TimelineUs(0)),
         1,
       ),
       'opening a saved project writes nothing': (
@@ -69,4 +76,34 @@ void main() {
       reason: 'home list shows the latest version once',
     );
   });
+
+  test(
+    'a project is saved whatever it holds, but not an untouched new one',
+    () async {
+      final cases = <String, (Project, int)>{
+        'untouched new project': (Project(), 0),
+        'audio-only project': (
+          Project(const [], CanvasFormat.original, false, [fakeAudio()]),
+          1,
+        ),
+        'overlay-only project': (
+          Project(const [], CanvasFormat.original, false, const [], [
+            fakeOverlay(),
+          ]),
+          1,
+        ),
+      };
+      for (final MapEntry(key: name, value: (project, expectedSaves))
+          in cases.entries) {
+        final repository = _MemoryRepository();
+        final container = ProviderContainer(
+          overrides: [projectRepositoryProvider.overrideWithValue(repository)],
+        );
+        addTearDown(container.dispose);
+        final editor = container.read(editorProvider.notifier)..open(project);
+        await editor.saveIfChanged();
+        expect(repository.saves, hasLength(expectedSaves), reason: name);
+      }
+    },
+  );
 }

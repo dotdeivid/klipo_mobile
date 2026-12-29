@@ -26,7 +26,7 @@ class AudioImporter {
       id: newClipId(),
       sourceUri: source.uri,
       sourceDurationUs: source.durationUs,
-      startUs: 0,
+      startUs: SourceUs.zero,
       endUs: source.durationUs,
       name: source.name,
     );

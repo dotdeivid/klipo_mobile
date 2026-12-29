@@ -5,8 +5,12 @@ import 'project_queries.dart';
 
 export 'project_queries.dart';
 
-/// Shortest clip an edit may produce.
+/// Shortest clip an edit may produce, in plain microseconds; a clip keeps
+/// it both on the timeline ([minClipTimeline]) and in its source
+/// ([minClipSource]).
 const minClipDurationUs = 100000;
+const minClipTimeline = TimelineUs(minClipDurationUs);
+const minClipSource = SourceUs(minClipDurationUs);
 
 /// Shared helpers of the edit extensions; not part of the public API.
 extension ProjectEditSupport on Project {

@@ -1,11 +1,12 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/features/feature_registry.dart';
-import '../../../core/features/klipo_feature.dart';
+import '../../../core/features/ui/feature_registry.dart';
+import '../../../core/features/ui/klipo_feature.dart';
 import '../../application/editor_controller.dart';
 import '../../application/playback_controller.dart';
 import '../../domain/project.dart';
@@ -52,18 +53,25 @@ class _TimelineViewState extends ConsumerState<TimelineView>
     ref: ref,
     scroll: _scroll,
     layout: () => _scroll.layout,
-    selectedId: () => _selectedClipId,
-    trimming: () => _trimming,
+    selectedId: () => ref.read(editorProvider).selectedClipId,
+    trimming: () => ref.read(editorProvider).trim != null,
     notify: (mutate) => setState(mutate),
     isMounted: () => mounted,
   );
   ReorderGesture get _reorder => _gestures.reorder;
 
   Project? _laidOutProject;
-  EditorSelection? _selection;
-  String? get _selectedClipId => _selection?.id;
-  bool _videoMuted = false;
-  bool _trimming = false;
+
+  // The layout of the last build, reused while nothing it depends on changes.
+  TimelineLayout? _cachedLayout;
+  Project? _layoutProject;
+  TrimSession? _layoutTrim;
+  double? _layoutPxPerSecond;
+  List<TimelineRowKind> _layoutRows = const [];
+
+  // Whether the last project asked was silent, reused until it changes.
+  Project? _silentProject;
+  bool _silent = false;
 
   @override
   void dispose() {
@@ -74,14 +82,12 @@ class _TimelineViewState extends ConsumerState<TimelineView>
 
   @override
   Widget build(BuildContext context) {
-    final editor = ref.watch(editorProvider);
-    final project = editor.project;
-    _selection = editor.selection;
-    // Silent when muted or when every video is at 0 %.
-    _videoMuted =
-        project.videoMuted ||
-        project.clips.every((clip) => clip.isImage || clip.volume == 0);
-    _trimming = editor.trim != null;
+    // Only what the timeline draws: selecting or editing something else
+    // does not rebuild it.
+    final project = ref.watch(editorProvider.select((s) => s.project));
+    final trim = ref.watch(editorProvider.select((s) => s.trim));
+    final selectedId = ref.watch(editorProvider.select((s) => s.selection?.id));
+    final videoMuted = _isSilent(project);
     ref.listen(playbackProvider.select((s) => s.isPlaying), (_, isPlaying) {
       if (isPlaying) {
         _scroll.startFollow();
@@ -102,13 +108,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
         if (_scroll.gesture != TimelineGesture.trim) {
           _scroll.updateZoomLimits(project.timelineEndUs);
         }
-        _scroll.layout = TimelineLayout(
-          project: project,
-          rows: _rows.map((row) => row.kind).toList(),
-          pxPerSecond: _scroll.pxPerSecond!,
-          tileExtentPx: TimelineMetrics.stripHeight,
-          trim: editor.trim,
-        );
+        final layout = _layoutFor(project, trim);
         if (!identical(_laidOutProject, project)) {
           _laidOutProject = project;
           // Edits can change the zoom limits: realign after this frame.
@@ -127,7 +127,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
         );
 
         return SizedBox(
-          height: _layout.height,
+          height: layout.height,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTapUp: _onTapUp,
@@ -151,8 +151,12 @@ class _TimelineViewState extends ConsumerState<TimelineView>
                       child: RepaintBoundary(
                         child: ValueListenableBuilder<int>(
                           valueListenable: _scroll.window,
-                          builder: (context, window, _) =>
-                              _buildTiles(window, shortEdgePx),
+                          builder: (context, window, _) => _buildTiles(
+                            layout,
+                            selectedId,
+                            window,
+                            shortEdgePx,
+                          ),
                         ),
                       ),
                     ),
@@ -164,19 +168,19 @@ class _TimelineViewState extends ConsumerState<TimelineView>
                       child: AnimatedBuilder(
                         animation: _scroll.movement,
                         builder: (context, _) => TimelineEdgeButtons(
-                          layout: _layout,
+                          layout: layout,
                           rows: _rows,
                           stripLeftPx: _scroll.stripLeftPx,
                           viewportWidth: _scroll.viewportWidth,
-                          videoMuted: _videoMuted,
-                          trimming: _trimming,
+                          videoMuted: videoMuted,
+                          trimming: trim != null,
                         ),
                       ),
                     ),
                   if (_reorder.active)
                     Positioned.fill(
                       child: ClipReorderLayer(
-                        layout: _layout,
+                        layout: layout,
                         reorder: _reorder,
                         stripLeftPx: _scroll.stripLeftPx,
                         shortEdgePx: shortEdgePx,
@@ -198,7 +202,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
                           child: child,
                         ),
                       ),
-                      child: Playhead(height: _layout.height),
+                      child: Playhead(height: layout.height),
                     ),
                   ),
                 ],
@@ -210,7 +214,47 @@ class _TimelineViewState extends ConsumerState<TimelineView>
     );
   }
 
-  TimelineLayout get _layout => _scroll.layout;
+  /// Silent when muted or when every video is at 0 %.
+  bool _isSilent(Project project) {
+    if (!identical(_silentProject, project)) {
+      _silentProject = project;
+      _silent =
+          project.videoMuted ||
+          project.clips.every((clip) => clip.isImage || clip.volume == 0);
+    }
+    return _silent;
+  }
+
+  /// The layout of [project] and [trim] at the current zoom, rebuilt (and
+  /// handed to the scroll controller) only when one of them, the zoom or the
+  /// rows change.
+  TimelineLayout _layoutFor(Project project, TrimSession? trim) {
+    final rows = [for (final row in _rows) row.kind];
+    final pxPerSecond = _scroll.pxPerSecond!;
+    final cached = _cachedLayout;
+    if (cached != null &&
+        identical(_layoutProject, project) &&
+        identical(_layoutTrim, trim) &&
+        _layoutPxPerSecond == pxPerSecond &&
+        listEquals(_layoutRows, rows)) {
+      return cached;
+    }
+    final layout = TimelineLayout(
+      project: project,
+      rows: rows,
+      pxPerSecond: pxPerSecond,
+      tileExtentPx: TimelineMetrics.stripHeight,
+      trim: trim,
+    );
+    _cachedLayout = layout;
+    _layoutProject = project;
+    _layoutTrim = trim;
+    _layoutPxPerSecond = pxPerSecond;
+    _layoutRows = rows;
+    // The gestures measure against the layout on screen.
+    _scroll.layout = layout;
+    return layout;
+  }
 
   /// The rows the enabled features provide, top to bottom.
   List<TimelineRow> get _rows => ref.read(featureRegistryProvider).timelineRows;
@@ -220,12 +264,16 @@ class _TimelineViewState extends ConsumerState<TimelineView>
     _scroll.moveToReportedPosition(ref.read(playbackPositionProvider));
   }
 
-  Widget _buildTiles(int window, int shortEdgePx) {
+  Widget _buildTiles(
+    TimelineLayout layout,
+    String? selectedId,
+    int window,
+    int shortEdgePx,
+  ) {
     final halfViewport = _scroll.halfViewport;
     // Half a viewport of margin on each side of what is visible.
     final fromPx = (window - 2) * halfViewport;
     final toPx = (window + 3) * halfViewport;
-    final layout = _layout;
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -235,7 +283,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
             fromPx: fromPx,
             toPx: toPx,
             shortEdgePx: shortEdgePx,
-            selectedId: _selectedClipId,
+            selectedId: selectedId,
             reordering: _reorder.active,
           ),
         ),
@@ -245,7 +293,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
             rows: _rows,
             fromPx: fromPx,
             toPx: toPx,
-            selectedId: _selectedClipId,
+            selectedId: selectedId,
             moving: _gestures.overlay,
           ),
         ),
@@ -254,7 +302,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
             layout: layout,
             fromPx: fromPx,
             toPx: toPx,
-            selectedId: _selectedClipId,
+            selectedId: selectedId,
             moving: _gestures.audio,
             onHeldGone: () => _gestures.endRowMove(_gestures.audioMove),
           ),
@@ -264,11 +312,12 @@ class _TimelineViewState extends ConsumerState<TimelineView>
   }
 
   void _onTapUp(TapUpDetails details) {
+    final editor = ref.read(editorProvider);
     final target = TimelineHitTest.resolveTap(
-      _layout,
+      _scroll.layout,
       _scroll.timelineX(details.localPosition),
       details.localPosition.dy,
-      trimming: _trimming,
+      trimming: editor.trim != null,
     );
     switch (target) {
       case TapSelect(:final id):
@@ -278,7 +327,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
           if (row.kind == target) row.onAdd(context, ref);
         }
       case TapClear():
-        if (_selection != null) {
+        if (editor.selection != null) {
           ref.read(editorProvider.notifier).toggleSelection(null);
         }
     }

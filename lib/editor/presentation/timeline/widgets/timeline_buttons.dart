@@ -135,13 +135,16 @@ class AddButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: scheme.surfaceContainerHighest,
-      borderRadius: BorderRadius.circular(TimelineMetrics.clipRadiusPx),
-      child: InkWell(
-        onTap: onPressed,
+    return Tooltip(
+      message: 'Agregar videos',
+      child: Material(
+        color: scheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(TimelineMetrics.clipRadiusPx),
-        child: Icon(Icons.add, color: scheme.onSurface),
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(TimelineMetrics.clipRadiusPx),
+          child: Icon(Icons.add, color: scheme.onSurface),
+        ),
       ),
     );
   }

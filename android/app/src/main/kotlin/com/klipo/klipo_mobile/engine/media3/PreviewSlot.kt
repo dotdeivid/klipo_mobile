@@ -35,6 +35,9 @@ internal class PreviewSlot(
     @Volatile
     private var releaseRequested = false
     private val releasedLatch = CountDownLatch(1)
+    // Set when this slot gave up before building: whoever waits on it waits on its predecessor instead.
+    @Volatile
+    private var forwardTo: PreviewSlot? = null
     // Set on the playback thread, read on the frame thread.
     @Volatile
     private var onFirstFrame: (() -> Unit)? = null
@@ -55,10 +58,14 @@ internal class PreviewSlot(
 
     init {
         handler.post {
-            previous?.awaitReleased()
+            // A slot superseded while it waits gives up at once: a burst of quick edits must not leave a chain of
+            // threads each blocked for the full timeout behind the one before.
+            previous?.awaitReleased(giveUp = { releaseRequested })
             if (releaseRequested) {
                 released = true
-                releasedLatch.countDown()
+                // This slot never held decoders, so its latch must not release a successor early: that successor
+                // waits on the predecessor that may still hold them.
+                if (previous == null) releasedLatch.countDown() else forwardTo = previous
                 thread.quitSafely()
                 return@post
             }
@@ -119,9 +126,19 @@ internal class PreviewSlot(
         }
     }
 
-    /** Waits, up to a limit, until this player has let go of its decoders. */
-    fun awaitReleased() {
-        releasedLatch.await(RELEASE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+    /**
+     * Waits, up to a limit, until this player has let go of its decoders; returns early when [giveUp] turns true
+     * (polled every [WAIT_POLL_MS]).
+     */
+    fun awaitReleased(
+        giveUp: () -> Boolean = { false },
+        deadline: Long = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(RELEASE_TIMEOUT_MS),
+    ) {
+        while (!giveUp() && System.nanoTime() < deadline) {
+            if (releasedLatch.await(WAIT_POLL_MS, TimeUnit.MILLISECONDS)) return
+            // A slot that gave up never builds: keep waiting on the one before it, within the same deadline.
+            forwardTo?.let { return it.awaitReleased(giveUp, deadline) }
+        }
     }
 
     fun emitState() {
@@ -241,5 +258,8 @@ internal class PreviewSlot(
 
         /** Longest wait for the previous player's release before building the next. */
         const val RELEASE_TIMEOUT_MS = 1000L
+
+        /** How often a waiting slot checks whether it was superseded. */
+        const val WAIT_POLL_MS = 25L
     }
 }

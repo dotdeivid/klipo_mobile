@@ -29,8 +29,8 @@ void main() {
         Project([
               fakeClip(id: 'a', sourceUri: 'content://a'),
             ], CanvasFormat.portrait9x16)
-            .splitAt(4000000, newId: () => 'b')
-            .trimEnd('b', 8000000)
+            .splitAt(TimelineUs(4000000), newId: () => 'b')
+            .trimEnd('b', SourceUs(8000000))
             .setTransform('b', placed)
             .setVolume('a', 1.5)
             .setVolume('b', 0)
@@ -53,7 +53,7 @@ void main() {
             .setVolume('m', 0.5)
             .setFades('m', fadeOutUs: 2000000)
             // A gap before the audio: its start is saved.
-            .moveAudio('m', 3000000)
+            .moveAudio('m', TimelineUs(3000000))
             .copyWith(
               overlays: [
                 fakeOverlay(
@@ -176,9 +176,9 @@ void main() {
     final resumed = VisualClip(
       id: 'r',
       sourceUri: 'u',
-      sourceDurationUs: 10000000,
-      startUs: 0,
-      endUs: 10000000,
+      sourceDurationUs: SourceUs(10000000),
+      startUs: SourceUs(0),
+      endUs: SourceUs(10000000),
       speed: const ClipSpeed(
         rampInUs: 1000000,
         rampInSpeed: 2,

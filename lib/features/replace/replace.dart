@@ -8,7 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/failure_messages.dart';
-import '../../core/features/klipo_feature.dart';
+import '../../core/features/ui/klipo_feature.dart';
 import '../../editor/application/editor_controller.dart';
 import '../../editor/application/playback_controller.dart';
 import '../../editor/application/video_import.dart';
@@ -39,13 +39,16 @@ Future<void> replaceSelectedClip(BuildContext context, WidgetRef ref) async {
   if (ref.read(editorProvider).audioSelected) {
     final audios = await pickAudios(context, ref);
     if (audios == null || audios.isEmpty) return;
-    ref.read(editorProvider.notifier).replaceSelected(audios.first);
+    ref.read(editorProvider.notifier).clips.replaceSelected(audios.first);
     return;
   }
   try {
     final imported = await ref.read(videoImporterProvider).pickOne();
     if (imported == null || imported.clips.isEmpty) return;
-    ref.read(editorProvider.notifier).replaceSelected(imported.clips.first);
+    ref
+        .read(editorProvider.notifier)
+        .clips
+        .replaceSelected(imported.clips.first);
   } on EngineFailure catch (failure) {
     if (!context.mounted) return;
     showEditorMessage(context, failureMessage(failure));

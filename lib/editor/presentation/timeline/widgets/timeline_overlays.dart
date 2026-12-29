@@ -1,9 +1,18 @@
+import 'dart:math' as math;
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../../../domain/clip.dart';
+import '../../../../core/time/time_format.dart';
+import '../../../application/playback_controller.dart';
+import '../../../domain/project_edits.dart';
 
 import '../../../application/editor_controller.dart';
 import '../../../domain/clip.dart' as domain;
 import '../thumbnail_tile.dart';
 import '../timeline_constants.dart';
+import '../../../../app/klipo_colors.dart';
 
 /// Playhead, selection frame and handles: the strongest contrast with the
 /// background, dark in the light theme and light in the dark one.
@@ -14,25 +23,63 @@ Color _inkContrast(BuildContext context) =>
     Theme.of(context).colorScheme.surface
         .withValues(alpha: TimelineMetrics.inkContrastAlpha);
 
-/// The fixed, centered line the strip scrolls under.
-class Playhead extends StatelessWidget {
+/// Step of the keyboard-free (screen reader) nudges of the playhead.
+const _playheadStep = TimelineUs(Duration.microsecondsPerSecond);
+
+/// Step of the nudges of a trim handle.
+const _trimStepUs = 100000;
+
+/// The fixed, centered line the strip scrolls under. For a screen reader it
+/// is a slider over the timeline: increasing or decreasing it seeks.
+class Playhead extends ConsumerWidget {
   const Playhead({required this.height, super.key});
 
   final double height;
 
   @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Container(
-        width: 2,
-        height: height,
-        decoration: BoxDecoration(
-          color: _ink(context),
-          borderRadius: BorderRadius.circular(1),
-          boxShadow: [BoxShadow(color: _inkContrast(context), blurRadius: 2)],
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Once a second is enough for a label.
+    final seconds = ref.watch(
+      playbackPositionProvider.select(
+        (position) => position.us ~/ Duration.microsecondsPerSecond,
+      ),
+    );
+    return Semantics(
+      label: 'Cursor de reproducción',
+      value: formatTimecode(seconds * Duration.microsecondsPerSecond),
+      increasedValue: formatTimecode(
+        (seconds + 1) * Duration.microsecondsPerSecond,
+      ),
+      decreasedValue: formatTimecode(
+        math.max(0, seconds - 1) * Duration.microsecondsPerSecond,
+      ),
+      onIncrease: () => _seek(ref, _playheadStep),
+      onDecrease: () => _seek(ref, -_playheadStep),
+      child: IgnorePointer(
+        child: Container(
+          width: 2,
+          height: height,
+          decoration: BoxDecoration(
+            color: _ink(context),
+            borderRadius: BorderRadius.circular(1),
+            boxShadow: [BoxShadow(color: _inkContrast(context), blurRadius: 2)],
+          ),
         ),
       ),
     );
+  }
+
+  void _seek(WidgetRef ref, TimelineUs delta) {
+    final playback = ref.read(playbackProvider.notifier);
+    final endUs = ref.read(editorProvider).project.timelineEndUs;
+    final positionUs = (ref.read(playbackPositionProvider) + delta).clamp(
+      TimelineUs.zero,
+      endUs,
+    );
+    playback
+      ..beginScrub()
+      ..scrubTo(positionUs)
+      ..endScrub();
   }
 }
 
@@ -62,7 +109,9 @@ class TrimmedShade extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const IgnorePointer(child: ColoredBox(color: Color(0xA6000000)));
+    return IgnorePointer(
+      child: ColoredBox(color: KlipoColors.of(context).dimScrim),
+    );
   }
 }
 
@@ -83,35 +132,63 @@ class SelectionFrame extends StatelessWidget {
   }
 }
 
-/// Drag handle on one edge of the selected clip or audio.
-class TrimHandle extends StatelessWidget {
-  const TrimHandle({required this.edge, super.key});
+/// Drag handle on one edge of the selected clip, audio or overlay [clipId].
+/// For a screen reader it is a slider: increasing or decreasing it moves the
+/// edge, like a drag would.
+class TrimHandle extends ConsumerWidget {
+  const TrimHandle({required this.clipId, required this.edge, super.key});
 
+  final String clipId;
   final TrimEdge edge;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     const radius = Radius.circular(TimelineMetrics.clipRadiusPx);
-    return IgnorePointer(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: _ink(context),
-          borderRadius: edge == TrimEdge.start
-              ? const BorderRadius.horizontal(left: radius)
-              : const BorderRadius.horizontal(right: radius),
-        ),
-        child: Center(
-          child: Container(
-            width: 2,
-            height: 18,
-            decoration: BoxDecoration(
-              color: _inkContrast(context),
-              borderRadius: BorderRadius.circular(1),
+    final start = edge == TrimEdge.start;
+    return Semantics(
+      label: start ? 'Recortar inicio' : 'Recortar final',
+      onIncrease: () => _nudge(ref, _trimStepUs),
+      onDecrease: () => _nudge(ref, -_trimStepUs),
+      child: IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: _ink(context),
+            borderRadius: start
+                ? const BorderRadius.horizontal(left: radius)
+                : const BorderRadius.horizontal(right: radius),
+          ),
+          child: Center(
+            child: Container(
+              width: 2,
+              height: 18,
+              decoration: BoxDecoration(
+                color: _inkContrast(context),
+                borderRadius: BorderRadius.circular(1),
+              ),
             ),
           ),
         ),
       ),
     );
+  }
+
+  /// Moves the edge by [deltaUs] as one trim step.
+  void _nudge(WidgetRef ref, int deltaUs) {
+    final editor = ref.read(editorProvider.notifier);
+    final project = ref.read(editorProvider).project;
+    final overlay = project.findOverlay(clipId);
+    final clip = project.findClip(clipId);
+    if (overlay == null && clip == null) return;
+    editor.trims.beginTrim(clipId, edge);
+    // Overlays trim on the timeline clock, clips and audios on the source's.
+    if (overlay != null) {
+      final current = edge == TrimEdge.start ? overlay.startUs : overlay.endUs;
+      editor.trims.updateOverlayTrim(current + TimelineUs(deltaUs));
+    } else {
+      final current = edge == TrimEdge.start ? clip!.startUs : clip!.endUs;
+      editor.trims.updateTrim(current + SourceUs(deltaUs));
+    }
+    editor.trims.endTrim();
   }
 }
 
@@ -139,14 +216,19 @@ class ReorderSquare extends StatelessWidget {
         borderRadius: BorderRadius.circular(radius),
         border: held ? Border.all(color: colors.primary, width: 2) : null,
         boxShadow: held
-            ? const [BoxShadow(color: Color(0x66000000), blurRadius: 8)]
+            ? [
+                BoxShadow(
+                  color: KlipoColors.of(context).dragShadow,
+                  blurRadius: 8,
+                ),
+              ]
             : null,
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(radius),
         child: ThumbnailTile(
           uri: clip.sourceUri,
-          timeUs: clip.isImage ? 0 : clip.startUs,
+          timeUs: isStillImage(clip) ? 0 : clip.startUs.us,
           minShortEdgePx: shortEdgePx,
           exact: false,
         ),

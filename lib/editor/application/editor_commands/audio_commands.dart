@@ -9,7 +9,7 @@ class AudioCommands extends EditCommands {
 
   /// Moves audio [audioId] to start at [startUs] (see
   /// [ProjectEdits.moveAudio]); it stays selected. One history step.
-  void moveAudio(String audioId, int startUs) =>
+  void moveAudio(String audioId, TimelineUs startUs) =>
       commitKeepingSelection(state.project.moveAudio(audioId, startUs));
 
   /// Adds [audios] after the last audio; the playhead stays.
@@ -22,7 +22,7 @@ class AudioCommands extends EditCommands {
 
   /// Adds [audio] at [startUs] of the timeline (see [AudioEdits.addAudioAt]).
   /// One history step. Does nothing while a trim is in progress.
-  void addAudioAt(AudioClip audio, int startUs) {
+  void addAudioAt(AudioClip audio, TimelineUs startUs) {
     if (state.trim != null) return;
     state = EditorState(
       history: state.history.commit(state.project.addAudioAt(audio, startUs)),
@@ -37,7 +37,7 @@ class AudioCommands extends EditCommands {
   String? addAudioWithOverlay(
     AudioClip audio,
     OverlayContent content, {
-    required int startUs,
+    required TimelineUs startUs,
   }) {
     if (state.trim != null) return null;
     final withAudio = state.project.addAudioAt(audio, startUs);

@@ -29,7 +29,7 @@ class ClipReorderController {
     }
     final x = _host.scroll.timelineX(local);
     if (x < 0 || x >= layout.totalWidthPx) return false;
-    final location = project.locate((x / layout.pxPerUs).round());
+    final location = project.locate(layout.timeAtX(x));
     if (location == null) return false;
     _host.lift();
     _host.notify(() {
@@ -88,7 +88,7 @@ class ClipReorderController {
     _host.notify(() => gesture.clipId = null);
     _host.drop();
     if (to != gesture.from) {
-      _host.ref.read(editorProvider.notifier).moveClip(clipId, to);
+      _host.ref.read(editorProvider.notifier).clips.moveClip(clipId, to);
     }
   }
 }

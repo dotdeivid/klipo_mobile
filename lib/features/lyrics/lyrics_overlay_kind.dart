@@ -1,8 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/features/overlay_kind.dart';
+import '../../core/features/contracts/overlay_content_codec.dart';
+import '../../core/features/contracts/overlay_export.dart';
+import '../../core/features/ui/overlay_kind.dart';
 import '../../editor/domain/overlay.dart';
-import '../../projects/data/overlay_content_codec.dart';
 import 'application/lyrics_caches.dart';
 import 'application/lyrics_frame.dart';
 import 'application/lyrics_frame_painter.dart';
@@ -66,27 +67,30 @@ final lyricsOverlayKind = OverlayKind<LyricsContent>(
       LyricsCaches.of(args.caches),
     ),
   ),
-  export: (ref, args) async {
-    final content = args.content;
-    final fontSize = content.sizeFraction * args.canvasPx.height;
-    final scene = await lyricsSceneMessage(
-      args.caches,
-      args.overlay,
-      content,
-      fontSize,
-      ref.read(lyricsRendererProvider),
-      args.audios,
-    );
-    if (scene == null) return null;
-    return (
-      scene: scene,
-      baseWidthFraction:
-          LyricsCaches.of(args.caches)
-              .layoutOf(content)
-              .sizeAt(fontSize)
-              .width /
-          args.canvasPx.width,
-    );
+  exporter: (ref) {
+    final render = ref.read(lyricsRendererProvider);
+    return FunctionOverlayExporter<LyricsContent>((args) async {
+      final content = args.content;
+      final fontSize = content.sizeFraction * args.canvasPx.height;
+      final scene = await lyricsSceneExport(
+        args.caches,
+        args.overlay,
+        content,
+        fontSize,
+        render,
+        args.audios,
+      );
+      if (scene == null) return null;
+      return OverlayExport(
+        scene: scene,
+        baseWidthFraction:
+            LyricsCaches.of(args.caches)
+                .layoutOf(content)
+                .sizeAt(fontSize)
+                .width /
+            args.canvasPx.width,
+      );
+    });
   },
 );
 

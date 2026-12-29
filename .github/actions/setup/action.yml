@@ -1,0 +1,24 @@
+name: Set up Klipo build
+description: Java, Flutter, the Gradle cache and pub dependencies, pinned in one place for every workflow.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: '21'
+
+    - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+      with:
+        flutter-version: '3.50.4'
+        channel: stable
+        cache: true
+
+    # Caches Gradle keyed on the wrapper, properties and build scripts, and keeps
+    # the cache from growing without bound.
+    - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+    - name: Get dependencies
+      shell: bash
+      run: flutter pub get

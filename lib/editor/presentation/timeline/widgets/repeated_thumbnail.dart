@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../application/thumbnail_loader.dart';
+import '../../../../app/klipo_colors.dart';
 
 /// A picture's thumbnail as squares as tall as its box, center-cropped and
 /// repeated side by side across the width; the last one is clipped. The
@@ -99,11 +100,7 @@ class _RepeatedThumbnailState extends ConsumerState<RepeatedThumbnail> {
   Widget build(BuildContext context) {
     final image = _image;
     if (image == null) {
-      return ColoredBox(
-        color: Theme.of(context).brightness == Brightness.dark
-            ? const Color(0xFF3C3F44)
-            : const Color(0xFFC9CBCF),
-      );
+      return ColoredBox(color: KlipoColors.of(context).thumbnailPlaceholder);
     }
     return CustomPaint(painter: _SquaresPainter(image), size: Size.infinite);
   }
