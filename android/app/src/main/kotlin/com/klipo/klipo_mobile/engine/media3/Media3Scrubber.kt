@@ -165,7 +165,7 @@ internal class Media3Scrubber(
         val look = "${clip.lutAsset}|${clip.adjust}"
         if (look == appliedLook) return
         appliedLook = look
-        player?.setVideoEffects(listOfNotNull(clip.lutEffect(context)) + clip.adjustEffects() + listOfNotNull(presentation))
+        player?.setVideoEffects(listOfNotNull(clip.colorEffect(context, 0L, withFade = false), presentation))
     }
 
     private fun sendOutputResolution(player: ExoPlayer) {

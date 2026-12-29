@@ -33,6 +33,8 @@ internal data class SourceFormat(
 
         private val cache = UriReadCache<SourceFormat>()
 
+        fun clearCache() = cache.clear()
+
         fun read(context: Context, uri: String): SourceFormat {
             cache.get(context, uri)?.let { return it }
             return readUncached(context, uri).also { cache.put(context, uri, it) }
