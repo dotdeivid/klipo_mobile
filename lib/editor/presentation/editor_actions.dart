@@ -13,7 +13,7 @@ Future<void> addVideos(BuildContext context, WidgetRef ref) async {
   try {
     final imported = await ref.read(videoImporterProvider).pickMany();
     if (imported == null) return;
-    ref.read(editorProvider.notifier).append(imported.clips);
+    ref.read(editorProvider.notifier).clips.append(imported.clips);
   } on EngineFailure catch (failure) {
     if (!context.mounted) return;
     showEditorMessage(context, failureMessage(failure));

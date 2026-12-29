@@ -1,11 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/features/klipo_feature.dart';
+import '../../../core/features/ui/feature_registry.dart';
+import '../../../core/features/ui/klipo_feature.dart';
 import '../../application/editor_controller.dart';
 import '../../application/reorder_controller.dart';
 import '../../domain/project_edits.dart';
-import '../builtin_tools.dart';
 
 /// Tools for the current selection: project tools with nothing selected,
 /// clip tools with a video clip or an audio selected, text and picture
@@ -35,11 +35,12 @@ class EditToolbar extends ConsumerWidget {
     final audio = ref.watch(editorProvider.select((s) => s.audioSelected));
     final selection = EditorToolContext(
       kind: overlay != null
-          ? switch (overlay.content) {
-              TextContent() => EditorContext.textOverlay,
-              ImageContent() => EditorContext.imageOverlay,
-              _ => EditorContext.overlay,
-            }
+          ? ref
+                    .watch(featureRegistryProvider)
+                    .overlayKinds
+                    .of(overlay.content)
+                    ?.editorContext ??
+                EditorContext.overlay
           : selected == null
           ? EditorContext.idle
           : audio
@@ -52,7 +53,7 @@ class EditToolbar extends ConsumerWidget {
       overlay: overlay,
     );
     final tools = [
-      for (final tool in editorRegistry(ref).toolsFor(selection))
+      for (final tool in ref.watch(featureRegistryProvider).toolsFor(selection))
         _ToolButton(
           icon: tool.iconFor?.call(selection) ?? tool.icon,
           label: tool.label,

@@ -1,17 +1,19 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/features/feature_registry.dart';
-import '../../core/features/klipo_feature.dart';
+import '../../core/features/ui/feature_registry.dart';
+import '../../core/features/ui/klipo_feature.dart';
 import '../application/editor_controller.dart';
 import '../application/playback_controller.dart';
-import '../domain/overlay.dart';
+import 'core_overlay_kinds.dart';
 import 'editor_actions.dart';
 
-/// The tools that are part of the editor itself: add video, split and
-/// delete. They are not features, so they are never turned off.
+/// What is part of the editor itself: the add video, split and delete tools
+/// and the text and picture overlay kinds. It is registered first in the
+/// registry of the app (see main.dart) and is never turned off.
 final builtinEditorFeature = KlipoFeature(
   id: 'core',
+  overlayKinds: coreOverlayKinds,
   editorTools: [
     EditorTool(
       id: 'add_video',
@@ -49,44 +51,32 @@ final builtinEditorFeature = KlipoFeature(
       enabled: (c) => c.canDelete,
       onPressed: (context, ref, _) => ref
           .read(editorProvider.notifier)
+          .clips
           .deleteSelected(playheadUs: ref.read(playbackPositionProvider)),
     ),
   ],
 );
 
-/// The enabled features plus the editor's own tools.
-FeatureRegistry editorRegistry(WidgetRef ref) => FeatureRegistry([
-  builtinEditorFeature,
-  ...ref.watch(featureRegistryProvider).features,
-]);
-
 /// Splits what is selected (or the clip under the playhead) at the playhead.
 Future<void> splitAtPlayhead(BuildContext context, WidgetRef ref) async {
   await ref.read(playbackProvider.notifier).pause();
   if (!context.mounted) return;
-  final int positionUs = ref.read(playbackPositionProvider);
+  final positionUs = ref.read(playbackPositionProvider);
   final editorState = ref.read(editorProvider);
   final audio = editorState.audioSelected;
   final overlay = editorState.selectedOverlay;
   final clipSelected = editorState.selection is VideoSelection;
-  final done = ref.read(editorProvider.notifier).splitAt(positionUs);
+  final done = ref.read(editorProvider.notifier).clips.splitAt(positionUs);
   if (!done) {
     showEditorMessage(
       context,
       overlay != null
-          ? switch (overlay.content) {
-              TextContent() =>
-                'Mové el cursor dentro del texto para dividirlo.',
-              ImageContent() =>
-                'Mové el cursor dentro de la imagen para dividirla.',
-              final content =>
-                ref
-                        .read(featureRegistryProvider)
-                        .overlayKinds
-                        .of(content)
-                        ?.splitMessage ??
-                    'Mové el cursor dentro del overlay para dividirlo.',
-            }
+          ? ref
+                    .read(featureRegistryProvider)
+                    .overlayKinds
+                    .of(overlay.content)
+                    ?.splitMessage ??
+                'Mové el cursor dentro del overlay para dividirlo.'
           : audio
           ? 'Mové el cursor dentro del audio para dividirlo.'
           : clipSelected
