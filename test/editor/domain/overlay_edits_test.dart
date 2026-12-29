@@ -90,5 +90,29 @@ void main() {
       10000000,
       reason: 'overlays never change the project length',
     );
+
+    // Lyrics stay with their song: a later part starts further into it.
+    final lyrics = Project([fakeClip()]).copyWith(
+      overlays: [
+        fakeOverlay(
+          id: 'l',
+          content: LyricsContent(lrc: '', songOffsetUs: 500000),
+        ),
+      ],
+    );
+    int offsetOf(Project p, String id) =>
+        (p.overlays.firstWhere((o) => o.id == id).content as LyricsContent)
+            .songOffsetUs;
+    final split = lyrics.splitOverlayAt('l', 2500000, newId: newId);
+    expect(
+      [offsetOf(split, 'l'), offsetOf(split, split.overlays.last.id)],
+      [500000, 2000000],
+      reason: 'split: the right part starts 1.5 s later in the song',
+    );
+    expect(
+      offsetOf(lyrics.trimStart('l', 2000000), 'l'),
+      1500000,
+      reason: 'trimming the start advances the song',
+    );
   });
 }

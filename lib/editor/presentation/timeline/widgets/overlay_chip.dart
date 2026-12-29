@@ -36,6 +36,7 @@ class OverlayChip extends StatelessWidget {
         : 6.0;
     final label = switch (content) {
       domain.TextContent(:final text) => text.replaceAll('\n', ' '),
+      final domain.LyricsContent content => _lyricsLabel(content),
       domain.ImageContent() => 'Imagen',
     };
     return Stack(
@@ -68,7 +69,9 @@ class OverlayChip extends StatelessWidget {
                       const SizedBox(width: 4),
                     ] else ...[
                       Icon(
-                        Icons.title,
+                        content is domain.LyricsContent
+                            ? Icons.lyrics_outlined
+                            : Icons.title,
                         size: 12,
                         color: scheme.onSecondaryContainer,
                       ),
@@ -120,4 +123,12 @@ class OverlayChip extends StatelessWidget {
       ],
     );
   }
+}
+
+/// "Letra" and its first sung line.
+String _lyricsLabel(domain.LyricsContent content) {
+  for (final line in content.lines) {
+    if (line.text.isNotEmpty) return 'Letra · ${line.text}';
+  }
+  return 'Letra';
 }

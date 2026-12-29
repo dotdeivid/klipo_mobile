@@ -1,3 +1,6 @@
+import 'lrc_parser.dart';
+import 'lyrics.dart';
+
 /// Families of [OverlayFont], for browsing them.
 enum OverlayFontGroup {
   basic,
@@ -54,6 +57,11 @@ enum OverlayFont {
 /// What an [Overlay] shows.
 sealed class OverlayContent {
   const OverlayContent();
+
+  /// The content of a part that starts [deltaUs] later in the timeline than
+  /// this one (after a split or a start trim). Only time-based content
+  /// changes: lyrics stay with their song.
+  OverlayContent advancedBy(int deltaUs) => this;
 }
 
 /// Text (emojis are plain text). [sizeFraction] is the font size as a
@@ -131,6 +139,92 @@ class ImageContent extends OverlayContent {
   int get hashCode => Object.hash(sourceUri, aspectRatio);
 }
 
+/// Lyrics read from [lrc], animated by [style]. [songOffsetUs] is the song
+/// time shown at the overlay's start. Text is drawn uppercase and bold with
+/// [font], [sizeFraction] of the canvas height and [color] (ARGB), in rows
+/// at most [widthEms] font sizes wide.
+class LyricsContent extends OverlayContent {
+  LyricsContent({
+    required this.lrc,
+    this.style = LyricsStyle.block,
+    this.font = OverlayFont.sansSerif,
+    this.sizeFraction = defaultSizeFraction,
+    this.color = 0xFFFFFFFF,
+    this.songOffsetUs = 0,
+  });
+
+  /// A copy that reuses the already parsed [lines] of the same [lrc].
+  LyricsContent._sameLrc(
+    LyricsContent from, {
+    required this.style,
+    required this.font,
+    required this.sizeFraction,
+    required this.color,
+    required this.songOffsetUs,
+  }) : lrc = from.lrc,
+       _parsed = from.lines;
+
+  static const defaultSizeFraction = 0.045;
+
+  /// Width of the rows, in font sizes.
+  static const widthEms = 11.0;
+
+  final String lrc;
+  final LyricsStyle style;
+  final OverlayFont font;
+  final double sizeFraction;
+  final int color;
+  final int songOffsetUs;
+
+  List<LyricLine>? _parsed;
+
+  /// The lines of [lrc], in time order; parsed once and shared by copies.
+  List<LyricLine> get lines => _parsed ??= LrcParser.parse(lrc);
+
+  @override
+  LyricsContent advancedBy(int deltaUs) =>
+      copyWith(songOffsetUs: songOffsetUs + deltaUs);
+
+  LyricsContent copyWith({
+    String? lrc,
+    LyricsStyle? style,
+    OverlayFont? font,
+    double? sizeFraction,
+    int? color,
+    int? songOffsetUs,
+  }) => lrc != null && lrc != this.lrc
+      ? LyricsContent(
+          lrc: lrc,
+          style: style ?? this.style,
+          font: font ?? this.font,
+          sizeFraction: sizeFraction ?? this.sizeFraction,
+          color: color ?? this.color,
+          songOffsetUs: songOffsetUs ?? this.songOffsetUs,
+        )
+      : LyricsContent._sameLrc(
+          this,
+          style: style ?? this.style,
+          font: font ?? this.font,
+          sizeFraction: sizeFraction ?? this.sizeFraction,
+          color: color ?? this.color,
+          songOffsetUs: songOffsetUs ?? this.songOffsetUs,
+        );
+
+  @override
+  bool operator ==(Object other) =>
+      other is LyricsContent &&
+      other.lrc == lrc &&
+      other.style == style &&
+      other.font == font &&
+      other.sizeFraction == sizeFraction &&
+      other.color == color &&
+      other.songOffsetUs == songOffsetUs;
+
+  @override
+  int get hashCode =>
+      Object.hash(lrc, style, font, sizeFraction, color, songOffsetUs);
+}
+
 /// Where an overlay sits on the canvas: its center as fractions of the canvas
 /// width (x) and height (y), measured from the top left; [scale] over its
 /// natural size; clockwise [rotationDegrees] around its center.
@@ -171,7 +265,7 @@ class OverlayPlacement {
   int get hashCode => Object.hash(centerX, centerY, scale, rotationDegrees);
 }
 
-/// A text or picture drawn over the video from [startUs] for [durationUs] of
+/// A text, lyrics or picture drawn over the video from [startUs] for [durationUs] of
 /// the timeline. Overlays may overlap in time; the project's list order is
 /// the draw order (later on top). Immutable.
 class Overlay {
@@ -222,7 +316,7 @@ class Overlay {
   int get hashCode => Object.hash(id, content, startUs, durationUs, placement);
 }
 
-/// Whether [overlay] is a picture (otherwise a text).
+/// Whether [overlay] is a picture (otherwise text: plain text or lyrics).
 bool isImageOverlay(Overlay overlay) => overlay.content is ImageContent;
 
 /// [overlays] in the order they are painted, hit-tested (last = topmost) and

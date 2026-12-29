@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import '../domain/overlay.dart';
+import 'lyrics_layout.dart';
 import 'overlay_text_layout.dart';
 
 /// Where an overlay is drawn on a canvas of some size: its [center] in
@@ -32,7 +33,8 @@ class OverlayBox {
 }
 
 /// The box of [overlay] on a canvas of [canvas] pixels, as the export
-/// composes it: text at `sizeFraction * height * scale` of font size, a
+/// composes it: text and lyrics at `sizeFraction * height * scale` of font
+/// size (lyrics in a box that fits their tallest line), a
 /// picture `baseWidthFraction * width * scale` wide.
 OverlayBox overlayBoxOf(
   Overlay overlay,
@@ -47,6 +49,9 @@ OverlayBox overlayBoxOf(
         content,
         content.sizeFraction * canvas.height * at.scale,
       );
+    case LyricsContent content:
+      size = LyricsLayout.of(content)
+          .sizeAt(content.sizeFraction * canvas.height * at.scale);
     case ImageContent content:
       final width = content.baseWidthFraction * canvas.width * at.scale;
       size = Size(width, width / content.aspectRatio);

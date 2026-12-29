@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../application/editor_controller.dart';
+import '../../application/lyrics_frame.dart';
+import '../../application/lyrics_layout.dart';
 import '../../application/overlay_geometry.dart';
 import '../../application/overlay_gesture_controller.dart';
 import '../../application/overlay_text_layout.dart';
@@ -62,6 +64,7 @@ class OverlayLayer extends ConsumerWidget {
               placement: gesture?.overlayId == overlay.id
                   ? gesture!.placement
                   : null,
+              positionUs: positionUs,
               selected: overlay.id == selectedId,
               frameColor: frame,
             ),
@@ -88,6 +91,7 @@ class _OverlayView extends StatelessWidget {
     required this.placement,
     required this.selected,
     required this.frameColor,
+    required this.positionUs,
     super.key,
   });
 
@@ -96,6 +100,9 @@ class _OverlayView extends StatelessWidget {
   final domain.OverlayPlacement? placement;
   final bool selected;
   final Color frameColor;
+
+  /// Timeline time shown, for content that changes with it (lyrics).
+  final int positionUs;
 
   @override
   Widget build(BuildContext context) {
@@ -106,6 +113,14 @@ class _OverlayView extends StatelessWidget {
         size: box.size,
         painter: OverlayTextPainter(
           content,
+          content.sizeFraction * canvas.height * at.scale,
+        ),
+      ),
+      final domain.LyricsContent content => CustomPaint(
+        size: box.size,
+        painter: LyricsOverlayPainter(
+          content,
+          lyricsFrameAt(overlay, content, positionUs),
           content.sizeFraction * canvas.height * at.scale,
         ),
       ),

@@ -13,6 +13,8 @@ export 'generated/engine_api.g.dart'
         ExportStatusMessage,
         ExportTargetMessage,
         MediaInfoMessage,
+        LyricsLineMessage,
+        LyricsUnitMessage,
         OverlayMessage,
         PlaybackStateMessage,
         VideoSizeMessage;

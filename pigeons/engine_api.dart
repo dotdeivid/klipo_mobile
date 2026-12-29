@@ -187,10 +187,12 @@ class OverlayMessage {
     required this.widthFraction,
     required this.rotationDegrees,
     required this.source,
+    this.lyricsLines,
   });
 
   /// False: [source] is the path of a transparent PNG rendered by Flutter (a
-  /// text). True: [source] is the content URI of a picture to decode.
+  /// text). True: [source] is the content URI of a picture to decode. With
+  /// [lyricsLines] (animated lyrics) [source] is unused.
   bool isImage;
   int startUs;
   int durationUs;
@@ -202,6 +204,43 @@ class OverlayMessage {
   double widthFraction;
   double rotationDegrees;
   String source;
+
+  /// The lines of animated lyrics, in time order; null for any other
+  /// overlay. Every line PNG has the same size, the overlay's bitmap.
+  List<LyricsLineMessage>? lyricsLines;
+}
+
+/// One line of animated lyrics: the PNG of the whole line (the overlay's
+/// size), shown from [startUs] until [endUs] of the timeline, revealed by
+/// [units].
+class LyricsLineMessage {
+  LyricsLineMessage({
+    required this.png,
+    required this.startUs,
+    required this.endUs,
+    required this.units,
+  });
+
+  String png;
+  int startUs;
+  int endUs;
+  List<LyricsUnitMessage> units;
+}
+
+/// A part of a lyrics line (a word, or the whole line) that fades in
+/// linearly from [startUs] (timeline) over [fadeUs]; before it, it is not
+/// shown. It shows through [rects]: left, top, right, bottom of each rect as
+/// fractions of the bitmap, four values per rect.
+class LyricsUnitMessage {
+  LyricsUnitMessage({
+    required this.startUs,
+    required this.fadeUs,
+    required this.rects,
+  });
+
+  int startUs;
+  int fadeUs;
+  List<double> rects;
 }
 
 /// Size of the video as it must be displayed (already rotated).

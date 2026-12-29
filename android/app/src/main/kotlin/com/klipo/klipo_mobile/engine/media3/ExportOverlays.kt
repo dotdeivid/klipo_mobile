@@ -27,6 +27,12 @@ internal object ExportOverlays {
      * Off the main thread.
      */
     fun load(context: Context, overlays: List<EngineOverlay>): List<BitmapOverlay> {
+        // Animated lyrics change their bitmap over time: each one has its own overlay, in draw order.
+        if (overlays.any { it.lyricsLines != null }) {
+            return overlays.flatMap { overlay ->
+                if (overlay.lyricsLines != null) listOf(LyricsBitmapOverlay(overlay)) else load(context, listOf(overlay))
+            }
+        }
         val lanes = assignOverlayLanes(overlays.map { TimeSpan(it.startUs, it.startUs + it.durationUs) })
         val items = overlays.map { overlay ->
             val bitmap = if (overlay.isImage) {
@@ -53,7 +59,7 @@ internal class LaneItem(val overlay: EngineOverlay, val bitmap: Bitmap)
  * partly or fully outside it) and rotated clockwise.
  */
 @OptIn(UnstableApi::class)
-internal class LaneBitmapOverlay(items: List<LaneItem>) : BitmapOverlay() {
+internal class LaneBitmapOverlay(items: List<LaneItem>) : BitmapOverlay(), FinishableOverlay {
     private val items = items.sortedBy { it.overlay.startUs }
 
     // Rebuilt on every configure, so a smaller frame after an encoder fallback gets the right scale.
@@ -89,7 +95,7 @@ internal class LaneBitmapOverlay(items: List<LaneItem>) : BitmapOverlay() {
     }
 
     /** The job is over: the bitmaps can go once the GL side let go of them too. */
-    fun finish() {
+    override fun finish() {
         synchronized(this) { jobDone = true }
         recycleIfDone()
     }
@@ -100,25 +106,43 @@ internal class LaneBitmapOverlay(items: List<LaneItem>) : BitmapOverlay() {
         }
     }
 
-    private fun settings(item: LaneItem, alpha: Float, frame: Size): OverlaySettings {
-        val overlay = item.overlay
-        val bitmap = item.bitmap
-        // Media3 draws the bitmap at its own pixel size; scale it so it ends
-        // up widthFraction of the frame wide.
-        val scale = overlay.widthFraction * frame.width / bitmap.width
-        val anchors = overlayAnchors(
-            overlay.centerX, overlay.centerY, scale * bitmap.width / frame.width, scale * bitmap.height / frame.height,
-            overlay.rotationDegrees, frame.width.toFloat() / frame.height,
-        )
-        return StaticOverlaySettings.Builder()
-            .setAlphaScale(if (anchors.outside) 0f else alpha)
-            .setBackgroundFrameAnchor(anchors.frameX, anchors.frameY)
-            .setOverlayFrameAnchor(anchors.anchorX.coerceIn(-1f, 1f), anchors.anchorY.coerceIn(-1f, 1f))
-            .setScale(scale, scale)
-            // Media3 turns counter-clockwise.
-            .setRotationDegrees(-overlay.rotationDegrees)
-            .build()
-    }
+    private fun settings(item: LaneItem, alpha: Float, frame: Size): OverlaySettings =
+        overlaySettings(item.overlay, item.bitmap.width, item.bitmap.height, alpha, frame)
+}
+
+/** An export overlay that holds bitmaps until the job is over. */
+internal interface FinishableOverlay {
+    /** The job is over: what the overlay holds can go once the GL side let go of it too. */
+    fun finish()
+}
+
+/**
+ * Media3 settings placing a [bitmapWidth] x [bitmapHeight] bitmap of [overlay] on a [frame] as [EngineOverlay]
+ * describes, with [alpha] (none when it is fully off the frame).
+ */
+@OptIn(UnstableApi::class)
+internal fun overlaySettings(
+    overlay: EngineOverlay,
+    bitmapWidth: Int,
+    bitmapHeight: Int,
+    alpha: Float,
+    frame: Size,
+): OverlaySettings {
+    // Media3 draws the bitmap at its own pixel size; scale it so it ends
+    // up widthFraction of the frame wide.
+    val scale = overlay.widthFraction * frame.width / bitmapWidth
+    val anchors = overlayAnchors(
+        overlay.centerX, overlay.centerY, scale * bitmapWidth / frame.width, scale * bitmapHeight / frame.height,
+        overlay.rotationDegrees, frame.width.toFloat() / frame.height,
+    )
+    return StaticOverlaySettings.Builder()
+        .setAlphaScale(if (anchors.outside) 0f else alpha)
+        .setBackgroundFrameAnchor(anchors.frameX, anchors.frameY)
+        .setOverlayFrameAnchor(anchors.anchorX.coerceIn(-1f, 1f), anchors.anchorY.coerceIn(-1f, 1f))
+        .setScale(scale, scale)
+        // Media3 turns counter-clockwise.
+        .setRotationDegrees(-overlay.rotationDegrees)
+        .build()
 }
 
 /** Media3 anchors of an overlay: where on the frame, where on the bitmap, and whether it is fully off the frame. */

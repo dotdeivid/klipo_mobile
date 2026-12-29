@@ -4,6 +4,7 @@ import 'dart:ui' show Size;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../editor/application/lyrics_layout.dart';
 import '../../editor/application/overlay_text_layout.dart';
 import '../../editor/domain/overlay.dart';
 
@@ -78,7 +79,68 @@ Future<String> renderOverlayPng(
   if (scale < 1) canvas.scale(scale);
   layout.paint(canvas);
   layout.dispose();
-  final picture = recorder.endRecording();
+  final key = Object.hash(content, canvasPx.width, canvasPx.height);
+  final path = await _writePng(
+    recorder.endRecording(),
+    width,
+    height,
+    'text_${key.toUnsigned(32)}',
+    directory,
+  );
+  _layoutWidths[path] = layoutWidth;
+  return path;
+}
+
+/// Draws line [lineIndex] of lyrics [content], whole, at [fontSize] onto a
+/// transparent bitmap the size of the lyrics box (see [LyricsLayout]) and
+/// writes it as a PNG; returns its path. Every line of a lyrics overlay has
+/// the same size, so the export can swap them in one bitmap.
+typedef LyricsLineRenderer = Future<String> Function(
+  LyricsContent content,
+  int lineIndex,
+  double fontSize,
+);
+
+/// The Flutter lyrics renderer; tests override it.
+final lyricsRendererProvider = Provider<LyricsLineRenderer>(
+  (ref) =>
+      (content, lineIndex, fontSize) =>
+          renderLyricsLinePng(content, lineIndex, fontSize),
+);
+
+/// The real [LyricsLineRenderer], writing to [directory] (by default the
+/// same cache folder as texts), downscaled like texts when too large.
+Future<String> renderLyricsLinePng(
+  LyricsContent content,
+  int lineIndex,
+  double fontSize, {
+  Directory? directory,
+}) async {
+  final layout = LyricsLayout.of(content);
+  final size = layout.sizeAt(fontSize);
+  final scale = overlayPngScale(size);
+  final recorder = ui.PictureRecorder();
+  final canvas = ui.Canvas(recorder);
+  layout.paintLine(canvas, lineIndex, fontSize * scale);
+  final key = Object.hash(content, lineIndex, fontSize);
+  return _writePng(
+    recorder.endRecording(),
+    (size.width * scale).ceil(),
+    (size.height * scale).ceil(),
+    'lyrics_${key.toUnsigned(32)}',
+    directory,
+  );
+}
+
+/// Encodes [picture] as a [width] x [height] PNG named [name] in [directory]
+/// (by default the cache folder) and returns its path.
+Future<String> _writePng(
+  ui.Picture picture,
+  int width,
+  int height,
+  String name,
+  Directory? directory,
+) async {
   final image = await picture.toImage(width, height);
   final data = await image.toByteData(format: ui.ImageByteFormat.png);
   image.dispose();
@@ -91,10 +153,8 @@ Future<String> renderOverlayPng(
     _pruned = true;
     await _pruneOld(folder);
   }
-  final key = Object.hash(content, canvasPx.width, canvasPx.height);
-  final file = File('${folder.path}/text_${key.toUnsigned(32)}.png');
+  final file = File('${folder.path}/$name.png');
   await file.writeAsBytes(data.buffer.asUint8List(), flush: true);
-  _layoutWidths[file.path] = layoutWidth;
   return file.path;
 }
 

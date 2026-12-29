@@ -399,6 +399,7 @@ class EditorController extends Notifier<EditorState> {
   String? addOverlay(
     OverlayContent content, {
     required int startUs,
+    int? durationUs,
     OverlayPlacement placement = const OverlayPlacement(),
   }) {
     if (state.trim != null) return null;
@@ -408,6 +409,7 @@ class EditorController extends Notifier<EditorState> {
         state.project.addOverlay(
           content,
           startUs: startUs,
+          durationUs: durationUs,
           placement: placement,
           newId: () => id,
         ),

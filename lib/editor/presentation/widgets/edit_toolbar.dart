@@ -35,9 +35,11 @@ class EditToolbar extends ConsumerWidget {
     final audio = ref.watch(editorProvider.select((s) => s.audioSelected));
     final selection = EditorToolContext(
       kind: overlay != null
-          ? (overlay.content is TextContent
-                ? EditorContext.textOverlay
-                : EditorContext.imageOverlay)
+          ? switch (overlay.content) {
+              TextContent() => EditorContext.textOverlay,
+              LyricsContent() => EditorContext.lyricsOverlay,
+              ImageContent() => EditorContext.imageOverlay,
+            }
           : selected == null
           ? EditorContext.idle
           : audio
