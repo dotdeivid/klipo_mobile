@@ -21,6 +21,7 @@ Future<void> showTransitionSheet(
 ) {
   return showEditorPanel<void>(
     context,
+    id: ('transition', clipId),
     builder: (context) => _TransitionSheet(clipId: clipId),
   );
 }
@@ -110,7 +111,7 @@ class _TransitionSheetState extends ConsumerState<_TransitionSheet>
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: Text(
-              'Los clips son demasiado cortos',
+              'No hay lugar: los clips son cortos o sus otras transiciones lo ocupan',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),

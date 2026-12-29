@@ -582,12 +582,13 @@ void main() {
   });
 
   test('speed ramps are clamped and follow splits, trims and speed', () {
-    // 10 s at 2x with 2 s ramps in and out: 6 s on the timeline.
+    // 10 s at 2x with effects of 2 s at 1x (and 1 s transitions) at both
+    // ends: 7.5 s on the timeline.
     final project = Project([fakeClip(id: 'a')])
         .setSpeed('a', 2)
         .setSpeedRamps('a', inUs: 2000000, outUs: 2000000);
     Clip clip(Project p, String id) => p.findClip(id)!;
-    expect(clip(project, 'a').durationUs, 6000000);
+    expect(clip(project, 'a').durationUs, 7500000);
 
     // The sheet's limits (speedRampLimits) are exactly what setSpeedRamps
     // clamps to, for a plain clip, a ramped one and one whose ramp starts
@@ -605,14 +606,27 @@ void main() {
       expect(hugeIn.speed.rampInUs, limits.maxInUs, reason: '$name: in');
     }
 
-    final split = project.splitAt(TimelineUs(3000000), newId: () => 'b');
+    final split = project.splitAt(TimelineUs(3500000), newId: () => 'b');
     final inRampIn = project.splitAt(TimelineUs(1000000), newId: () => 'b');
     final inRampOut = project.splitAt(TimelineUs(5000000), newId: () => 'b');
+    // Cut inside the 1 s speed fade after the 2 s hold: the second part keeps
+    // only the rest of the fade, from the speed of the cut.
+    final inFade = project.splitAt(TimelineUs(2500000), newId: () => 'b');
+    int milli(double speed) => (speed * 1000).round();
     final cases = <String, (int actual, int expected)>{
-      // 10 s of source allow 2 * 10 / 3 s of ramp, minus the other ramp.
+      'editing the end keeps the speed of a fade left by a split': (
+        milli(
+          clip(
+            inFade.setSpeedRamps('b', outUs: 1000000),
+            'b',
+          ).speed.rampInSpeed,
+        ),
+        milli(clip(inFade, 'b').speed.rampInSpeed),
+      ),
+      // 10 s of source minus what the ramp out uses (1.5 + 2 s), at 1x.
       'a ramp too long is clamped': (
         clip(project.setSpeedRamps('a', inUs: 99000000), 'a').speed.rampInUs,
-        4666666,
+        6500000,
       ),
       'split: the first part keeps the ramp in': (
         clip(split, 'a').speed.rampInUs,
@@ -632,11 +646,11 @@ void main() {
       ),
       'a trim shrinks ramps that no longer fit': (
         clip(project.trimEnd('a', SourceUs(3000000)), 'a').speed.rampInUs,
-        1000000,
+        1500000,
       ),
-      'the ramp in governs the body over the general speed': (
+      'the general speed plays outside the effects': (
         clip(project.setSpeed('a', 1), 'a').durationUs.us,
-        6000000,
+        10000000,
       ),
       'a ramp out speed is kept': (
         (clip(
@@ -680,41 +694,39 @@ void main() {
         (clip(split, 'b').speed.base * 10).round(),
         20,
       ),
-      // Cut 1 s into the 2 s ramp in (1x to 2x): the first part keeps that
-      // stretch of the curve, ending at 1.5x.
-      'a cut inside the ramp in ends the first part at the speed there': (
+      // Cut 1 s into the 2 s hold at 1x: the first part keeps that stretch.
+      'a cut inside the hold keeps the speed in the first part': (
         (clip(inRampIn, 'a').speed.rampInSpeed * 10).round(),
-        15,
+        10,
       ),
-      'a cut inside the ramp in keeps its stretch length': (
+      'a cut inside the hold keeps its stretch length': (
         clip(inRampIn, 'a').durationUs.us,
         1000000,
       ),
-      // The second part carries on the ramp from the speed of the cut (1.5x)
-      // to the body (2x), so the total length does not change.
-      'a cut inside the ramp in leaves the rest of it to the second part': (
+      // The second part carries on the rest of the hold and the transition.
+      'a cut inside the hold leaves the rest of it to the second part': (
         clip(inRampIn, 'b').speed.rampInUs,
         1000000,
       ),
-      'a cut inside the ramp in starts the second part at the speed there': (
-        (clip(inRampIn, 'b').speed.rampInStartSpeed * 10).round(),
-        15,
+      'a cut inside the hold keeps the whole transition': (
+        clip(inRampIn, 'b').speed.rampInFadeUs,
+        1000000,
       ),
-      'a cut inside the ramp in keeps the total length': (
+      'a cut inside the hold keeps the total length': (
         ((clip(inRampIn, 'a').durationUs.us +
                     clip(inRampIn, 'b').durationUs.us) /
                 1000)
             .round(),
-        6000,
+        7500,
       ),
-      // Cut 1 s into the 2 s ramp out (2x to 1x): both parts follow the curve,
-      // so the total length does not change.
+      // Cut 0.5 s into the 1 s transition out (2x to 1x): both parts follow
+      // the curve, so the total length does not change.
       'a cut inside the ramp out keeps the total length': (
         ((clip(inRampOut, 'a').durationUs.us +
                     clip(inRampOut, 'b').durationUs.us) /
                 1000)
             .round(),
-        6000,
+        7500,
       ),
       'a cut inside the ramp out starts the second part at the speed there': (
         (clip(inRampOut, 'b').speed.base * 10).round(),
@@ -825,7 +837,7 @@ void main() {
           project.setTransition('a', const ClipTransition.fadeBlack(1000000)),
           1000000,
         ),
-        'capped at 2 s': (
+        'capped at 5 s': (
           project.setTransition('a', const ClipTransition.fadeBlack(9000000)),
           maxTransitionUs,
         ),
@@ -837,6 +849,13 @@ void main() {
           project.setTransition('b', const ClipTransition.fadeBlack(2000000)),
           1000000,
         ),
+        // "short" (1 s) gives 0.6 s of its start to the transition from "b".
+        'capped by the other end': (
+          project
+              .setTransition('b', const ClipTransition.fadeBlack(600000))
+              .setTransition('short', const ClipTransition.fadeBlack(2000000)),
+          400000,
+        ),
         'removed': (
           project
               .setTransition('a', const ClipTransition.fadeBlack(1000000))
@@ -847,7 +866,11 @@ void main() {
       for (final MapEntry(key: name, value: (edited, expected))
           in set.entries) {
         expect(
-          durationOf(edited, name == 'capped by the shorter clip' ? 'b' : 'a'),
+          durationOf(edited, switch (name) {
+            'capped by the shorter clip' => 'b',
+            'capped by the other end' => 'short',
+            _ => 'a',
+          }),
           expected,
           reason: name,
         );
@@ -861,7 +884,7 @@ void main() {
         reason: 'the last clip has none',
       );
 
-      // Fades played: at least half the transition on each side of the cut,
+      // Fades played: at least the transition on each side of the cut,
       // never below the user's own fades, which stay stored unchanged.
       final withOwn = project
           .setFades('a', fadeOutUs: 800000)
@@ -869,11 +892,11 @@ void main() {
           .setTransition('a', const ClipTransition.fadeBlack(1000000));
       (int, int) fades(Project p, int i) =>
           (p.effectiveFadesAt(i).inUs, p.effectiveFadesAt(i).outUs);
-      expect(fades(withOwn, 0), (0, 800000), reason: 'own fade out is longer');
+      expect(fades(withOwn, 0), (0, 1000000), reason: 'the whole on the left');
       expect(fades(withOwn, 1), (
-        500000,
+        1000000,
         0,
-      ), reason: 'half goes on the next clip');
+      ), reason: 'and the whole on the next clip');
       expect(
         withOwn.clips[1].fades.inUs,
         100000,
@@ -882,7 +905,7 @@ void main() {
       final items = PlaybackPlan.forExport(withOwn).items;
       expect(
         (clipMessageOf(items[1]).fadeInUs, clipMessageOf(items[0]).fadeOutUs),
-        (500000, 800000),
+        (1000000, 1000000),
       );
 
       // A change of transition or fades alone never changes the played ranges.
@@ -942,13 +965,13 @@ void main() {
         <String, (ClipTransition, List<(int, int)>, List<(int, int)>)>{
           'zoom': (
             const ClipTransition.zoom(1000000),
-            [(0, 500000), (500000, 0), (0, 0)],
+            [(0, 1000000), (1000000, 0), (0, 0)],
             [(0, 0), (0, 0), (0, 0)],
           ),
           'blur': (
             const ClipTransition.blur(600000),
             [(0, 0), (0, 0), (0, 0)],
-            [(0, 300000), (300000, 0), (0, 0)],
+            [(0, 600000), (600000, 0), (0, 0)],
           ),
           'fade to black stays a fade': (
             const ClipTransition.fadeBlack(1000000),
@@ -965,7 +988,7 @@ void main() {
       expect(spans.map((s) => pair(s.blur)), blur, reason: name);
       expect(
         pair(edited.effectiveFadesAt(0)),
-        transition.type == TransitionType.fadeBlack ? (0, 500000) : (0, 0),
+        transition.type == TransitionType.fadeBlack ? (0, 1000000) : (0, 0),
         reason: '$name: fades',
       );
       // Spans reach the engine message and change without a reload.

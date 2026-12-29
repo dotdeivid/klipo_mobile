@@ -8,11 +8,11 @@ enum TransitionType { fadeBlack, zoom, blur }
 const minTransitionUs = 200000;
 
 /// Longest transition the editor offers.
-const maxTransitionUs = 2000000;
+const maxTransitionUs = 5000000;
 
-/// Transition from a clip to the one that follows it, half of [durationUs] on
-/// each side of the cut (the clips never overlap). Stored on the outgoing
-/// clip.
+/// Transition from a clip to the one that follows it: [durationUs] on each
+/// side of the cut, over the end of the outgoing clip and the start of the
+/// incoming one (the clips never overlap). Stored on the outgoing clip.
 class ClipTransition {
   const ClipTransition({required this.type, required this.durationUs});
 

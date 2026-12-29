@@ -113,9 +113,7 @@ class _EdgeEffectsTabState extends ConsumerState<EdgeEffectsTab>
       if (hasRamp)
         EdgeEffect(
           name: _rampName,
-          valueUs:
-              draft?[_rampName] ??
-              (atStart ? clip.speed.rampInUs : clip.speed.rampOutUs),
+          valueUs: draft?[_rampName] ?? _rampShownUs(clip.speed, atStart),
           maxUs: rampMaxUs,
           defaultUs: defaultSpeedRampUs,
           hint: 'El clip es demasiado corto',
@@ -145,6 +143,15 @@ class _EdgeEffectsTabState extends ConsumerState<EdgeEffectsTab>
         () => editor.clips.clearEdgeEffects(clip.id, atStart: atStart),
       ),
     );
+  }
+
+  /// How long the speed of the ramp at that end lasts; a ramp with only its
+  /// speed fade left (the rest of a split) shows as on, at the shortest step.
+  static int _rampShownUs(ClipSpeed speed, bool atStart) {
+    final (on, holdUs) = atStart
+        ? (speed.hasRampIn, speed.rampInUs)
+        : (speed.hasRampOut, speed.rampOutUs);
+    return on ? math.max(holdUs, fadeStepUs) : 0;
   }
 
   /// [roomUs] on the sliders' steps.

@@ -6,20 +6,23 @@ import 'project.dart';
 import 'project_edit_support.dart';
 import 'speed_curve.dart';
 
-/// Speed a new ramp in of [clip] reaches: its own, else the clip's general
-/// speed when it is not 1x, else 2x.
-double defaultRampInSpeed(Clip clip) => clip.speed.rampInUs > 0
+/// Speed a new ramp in of [clip] has: its own (also when only the rest of
+/// its speed fade is left, after a split), else 1x when the clip's general
+/// speed is another one, else 2x.
+double defaultRampInSpeed(Clip clip) => clip.speed.hasRampIn
     ? clip.speed.rampInSpeed
-    : (clip.speed.base != 1 ? clip.speed.base : 2);
+    : (clip.speed.base != 1 ? 1 : 2);
 
-/// Speed a new ramp out of [clip] reaches: its own, else back to 1x from a
-/// body at another speed, else 2x from a body at 1x.
-double defaultRampOutSpeed(Clip clip) => clip.speed.rampOutUs > 0
+/// Speed a new ramp out of [clip] reaches: its own (also when only its
+/// speed fade is left), else 1x from a clip at another speed, else 2x from a
+/// clip at 1x.
+double defaultRampOutSpeed(Clip clip) => clip.speed.hasRampOut
     ? clip.speed.rampOutSpeed
     : (clip.curve.bodySpeed != 1 ? 1 : 2);
 
-/// Longest ramp in and ramp out [clip] takes next to each other, with the
-/// speeds [setSpeedRamps] would give them (the same numbers the sheet shows).
+/// Longest speed effect (how long its speed lasts) [clip] takes next to the
+/// other, with the speeds [setSpeedRamps] would give them (the same numbers
+/// the sheet shows). The transitions shrink to make room.
 ({double inSpeed, double outSpeed, int maxInUs, int maxOutUs}) speedRampLimits(
   Clip clip,
 ) {
@@ -31,17 +34,18 @@ double defaultRampOutSpeed(Clip clip) => clip.speed.rampOutUs > 0
     outSpeed: outSpeed,
     maxInUs: SpeedCurve.maxRampInUs(
       sourceSpan: clip.sourceSpanUs,
+      speed: speed.base,
       inSpeed: inSpeed,
-      inStartSpeed: speed.rampInStartSpeed,
       outUs: speed.rampOutUs,
       outSpeed: outSpeed,
+      outFadeUs: speed.rampOutFadeUs,
     ),
     maxOutUs: SpeedCurve.maxRampOutUs(
       sourceSpan: clip.sourceSpanUs,
       speed: speed.base,
       inUs: speed.rampInUs,
       inSpeed: inSpeed,
-      inStartSpeed: speed.rampInStartSpeed,
+      inFadeUs: speed.rampInFadeUs,
       outSpeed: outSpeed,
     ),
   );
@@ -137,13 +141,14 @@ extension ClipEffectEdits on Project {
     return replaceVisual(clipId, (clip) => _withSpeed(clip, speed));
   }
 
-  /// Sets the speed effects of video clip [clipId]: a ramp in of [inUs] of
-  /// timeline from 1x to [inSpeed], and a ramp out of [outUs] from the body
-  /// speed to [outSpeed]; 0 applies the speed at once. The speeds default to
-  /// the clip's speed (or 2x at 1x) for a new ramp in, and for a new ramp out
-  /// to 1x from a body at another speed or 2x from a body at 1x. Each length
-  /// is clamped to what fits next to the other, and
-  /// anything not given is kept. Does nothing on pictures and audios.
+  /// Sets the speed effects of video clip [clipId]: a ramp in that starts the
+  /// clip at [inSpeed] and holds it for [inUs] of timeline, then goes back to
+  /// the general speed over a second; and a ramp out that goes from the
+  /// general speed to [outSpeed] over a second and holds it for the last
+  /// [outUs]; 0 turns the effect off. The speeds default to 1x for a clip at
+  /// another speed, else 2x. Each length is clamped to what fits next to the
+  /// other (the transitions shrink first), and anything not given is kept.
+  /// Does nothing on pictures and audios.
   Project setSpeedRamps(
     String clipId, {
     int? inUs,
@@ -157,21 +162,25 @@ extension ClipEffectEdits on Project {
       final current = clip.speed;
       var rampIn = current.rampInUs;
       var rampOut = current.rampOutUs;
+      var fadeIn = current.rampInFadeUs;
+      var fadeOut = current.rampOutFadeUs;
       var speedIn = limit(inSpeed ?? defaultRampInSpeed(clip));
       // A new ramp out always changes something: back to 1x from a faster or
-      // slower body, or to 2x from a body at 1x.
+      // slower clip, or to 2x from a clip at 1x.
       var speedOut = limit(outSpeed ?? defaultRampOutSpeed(clip));
       if (inUs != null) {
         rampIn = inUs.clamp(
           0,
           SpeedCurve.maxRampInUs(
             sourceSpan: clip.sourceSpanUs,
+            speed: current.base,
             inSpeed: speedIn,
-            inStartSpeed: current.rampInStartSpeed,
             outUs: rampOut,
             outSpeed: speedOut,
+            outFadeUs: fadeOut,
           ),
         );
+        fadeIn = rampIn > 0 ? speedFadeUs : 0;
       }
       if (outUs != null) {
         rampOut = outUs.clamp(
@@ -181,18 +190,22 @@ extension ClipEffectEdits on Project {
             speed: current.base,
             inUs: rampIn,
             inSpeed: speedIn,
-            inStartSpeed: current.rampInStartSpeed,
+            inFadeUs: fadeIn,
             outSpeed: speedOut,
           ),
         );
+        fadeOut = rampOut > 0 ? speedFadeUs : 0;
       }
       final ramped = clip.copyWith(
-        speed: current.copyWith(
+        speed: ClipSpeed(
+          base: current.base,
           rampInUs: rampIn,
           rampInSpeed: speedIn,
+          rampInFadeUs: fadeIn,
           rampOutUs: rampOut,
           rampOutSpeed: speedOut,
-        ),
+          rampOutFadeUs: fadeOut,
+        ).fitTo(clip.sourceSpanUs),
       );
       // Like a plain speed change, never leave the clip shorter than the
       // minimum: keep the previous ramps instead.
