@@ -133,26 +133,38 @@ data class EngineOverlay(
     val widthFraction: Float,
     val rotationDegrees: Float,
     val source: String,
-    /** Lines of animated lyrics, in time order; null for any other overlay ([source] is then unused). */
-    val lyricsLines: List<EngineLyricsLine>? = null,
+    /** The scene of animated lyrics; null for any other overlay ([source] is then unused). */
+    val lyrics: EngineLyricsScene? = null,
 )
 
-/** A line of animated lyrics: the PNG of the whole line at [png], shown from [startUs] until [endUs]. */
-data class EngineLyricsLine(
-    val png: String,
+/** Animated lyrics drawn into one [width] x [height] bitmap: PNGs of laid out lines ([pieces]) drawn by [shots]. */
+data class EngineLyricsScene(
+    val width: Int,
+    val height: Int,
+    val pieces: List<String>,
+    val shots: List<EngineLyricsShot>,
+)
+
+/** The sprites shown from [startUs] until [endUs]; shots come in time order and never overlap. */
+data class EngineLyricsShot(
     val startUs: Long,
     val endUs: Long,
-    val units: List<EngineLyricsUnit>,
+    val sprites: List<EngineLyricsSprite>,
 )
 
 /**
- * A word (or a whole line) that fades in linearly from [startUs] over [fadeUs], through [rects]: left, top, right,
- * bottom of each rect as fractions of the bitmap, four values per rect.
+ * Piece [piece] drawn at its own size, only through [clip] when not empty (left, top, right, bottom fractions of the
+ * piece, four values per rect), posed by [keyTimes] and [keys] (six values per key: center x and y as fractions of the
+ * bitmap, scale x and y, opacity, 1 when it jumps to the key instead of moving there linearly). Hidden for the last
+ * [blinkOffUs] of every [blinkPeriodUs] from its shot's start, when that period is above 0.
  */
-data class EngineLyricsUnit(
-    val startUs: Long,
-    val fadeUs: Long,
-    val rects: FloatArray,
+class EngineLyricsSprite(
+    val piece: Int,
+    val clip: FloatArray,
+    val keyTimes: LongArray,
+    val keys: FloatArray,
+    val blinkPeriodUs: Long = 0,
+    val blinkOffUs: Long = 0,
 )
 
 data class PlaybackState(

@@ -187,12 +187,12 @@ class OverlayMessage {
     required this.widthFraction,
     required this.rotationDegrees,
     required this.source,
-    this.lyricsLines,
+    this.lyrics,
   });
 
   /// False: [source] is the path of a transparent PNG rendered by Flutter (a
   /// text). True: [source] is the content URI of a picture to decode. With
-  /// [lyricsLines] (animated lyrics) [source] is unused.
+  /// [lyrics] (animated lyrics) [source] is unused.
   bool isImage;
   int startUs;
   int durationUs;
@@ -205,42 +205,66 @@ class OverlayMessage {
   double rotationDegrees;
   String source;
 
-  /// The lines of animated lyrics, in time order; null for any other
-  /// overlay. Every line PNG has the same size, the overlay's bitmap.
-  List<LyricsLineMessage>? lyricsLines;
+  /// The scene of animated lyrics; null for any other overlay.
+  LyricsSceneMessage? lyrics;
 }
 
-/// One line of animated lyrics: the PNG of the whole line (the overlay's
-/// size), shown from [startUs] until [endUs] of the timeline, revealed by
-/// [units].
-class LyricsLineMessage {
-  LyricsLineMessage({
-    required this.png,
+/// Animated lyrics drawn into one bitmap of [width] x [height] pixels (the
+/// overlay's box): [pieces] are PNGs of laid out lines, drawn by the
+/// sprites of the shot shown at each time.
+class LyricsSceneMessage {
+  LyricsSceneMessage({
+    required this.width,
+    required this.height,
+    required this.pieces,
+    required this.shots,
+  });
+
+  int width;
+  int height;
+  List<String> pieces;
+  List<LyricsShotMessage> shots;
+}
+
+/// The sprites shown from [startUs] until [endUs] of the timeline; shots
+/// come in time order and never overlap.
+class LyricsShotMessage {
+  LyricsShotMessage({
     required this.startUs,
     required this.endUs,
-    required this.units,
+    required this.sprites,
   });
 
-  String png;
   int startUs;
   int endUs;
-  List<LyricsUnitMessage> units;
+  List<LyricsSpriteMessage> sprites;
 }
 
-/// A part of a lyrics line (a word, or the whole line) that fades in
-/// linearly from [startUs] (timeline) over [fadeUs]; before it, it is not
-/// shown. It shows through [rects]: left, top, right, bottom of each rect as
-/// fractions of the bitmap, four values per rect.
-class LyricsUnitMessage {
-  LyricsUnitMessage({
-    required this.startUs,
-    required this.fadeUs,
-    required this.rects,
+/// Piece [piece] (an index into [LyricsSceneMessage.pieces]) drawn at its
+/// own pixel size, only through [clip] when not empty (left, top, right,
+/// bottom of each rect as fractions of the piece). Its pose at a time comes
+/// from [keyTimes] (timeline) and [keys], six values per key: center x and
+/// y as fractions of the bitmap, scale x and y, opacity, and 1 when it jumps
+/// to that key instead of moving there linearly (else 0). Before the first
+/// key it has the first pose; after the last, the last. With [blinkPeriodUs]
+/// above 0 it is hidden for the last [blinkOffUs] of every period counted
+/// from its shot's start.
+class LyricsSpriteMessage {
+  LyricsSpriteMessage({
+    required this.piece,
+    required this.clip,
+    required this.keyTimes,
+    required this.keys,
+    required this.blinkPeriodUs,
+    required this.blinkOffUs,
   });
 
-  int startUs;
-  int fadeUs;
-  List<double> rects;
+  int piece;
+  List<double> clip;
+  List<int> keyTimes;
+  List<double> keys;
+  int blinkPeriodUs;
+  int blinkOffUs;
 }
 
 /// Size of the video as it must be displayed (already rotated).

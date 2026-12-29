@@ -14,7 +14,7 @@ void main() {
       // Unit rects are grown by a tenth of an em (of an emphasized row at
       // most) beyond the glyphs.
       const slack =
-          0.1 * LyricsLayout.emphasisScale / LyricsContent.widthEms + 1e-6;
+          0.1 * LyricsLayout.emphasisScale / 11 + 1e-6; // Block is 11 em wide
       expect(
         rects.every((r) => r.left >= -slack && r.right <= 1 + slack),
         isTrue,

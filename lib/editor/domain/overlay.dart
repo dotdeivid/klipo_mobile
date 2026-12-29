@@ -141,9 +141,9 @@ class ImageContent extends OverlayContent {
 
 /// Lyrics read from [lrc], animated by [style], in sync with audio
 /// [audioId] or, without it, showing song time [songOffsetUs] at the
-/// overlay's start (see [LyricsClock]). Text is drawn uppercase and bold with
-/// [font], [sizeFraction] of the canvas height and [color] (ARGB), in rows
-/// at most [widthEms] font sizes wide.
+/// overlay's start (see [LyricsClock]). Text is drawn bold with [font],
+/// [sizeFraction] of the canvas height and [color] (ARGB); the style sets
+/// its case, alignment and box (see LyricsLayout).
 class LyricsContent extends OverlayContent {
   LyricsContent({
     required this.lrc,
@@ -169,8 +169,17 @@ class LyricsContent extends OverlayContent {
 
   static const defaultSizeFraction = 0.045;
 
-  /// Width of the rows, in font sizes.
-  static const widthEms = 11.0;
+  /// The font [style] starts with: Typewriter's is monospace (bundled, so
+  /// every letter takes the same cell).
+  static OverlayFont fontFor(LyricsStyle style) =>
+      style == LyricsStyle.typewriter
+      ? OverlayFont.shareTechMono
+      : OverlayFont.sansSerif;
+
+  /// The size [style] starts with: Typewriter fits a page of rows, so its
+  /// letters are smaller.
+  static double sizeFor(LyricsStyle style) =>
+      style == LyricsStyle.typewriter ? 0.03 : defaultSizeFraction;
 
   final String lrc;
   final LyricsStyle style;

@@ -639,7 +639,7 @@ data class OverlayMessage (
   /**
    * False: [source] is the path of a transparent PNG rendered by Flutter (a
    * text). True: [source] is the content URI of a picture to decode. With
-   * [lyricsLines] (animated lyrics) [source] is unused.
+   * [lyrics] (animated lyrics) [source] is unused.
    */
   val isImage: Boolean,
   val startUs: Long,
@@ -653,11 +653,8 @@ data class OverlayMessage (
   val widthFraction: Double,
   val rotationDegrees: Double,
   val source: String,
-  /**
-   * The lines of animated lyrics, in time order; null for any other
-   * overlay. Every line PNG has the same size, the overlay's bitmap.
-   */
-  val lyricsLines: List<LyricsLineMessage>? = null
+  /** The scene of animated lyrics; null for any other overlay. */
+  val lyrics: LyricsSceneMessage? = null
 )
  {
   companion object {
@@ -670,8 +667,8 @@ data class OverlayMessage (
       val widthFraction = pigeonVar_list[5] as Double
       val rotationDegrees = pigeonVar_list[6] as Double
       val source = pigeonVar_list[7] as String
-      val lyricsLines = pigeonVar_list[8] as List<LyricsLineMessage>?
-      return OverlayMessage(isImage, startUs, durationUs, centerX, centerY, widthFraction, rotationDegrees, source, lyricsLines)
+      val lyrics = pigeonVar_list[8] as LyricsSceneMessage?
+      return OverlayMessage(isImage, startUs, durationUs, centerX, centerY, widthFraction, rotationDegrees, source, lyrics)
     }
   }
   fun toList(): List<Any?> {
@@ -684,7 +681,7 @@ data class OverlayMessage (
       widthFraction,
       rotationDegrees,
       source,
-      lyricsLines,
+      lyrics,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -695,7 +692,7 @@ data class OverlayMessage (
       return true
     }
     val other = other as OverlayMessage
-    return EngineApiPigeonUtils.deepEquals(this.isImage, other.isImage) && EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.durationUs, other.durationUs) && EngineApiPigeonUtils.deepEquals(this.centerX, other.centerX) && EngineApiPigeonUtils.deepEquals(this.centerY, other.centerY) && EngineApiPigeonUtils.deepEquals(this.widthFraction, other.widthFraction) && EngineApiPigeonUtils.deepEquals(this.rotationDegrees, other.rotationDegrees) && EngineApiPigeonUtils.deepEquals(this.source, other.source) && EngineApiPigeonUtils.deepEquals(this.lyricsLines, other.lyricsLines)
+    return EngineApiPigeonUtils.deepEquals(this.isImage, other.isImage) && EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.durationUs, other.durationUs) && EngineApiPigeonUtils.deepEquals(this.centerX, other.centerX) && EngineApiPigeonUtils.deepEquals(this.centerY, other.centerY) && EngineApiPigeonUtils.deepEquals(this.widthFraction, other.widthFraction) && EngineApiPigeonUtils.deepEquals(this.rotationDegrees, other.rotationDegrees) && EngineApiPigeonUtils.deepEquals(this.source, other.source) && EngineApiPigeonUtils.deepEquals(this.lyrics, other.lyrics)
   }
 
   override fun hashCode(): Int {
@@ -708,43 +705,94 @@ data class OverlayMessage (
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.widthFraction)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.rotationDegrees)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.source)
-    result = 31 * result + EngineApiPigeonUtils.deepHash(this.lyricsLines)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.lyrics)
     return result
   }
   override fun toString(): String {
-    return "OverlayMessage(isImage=$isImage, startUs=$startUs, durationUs=$durationUs, centerX=$centerX, centerY=$centerY, widthFraction=$widthFraction, rotationDegrees=$rotationDegrees, source=$source, lyricsLines=$lyricsLines)"
+    return "OverlayMessage(isImage=$isImage, startUs=$startUs, durationUs=$durationUs, centerX=$centerX, centerY=$centerY, widthFraction=$widthFraction, rotationDegrees=$rotationDegrees, source=$source, lyrics=$lyrics)"
   }
 }
 
 /**
- * One line of animated lyrics: the PNG of the whole line (the overlay's
- * size), shown from [startUs] until [endUs] of the timeline, revealed by
- * [units].
+ * Animated lyrics drawn into one bitmap of [width] x [height] pixels (the
+ * overlay's box): [pieces] are PNGs of laid out lines, drawn by the
+ * sprites of the shot shown at each time.
  *
  * Generated class from Pigeon that represents data sent in messages.
  */
-data class LyricsLineMessage (
-  val png: String,
+data class LyricsSceneMessage (
+  val width: Long,
+  val height: Long,
+  val pieces: List<String>,
+  val shots: List<LyricsShotMessage>
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): LyricsSceneMessage {
+      val width = pigeonVar_list[0] as Long
+      val height = pigeonVar_list[1] as Long
+      val pieces = pigeonVar_list[2] as List<String>
+      val shots = pigeonVar_list[3] as List<LyricsShotMessage>
+      return LyricsSceneMessage(width, height, pieces, shots)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      width,
+      height,
+      pieces,
+      shots,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as LyricsSceneMessage
+    return EngineApiPigeonUtils.deepEquals(this.width, other.width) && EngineApiPigeonUtils.deepEquals(this.height, other.height) && EngineApiPigeonUtils.deepEquals(this.pieces, other.pieces) && EngineApiPigeonUtils.deepEquals(this.shots, other.shots)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.width)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.height)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.pieces)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.shots)
+    return result
+  }
+  override fun toString(): String {
+    return "LyricsSceneMessage(width=$width, height=$height, pieces=$pieces, shots=$shots)"
+  }
+}
+
+/**
+ * The sprites shown from [startUs] until [endUs] of the timeline; shots
+ * come in time order and never overlap.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class LyricsShotMessage (
   val startUs: Long,
   val endUs: Long,
-  val units: List<LyricsUnitMessage>
+  val sprites: List<LyricsSpriteMessage>
 )
  {
   companion object {
-    fun fromList(pigeonVar_list: List<Any?>): LyricsLineMessage {
-      val png = pigeonVar_list[0] as String
-      val startUs = pigeonVar_list[1] as Long
-      val endUs = pigeonVar_list[2] as Long
-      val units = pigeonVar_list[3] as List<LyricsUnitMessage>
-      return LyricsLineMessage(png, startUs, endUs, units)
+    fun fromList(pigeonVar_list: List<Any?>): LyricsShotMessage {
+      val startUs = pigeonVar_list[0] as Long
+      val endUs = pigeonVar_list[1] as Long
+      val sprites = pigeonVar_list[2] as List<LyricsSpriteMessage>
+      return LyricsShotMessage(startUs, endUs, sprites)
     }
   }
   fun toList(): List<Any?> {
     return listOf(
-      png,
       startUs,
       endUs,
-      units,
+      sprites,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -754,50 +802,63 @@ data class LyricsLineMessage (
     if (this === other) {
       return true
     }
-    val other = other as LyricsLineMessage
-    return EngineApiPigeonUtils.deepEquals(this.png, other.png) && EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.endUs, other.endUs) && EngineApiPigeonUtils.deepEquals(this.units, other.units)
+    val other = other as LyricsShotMessage
+    return EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.endUs, other.endUs) && EngineApiPigeonUtils.deepEquals(this.sprites, other.sprites)
   }
 
   override fun hashCode(): Int {
     var result = javaClass.hashCode()
-    result = 31 * result + EngineApiPigeonUtils.deepHash(this.png)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.startUs)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.endUs)
-    result = 31 * result + EngineApiPigeonUtils.deepHash(this.units)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.sprites)
     return result
   }
   override fun toString(): String {
-    return "LyricsLineMessage(png=$png, startUs=$startUs, endUs=$endUs, units=$units)"
+    return "LyricsShotMessage(startUs=$startUs, endUs=$endUs, sprites=$sprites)"
   }
 }
 
 /**
- * A part of a lyrics line (a word, or the whole line) that fades in
- * linearly from [startUs] (timeline) over [fadeUs]; before it, it is not
- * shown. It shows through [rects]: left, top, right, bottom of each rect as
- * fractions of the bitmap, four values per rect.
+ * Piece [piece] (an index into [LyricsSceneMessage.pieces]) drawn at its
+ * own pixel size, only through [clip] when not empty (left, top, right,
+ * bottom of each rect as fractions of the piece). Its pose at a time comes
+ * from [keyTimes] (timeline) and [keys], six values per key: center x and
+ * y as fractions of the bitmap, scale x and y, opacity, and 1 when it jumps
+ * to that key instead of moving there linearly (else 0). Before the first
+ * key it has the first pose; after the last, the last. With [blinkPeriodUs]
+ * above 0 it is hidden for the last [blinkOffUs] of every period counted
+ * from its shot's start.
  *
  * Generated class from Pigeon that represents data sent in messages.
  */
-data class LyricsUnitMessage (
-  val startUs: Long,
-  val fadeUs: Long,
-  val rects: List<Double>
+data class LyricsSpriteMessage (
+  val piece: Long,
+  val clip: List<Double>,
+  val keyTimes: List<Long>,
+  val keys: List<Double>,
+  val blinkPeriodUs: Long,
+  val blinkOffUs: Long
 )
  {
   companion object {
-    fun fromList(pigeonVar_list: List<Any?>): LyricsUnitMessage {
-      val startUs = pigeonVar_list[0] as Long
-      val fadeUs = pigeonVar_list[1] as Long
-      val rects = pigeonVar_list[2] as List<Double>
-      return LyricsUnitMessage(startUs, fadeUs, rects)
+    fun fromList(pigeonVar_list: List<Any?>): LyricsSpriteMessage {
+      val piece = pigeonVar_list[0] as Long
+      val clip = pigeonVar_list[1] as List<Double>
+      val keyTimes = pigeonVar_list[2] as List<Long>
+      val keys = pigeonVar_list[3] as List<Double>
+      val blinkPeriodUs = pigeonVar_list[4] as Long
+      val blinkOffUs = pigeonVar_list[5] as Long
+      return LyricsSpriteMessage(piece, clip, keyTimes, keys, blinkPeriodUs, blinkOffUs)
     }
   }
   fun toList(): List<Any?> {
     return listOf(
-      startUs,
-      fadeUs,
-      rects,
+      piece,
+      clip,
+      keyTimes,
+      keys,
+      blinkPeriodUs,
+      blinkOffUs,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -807,19 +868,22 @@ data class LyricsUnitMessage (
     if (this === other) {
       return true
     }
-    val other = other as LyricsUnitMessage
-    return EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.fadeUs, other.fadeUs) && EngineApiPigeonUtils.deepEquals(this.rects, other.rects)
+    val other = other as LyricsSpriteMessage
+    return EngineApiPigeonUtils.deepEquals(this.piece, other.piece) && EngineApiPigeonUtils.deepEquals(this.clip, other.clip) && EngineApiPigeonUtils.deepEquals(this.keyTimes, other.keyTimes) && EngineApiPigeonUtils.deepEquals(this.keys, other.keys) && EngineApiPigeonUtils.deepEquals(this.blinkPeriodUs, other.blinkPeriodUs) && EngineApiPigeonUtils.deepEquals(this.blinkOffUs, other.blinkOffUs)
   }
 
   override fun hashCode(): Int {
     var result = javaClass.hashCode()
-    result = 31 * result + EngineApiPigeonUtils.deepHash(this.startUs)
-    result = 31 * result + EngineApiPigeonUtils.deepHash(this.fadeUs)
-    result = 31 * result + EngineApiPigeonUtils.deepHash(this.rects)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.piece)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.clip)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.keyTimes)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.keys)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.blinkPeriodUs)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.blinkOffUs)
     return result
   }
   override fun toString(): String {
-    return "LyricsUnitMessage(startUs=$startUs, fadeUs=$fadeUs, rects=$rects)"
+    return "LyricsSpriteMessage(piece=$piece, clip=$clip, keyTimes=$keyTimes, keys=$keys, blinkPeriodUs=$blinkPeriodUs, blinkOffUs=$blinkOffUs)"
   }
 }
 
@@ -1242,45 +1306,50 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
       }
       137.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          LyricsLineMessage.fromList(it)
+          LyricsSceneMessage.fromList(it)
         }
       }
       138.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          LyricsUnitMessage.fromList(it)
+          LyricsShotMessage.fromList(it)
         }
       }
       139.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          VideoSizeMessage.fromList(it)
+          LyricsSpriteMessage.fromList(it)
         }
       }
       140.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          PlaybackStateMessage.fromList(it)
+          VideoSizeMessage.fromList(it)
         }
       }
       141.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportWarningMessage.fromList(it)
+          PlaybackStateMessage.fromList(it)
         }
       }
       142.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportResultMessage.fromList(it)
+          ExportWarningMessage.fromList(it)
         }
       }
       143.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportTargetMessage.fromList(it)
+          ExportResultMessage.fromList(it)
         }
       }
       144.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportStatusMessage.fromList(it)
+          ExportTargetMessage.fromList(it)
         }
       }
       145.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          ExportStatusMessage.fromList(it)
+        }
+      }
+      146.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           AppVersionMessage.fromList(it)
         }
@@ -1322,40 +1391,44 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
         stream.write(136)
         writeValue(stream, value.toList())
       }
-      is LyricsLineMessage -> {
+      is LyricsSceneMessage -> {
         stream.write(137)
         writeValue(stream, value.toList())
       }
-      is LyricsUnitMessage -> {
+      is LyricsShotMessage -> {
         stream.write(138)
         writeValue(stream, value.toList())
       }
-      is VideoSizeMessage -> {
+      is LyricsSpriteMessage -> {
         stream.write(139)
         writeValue(stream, value.toList())
       }
-      is PlaybackStateMessage -> {
+      is VideoSizeMessage -> {
         stream.write(140)
         writeValue(stream, value.toList())
       }
-      is ExportWarningMessage -> {
+      is PlaybackStateMessage -> {
         stream.write(141)
         writeValue(stream, value.toList())
       }
-      is ExportResultMessage -> {
+      is ExportWarningMessage -> {
         stream.write(142)
         writeValue(stream, value.toList())
       }
-      is ExportTargetMessage -> {
+      is ExportResultMessage -> {
         stream.write(143)
         writeValue(stream, value.toList())
       }
-      is ExportStatusMessage -> {
+      is ExportTargetMessage -> {
         stream.write(144)
         writeValue(stream, value.toList())
       }
-      is AppVersionMessage -> {
+      is ExportStatusMessage -> {
         stream.write(145)
+        writeValue(stream, value.toList())
+      }
+      is AppVersionMessage -> {
+        stream.write(146)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)

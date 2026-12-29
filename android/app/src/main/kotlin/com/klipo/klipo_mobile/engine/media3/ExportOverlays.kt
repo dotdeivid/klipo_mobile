@@ -29,7 +29,7 @@ internal object ExportOverlays {
     fun load(context: Context, overlays: List<EngineOverlay>): List<BitmapOverlay> {
         // Animated lyrics change their bitmap over time: each has its own overlay, drawn over the lanes (lyrics are
         // text, and texts already sit over pictures).
-        val (lyrics, still) = overlays.partition { it.lyricsLines != null }
+        val (lyrics, still) = overlays.partition { it.lyrics != null }
         return lanesOf(context, still) + lyrics.map { LyricsBitmapOverlay(it) }
     }
 

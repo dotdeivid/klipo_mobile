@@ -3,30 +3,45 @@ import 'overlay.dart';
 
 /// Maps the timeline to the song time of a lyrics overlay. Lyrics linked to
 /// an audio follow it: moving, sliding or splitting the audio keeps them in
-/// sync, at its speed. Otherwise (or once the audio is gone) the overlay's
-/// own song offset applies. Past the audio's ends time runs at 1x.
+/// sync, at its speed, and the parts split from it are followed too (they
+/// share its source and never overlap it in the song, unlike a duplicate).
+/// Otherwise (or once the audio is gone) the overlay's own song offset
+/// applies. Outside the parts time runs at 1x from the closest one.
 class LyricsClock {
   factory LyricsClock.of(
     Overlay overlay,
     LyricsContent content,
     List<Clip> audios,
   ) {
-    for (final audio in audios) {
-      if (audio.id == content.audioId) return LyricsClock._(audio, 0);
+    for (final linked in audios) {
+      if (linked.id != content.audioId) continue;
+      final parts = [linked];
+      for (final audio in audios) {
+        if (audio.sourceUri == linked.sourceUri &&
+            parts.every(
+              (p) => audio.endUs <= p.startUs || audio.startUs >= p.endUs,
+            )) {
+          parts.add(audio);
+        }
+      }
+      return LyricsClock._(parts, 0);
     }
-    return LyricsClock._(null, content.songOffsetUs - overlay.startUs);
+    return LyricsClock._(const [], content.songOffsetUs - overlay.startUs);
   }
 
-  LyricsClock._(this._audio, this._offsetUs);
+  LyricsClock._(this._parts, this._offsetUs);
 
-  final Clip? _audio;
+  /// The linked audio and the parts split from it.
+  final List<Clip> _parts;
 
   /// Song time minus timeline time, without an audio.
   final int _offsetUs;
 
   int songAt(int timelineUs) {
-    final audio = _audio;
-    if (audio == null) return timelineUs + _offsetUs;
+    if (_parts.isEmpty) return timelineUs + _offsetUs;
+    final audio = _closest(
+      (a) => _distance(timelineUs, a.timelineStartUs, a.durationUs),
+    );
     final intoUs = timelineUs - audio.timelineStartUs;
     if (intoUs < 0) return audio.startUs + intoUs;
     if (intoUs > audio.durationUs) {
@@ -36,8 +51,8 @@ class LyricsClock {
   }
 
   int timelineAt(int songUs) {
-    final audio = _audio;
-    if (audio == null) return songUs - _offsetUs;
+    if (_parts.isEmpty) return songUs - _offsetUs;
+    final audio = _closest((a) => _distance(songUs, a.startUs, a.sourceSpanUs));
     final intoUs = songUs - audio.startUs;
     if (intoUs < 0) return audio.timelineStartUs + intoUs;
     if (intoUs > audio.sourceSpanUs) {
@@ -48,4 +63,24 @@ class LyricsClock {
     }
     return audio.timelineStartUs + audio.timelineOffset(intoUs);
   }
+
+  /// The part with the smallest [distance] (0 inside it); the first on a tie.
+  Clip _closest(int Function(Clip) distance) {
+    var best = _parts.first;
+    var bestDistance = distance(best);
+    for (final part in _parts.skip(1)) {
+      final d = distance(part);
+      if (d < bestDistance) {
+        best = part;
+        bestDistance = d;
+      }
+    }
+    return best;
+  }
+
+  static int _distance(int t, int startUs, int lengthUs) => t < startUs
+      ? startUs - t
+      : t > startUs + lengthUs
+      ? t - startUs - lengthUs
+      : 0;
 }
