@@ -9,7 +9,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/features/klipo_feature.dart';
+import '../../core/features/ui/klipo_feature.dart';
 import 'filter_sheet.dart';
 
 final filtersFeature = KlipoFeature(
