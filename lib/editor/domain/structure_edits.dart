@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'clip.dart';
 import 'clip_trim_edits.dart';
 import 'overlay.dart';
@@ -64,14 +62,14 @@ extension StructureEdits on Project {
   }
 
   /// Holds the frame under [positionUs] as a picture of [frameUri] (the
-  /// frame as saved, upright and whole) lasting [defaultImageDurationUs]. The
+  /// frame as saved, upright and whole) lasting [defaultImageDuration]. The
   /// video clip there is split and the picture goes between its halves; at
   /// its very start or end, where there is nothing to split, the picture
   /// goes before or after it. The picture takes the clip's placement,
   /// filter and adjustments, and the transition out of the clip when it goes after it.
   /// Unchanged for a picture or a position without a clip.
   Project freezeAt(
-    int positionUs,
+    TimelineUs positionUs,
     String frameUri, {
     String? stillId,
     String Function() newId = newClipId,
@@ -83,10 +81,10 @@ extension StructureEdits on Project {
     var still = VisualClip(
       id: stillId ?? newId(),
       sourceUri: frameUri,
-      sourceDurationUs: maxImageDurationUs,
+      sourceDurationUs: maxImageDuration,
       sourceAspectRatio: clip.sourceAspectRatio,
-      startUs: 0,
-      endUs: defaultImageDurationUs,
+      startUs: SourceUs.zero,
+      endUs: defaultImageDuration,
       isImage: true,
       transform: clip.transform,
       filter: clip.filter,
@@ -99,7 +97,7 @@ extension StructureEdits on Project {
       // The first half now meets the picture with a plain cut.
       base = split;
       at = location.clipIndex + 1;
-    } else if (location.offsetUs * 2 < clip.durationUs) {
+    } else if (location.offsetUs.us * 2 < clip.durationUs.us) {
       base = this;
       at = location.clipIndex;
     } else {
@@ -194,8 +192,8 @@ extension StructureEdits on Project {
 /// [source] with the trim and speed it takes when it replaces [old].
 Clip _relinkedRange(Clip old, Clip source) {
   final sameFile =
-      !old.isImage &&
-      !source.isImage &&
+      !isStillImage(old) &&
+      !isStillImage(source) &&
       source.sourceDurationUs == old.sourceDurationUs;
   if (sameFile) {
     return source.copyWith(
@@ -206,19 +204,24 @@ Clip _relinkedRange(Clip old, Clip source) {
       speed: old.speed,
     );
   }
-  final speed = old.isImage || source.isImage ? 1.0 : old.speed.base;
+  final speed = isStillImage(old) || isStillImage(source)
+      ? 1.0
+      : old.speed.base;
   // Source time that fills the clip's length at that speed.
-  final wantedUs = math.min(
-    old.curve.hasRamps && speed == old.speed.base
-        ? old.sourceSpanUs
-        : (old.durationUs * speed).round(),
-    source.sourceDurationUs,
-  );
-  final fromUs = !old.isImage && !source.isImage ? old.startUs : 0;
-  final startUs = fromUs + wantedUs <= source.sourceDurationUs ? fromUs : 0;
+  final wanted =
+      (old.curve.hasRamps && speed == old.speed.base
+              ? old.sourceSpanUs
+              : SourceUs((old.durationUs.us * speed).round()))
+          .min(source.sourceDurationUs);
+  final from = !isStillImage(old) && !isStillImage(source)
+      ? old.startUs
+      : SourceUs.zero;
+  final startUs = from + wanted <= source.sourceDurationUs
+      ? from
+      : SourceUs.zero;
   return source.copyWith(
     startUs: startUs,
-    endUs: startUs + wantedUs,
+    endUs: startUs + wanted,
     speed: old.speed.copyWith(
       base: speed,
       rampInUs: speed == old.speed.base ? old.speed.rampInUs : 0,

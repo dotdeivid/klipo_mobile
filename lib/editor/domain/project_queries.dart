@@ -8,15 +8,11 @@ class SourcePoint {
   const SourcePoint(this.clipId, this.sourceUs);
 
   final String clipId;
-  final int sourceUs;
+  final SourceUs sourceUs;
 }
 
 /// Read-only questions about a [Project].
 extension ProjectQueries on Project {
-  int indexOfClip(String clipId) => clips.indexWhere((c) => c.id == clipId);
-
-  int indexOfAudio(String audioId) => audios.indexWhere((a) => a.id == audioId);
-
   bool isAudio(String id) => indexOfAudio(id) >= 0;
 
   /// The video clip or audio with [id], or null.
@@ -32,12 +28,12 @@ extension ProjectQueries on Project {
   };
 
   /// Timeline position where the audio at [index] starts.
-  int audioStartUs(int index) => audios[index].timelineStartUs;
+  TimelineUs audioStartUs(int index) => audios[index].timelineStartUs;
 
   /// Where timeline [positionUs] falls on the audio row: the audio under it
   /// and the offset inside it, or null on a gap or past the last audio.
   /// The end of an audio belongs to the next one that starts there.
-  ClipLocation? locateAudio(int positionUs) {
+  ClipLocation? locateAudio(TimelineUs positionUs) {
     for (var i = 0; i < audios.length; i++) {
       final audio = audios[i];
       if (positionUs >= audio.timelineStartUs &&
@@ -48,17 +44,13 @@ extension ProjectQueries on Project {
     return null;
   }
 
-  /// Timeline position where the clip at [index] starts.
-  int clipStartUs(int index) =>
-      clips.take(index).fold(0, (sum, clip) => sum + clip.durationUs);
-
   /// Longest transition clip [index] can have into the next one: up to
   /// [maxTransitionUs] and the shorter of both clips; 0 for the last clip.
   int transitionLimitAt(int index) {
     if (index < 0 || index >= clips.length - 1) return 0;
     return math.min(
       maxTransitionUs,
-      math.min(clips[index].durationUs, clips[index + 1].durationUs),
+      math.min(clips[index].durationUs.us, clips[index + 1].durationUs.us),
     );
   }
 
@@ -114,7 +106,7 @@ extension ProjectQueries on Project {
 
   /// The source frame shown at the timeline [positionUs], so it can be found
   /// again after an edit moves it.
-  SourcePoint? sourceAt(int positionUs) {
+  SourcePoint? sourceAt(TimelineUs positionUs) {
     final location = locate(positionUs);
     if (location == null) return null;
     final clip = clips[location.clipIndex];
@@ -126,15 +118,15 @@ extension ProjectQueries on Project {
 
   /// Timeline position of [point]. If its frame was trimmed away, the closest
   /// kept frame of the same clip; null if the clip no longer exists.
-  int? positionOf(SourcePoint point) {
+  TimelineUs? positionOf(SourcePoint point) {
     final index = indexOfClip(point.clipId);
     if (index < 0) return null;
     final clip = clips[index];
     // Just before the end, so it stays on the clip's last frame.
-    final lastUs = math.max(clip.startUs, clip.endUs - 1000);
+    final last = clip.startUs.max(clip.endUs - lastFrameMargin);
     return clipStartUs(index) +
         clip.timelineOffset(
-          point.sourceUs.clamp(clip.startUs, lastUs) - clip.startUs,
+          point.sourceUs.clamp(clip.startUs, last) - clip.startUs,
         );
   }
 
