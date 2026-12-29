@@ -25,6 +25,12 @@ extension ProjectQueries on Project {
     null => null,
   };
 
+  /// The video clip or picture with [id], or null (an audio is not one).
+  VisualClip? findVisual(String id) => switch (findClip(id)) {
+    final VisualClip clip => clip,
+    _ => null,
+  };
+
   /// Timeline position where the audio at [index] starts.
   int audioStartUs(int index) => audios[index].timelineStartUs;
 
@@ -93,7 +99,7 @@ extension ProjectQueries on Project {
   ];
 
   /// The video clips as they play: each with its [effectiveFadesAt].
-  List<Clip> get clipsAsPlayed => [
+  List<VisualClip> get clipsAsPlayed => [
     for (var i = 0; i < clips.length; i++)
       clips[i].copyWith(fades: effectiveFadesAt(i)),
   ];

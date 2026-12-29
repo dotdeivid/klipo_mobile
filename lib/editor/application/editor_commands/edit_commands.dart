@@ -1,0 +1,37 @@
+import '../../domain/project.dart';
+import '../editor_state.dart';
+
+/// Read and write access to the editor's state: what the command groups use
+/// to apply an edit without knowing the controller that owns it.
+class EditorStore {
+  EditorStore(this._read, this._write);
+
+  final EditorState Function() _read;
+  final void Function(EditorState) _write;
+
+  EditorState get state => _read();
+
+  set state(EditorState value) => _write(value);
+}
+
+/// Base of a group of edits: they read and replace the editor state through
+/// the shared [store].
+abstract class EditCommands {
+  EditCommands(this.store);
+
+  final EditorStore store;
+
+  EditorState get state => store.state;
+
+  set state(EditorState value) => store.state = value;
+
+  /// Commits [edited] as one history step, keeping the selection. Nothing
+  /// changes during a trim or when [edited] is the current project.
+  void commitKeepingSelection(Project edited) {
+    if (state.trim != null || edited == state.project) return;
+    state = EditorState(
+      history: state.history.commit(edited),
+      selection: state.selection,
+    );
+  }
+}

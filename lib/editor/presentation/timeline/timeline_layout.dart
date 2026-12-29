@@ -32,7 +32,7 @@ class TileSpan {
 /// Usually the whole span is active. While a handle is dragged inward, the
 /// span keeps its original extent and the part outside
 /// [activeLeftPx]..[activeRightPx] is the media being trimmed away.
-class ClipSpan {
+class ClipSpan<C extends Clip> {
   const ClipSpan({
     required this.clip,
     required this.fromUs,
@@ -43,7 +43,7 @@ class ClipSpan {
     required this.tiles,
   });
 
-  final Clip clip;
+  final C clip;
 
   /// Source time at the span's left edge.
   final int fromUs;
@@ -262,25 +262,27 @@ class TimelineLayout {
   bool get exactFrames => stepUs < exactFramesBelowUs;
 
   /// Clips intersecting [fromPx, toPx), with only the tiles inside it.
-  List<ClipSpan> visibleClips(double fromPx, double toPx) =>
+  List<ClipSpan<VisualClip>> visibleClips(double fromPx, double toPx) =>
       _visible(project.clips, fromPx, toPx, withTiles: true);
 
   /// Audios intersecting [fromPx, toPx).
-  List<ClipSpan> visibleAudios(double fromPx, double toPx) =>
-      _visible(project.audios, fromPx, toPx, withTiles: false, timed: true);
+  List<ClipSpan<AudioClip>> visibleAudios(double fromPx, double toPx) =>
+      _visible(project.audios, fromPx, toPx, withTiles: false);
 
-  List<ClipSpan> _visible(
-    List<Clip> track,
+  List<ClipSpan<C>> _visible<C extends Clip>(
+    List<C> track,
     double fromPx,
     double toPx, {
     required bool withTiles,
-    bool timed = false,
   }) {
-    final spans = <ClipSpan>[];
+    final spans = <ClipSpan<C>>[];
     var runningUs = 0;
     for (final clip in track) {
       // Clips are back to back; audios sit at their own start, with gaps.
-      final clipStartUs = timed ? clip.timelineStartUs : runningUs;
+      final clipStartUs = switch (clip) {
+        AudioClip() => clip.timelineStartUs,
+        VisualClip() => runningUs,
+      };
       // An audio slid before the start shows only what plays, from 0.
       final hiddenUs = math.max(0, -clipStartUs);
       final span = clip.id == trim?.clipId
@@ -304,18 +306,18 @@ class TimelineLayout {
 
   /// The dragged clip: its edited range plus, when trimming inward, the
   /// media being removed, drawn where it was.
-  ClipSpan _trimmedSpan(
-    Clip clip,
+  ClipSpan<C> _trimmedSpan<C extends Clip>(
+    C clip,
     int clipStartUs,
     double fromPx,
     double toPx,
     bool withTiles,
   ) {
-    final edited = _draft.findClip(clip.id)!;
+    final edited = _draft.findClip(clip.id)! as C;
     // An audio slid before 0 shows only what is after 0; its start is
     // trimmed from there (see audioFromZero).
     final hiddenUs = math.max(0, -clipStartUs);
-    final base = audioFromZero(clip);
+    final Clip base = clip is AudioClip ? audioFromZero(clip) : clip;
     final baseLeftPx = (clipStartUs + hiddenUs) * pxPerUs;
     switch (trim!.edge) {
       case TrimEdge.start:
@@ -352,8 +354,8 @@ class TimelineLayout {
 
   /// A span showing source [fromUs, toUs) at [leftPx]; the active part is
   /// [activeFromUs, activeToUs) (the whole span by default).
-  ClipSpan _span(
-    Clip clip,
+  ClipSpan<C> _span<C extends Clip>(
+    C clip,
     int fromUs,
     int toUs,
     double leftPx,
@@ -369,7 +371,7 @@ class TimelineLayout {
         clip.curve.timelineOffsetOf((sourceUs - clip.startUs).toDouble()) *
         pxPerUs;
     final fromPx = px(fromUs);
-    return ClipSpan(
+    return ClipSpan<C>(
       clip: clip,
       fromUs: fromUs,
       leftPx: leftPx,

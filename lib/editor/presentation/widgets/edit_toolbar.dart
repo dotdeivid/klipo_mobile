@@ -37,8 +37,8 @@ class EditToolbar extends ConsumerWidget {
       kind: overlay != null
           ? switch (overlay.content) {
               TextContent() => EditorContext.textOverlay,
-              LyricsContent() => EditorContext.lyricsOverlay,
               ImageContent() => EditorContext.imageOverlay,
+              _ => EditorContext.overlay,
             }
           : selected == null
           ? EditorContext.idle

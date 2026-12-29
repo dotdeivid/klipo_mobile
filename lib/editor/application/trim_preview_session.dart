@@ -51,7 +51,7 @@ class TrimPreviewSession {
   /// [clip] as it plays while it is trimmed: its whole trimmable range at 1x.
   /// The speed is dropped because a ramp or a speed belongs to the range the
   /// clip has now, not to the one it is being stretched to.
-  static Clip _expanded(Clip clip) => clip.copyWith(
+  static VisualClip _expanded(VisualClip clip) => clip.copyWith(
     startUs: clip.limitStartUs,
     endUs: _previewEndUs(clip),
     speed: ClipSpeed.none,
@@ -59,7 +59,7 @@ class TrimPreviewSession {
 
   /// End of [clip]'s expanded range while it is trimmed: a picture reaches
   /// [maxPhotoTrimPreviewUs] past its end instead of the full hour.
-  static int _previewEndUs(Clip clip) => clip.isImage
+  static int _previewEndUs(VisualClip clip) => clip.isImage
       ? math.min(clip.limitEndUs, clip.endUs + maxPhotoTrimPreviewUs)
       : clip.limitEndUs;
 
@@ -74,7 +74,7 @@ class TrimPreviewSession {
   /// Offset, inside the expanded [base] clip, of the frame shown for the
   /// dragged edge of [clip]. The expanded clip plays at 1x, so it is just the
   /// distance in the source from where the expanded range starts.
-  static int _edgeOffsetUs(Clip base, Clip clip, TrimEdge edge) {
+  static int _edgeOffsetUs(VisualClip base, VisualClip clip, TrimEdge edge) {
     final sourceUs = switch (edge) {
       TrimEdge.start => clip.startUs,
       TrimEdge.end => math.max(clip.startUs, clip.endUs - 1000),

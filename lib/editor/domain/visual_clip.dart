@@ -1,0 +1,124 @@
+part of 'clip.dart';
+
+/// A [Clip] shown on the video track: a trimmed range of a source video, or
+/// a still picture ([isImage]) shown for a while. Visual clips play back to
+/// back, without gaps.
+///
+/// A picture has no length of its own: its source lasts [maxImageDurationUs],
+/// so it can be stretched like a long video.
+///
+/// [sourceAspectRatio] is the source's width / height as displayed (after
+/// its rotation).
+/// [transform] is the placement on the canvas; both pieces of a split keep it.
+/// [filter] is the id of the color filter (LUT) applied to the clip, or null
+/// for none; the editor core only carries it (see lib/features/filters).
+/// [adjust] are the color adjustments (brightness, contrast, ...) applied on
+/// top of the filter; neutral by default (see lib/features/adjust).
+/// [transition] hands this clip over to the next one: closing to black, or
+/// zooming or blurring (see [ProjectQueries.effectiveFadesAt] and
+/// [ProjectQueries.transitionSpansAt]); the last clip never has one.
+final class VisualClip extends Clip {
+  VisualClip({
+    required super.id,
+    required super.sourceUri,
+    required super.sourceDurationUs,
+    required super.startUs,
+    required super.endUs,
+    super.limitStartUs,
+    super.limitEndUs,
+    super.volume,
+    super.fades,
+    super.speed,
+    this.sourceAspectRatio = 16 / 9,
+    this.transform = ClipTransform.identity,
+    this.isImage = false,
+    this.filter,
+    this.adjust = ClipAdjust.neutral,
+    this.transition,
+  });
+
+  /// A clip covering the whole source.
+  factory VisualClip.full({
+    required String id,
+    required String sourceUri,
+    required int sourceDurationUs,
+    required double sourceAspectRatio,
+  }) => VisualClip(
+    id: id,
+    sourceUri: sourceUri,
+    sourceDurationUs: sourceDurationUs,
+    sourceAspectRatio: sourceAspectRatio,
+    startUs: 0,
+    endUs: sourceDurationUs,
+  );
+
+  final double sourceAspectRatio;
+  final ClipTransform transform;
+  @override
+  final bool isImage;
+  final String? filter;
+  final ClipAdjust adjust;
+  final ClipTransition? transition;
+
+  @override
+  VisualClip copyWith({
+    String? id,
+    int? startUs,
+    int? endUs,
+    int? limitStartUs,
+    int? limitEndUs,
+    double? volume,
+    ClipFades? fades,
+    ClipSpeed? speed,
+    ClipTransform? transform,
+    String? filter,
+    bool clearFilter = false,
+    ClipAdjust? adjust,
+    ClipTransition? transition,
+    bool clearTransition = false,
+  }) {
+    final start = startUs ?? this.startUs;
+    final end = endUs ?? this.endUs;
+    final fitted = fittedTo(start, end, speed: speed, fades: fades);
+    return VisualClip(
+      id: id ?? this.id,
+      sourceUri: sourceUri,
+      sourceDurationUs: sourceDurationUs,
+      sourceAspectRatio: sourceAspectRatio,
+      transform: transform ?? this.transform,
+      startUs: start,
+      endUs: end,
+      limitStartUs: limitStartUs ?? this.limitStartUs,
+      limitEndUs: limitEndUs ?? this.limitEndUs,
+      volume: volume ?? this.volume,
+      isImage: isImage,
+      fades: fitted.fades,
+      speed: fitted.speed,
+      filter: clearFilter ? null : (filter ?? this.filter),
+      adjust: adjust ?? this.adjust,
+      transition: clearTransition ? null : (transition ?? this.transition),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is VisualClip &&
+      sameSpanAs(other) &&
+      other.sourceAspectRatio == sourceAspectRatio &&
+      other.transform == transform &&
+      other.isImage == isImage &&
+      other.filter == filter &&
+      other.adjust == adjust &&
+      other.transition == transition;
+
+  @override
+  int get hashCode => Object.hashAll([
+    ...spanFields,
+    sourceAspectRatio,
+    transform,
+    isImage,
+    filter,
+    adjust,
+    transition,
+  ]);
+}

@@ -34,26 +34,26 @@ class ClipLocation {
 /// ends: they never lengthen the project.
 class Project {
   Project([
-    List<Clip> clips = const [],
+    List<VisualClip> clips = const [],
     this.canvas = CanvasFormat.original,
     this.videoMuted = false,
-    List<Clip> audios = const [],
+    List<AudioClip> audios = const [],
     List<Overlay> overlays = const [],
   ]) : clips = List.unmodifiable(clips),
        audios = List.unmodifiable(audios),
        overlays = List.unmodifiable(overlays);
 
-  final List<Clip> clips;
+  final List<VisualClip> clips;
   final CanvasFormat canvas;
   final bool videoMuted;
-  final List<Clip> audios;
+  final List<AudioClip> audios;
   final List<Overlay> overlays;
 
   Project copyWith({
-    List<Clip>? clips,
+    List<VisualClip>? clips,
     CanvasFormat? canvas,
     bool? videoMuted,
-    List<Clip>? audios,
+    List<AudioClip>? audios,
     List<Overlay>? overlays,
   }) => Project(
     clips ?? this.clips,

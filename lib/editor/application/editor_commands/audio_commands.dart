@@ -1,0 +1,60 @@
+import '../../domain/clip.dart';
+import '../../domain/project_edits.dart';
+import '../editor_state.dart';
+import 'edit_commands.dart';
+
+/// Edits of the audio row.
+class AudioCommands extends EditCommands {
+  AudioCommands(super.store);
+
+  /// Moves audio [audioId] to start at [startUs] (see
+  /// [ProjectEdits.moveAudio]); it stays selected. One history step.
+  void moveAudio(String audioId, int startUs) =>
+      commitKeepingSelection(state.project.moveAudio(audioId, startUs));
+
+  /// Adds [audios] after the last audio; the playhead stays.
+  void appendAudios(List<AudioClip> audios) {
+    if (audios.isEmpty || state.trim != null) return;
+    state = EditorState(
+      history: state.history.commit(state.project.appendAudios(audios)),
+    );
+  }
+
+  /// Adds [audio] at [startUs] of the timeline (see [AudioEdits.addAudioAt]).
+  /// One history step. Does nothing while a trim is in progress.
+  void addAudioAt(AudioClip audio, int startUs) {
+    if (state.trim != null) return;
+    state = EditorState(
+      history: state.history.commit(state.project.addAudioAt(audio, startUs)),
+    );
+  }
+
+  /// Adds [audio] at [startUs] (see [AudioEdits.addAudioAt]) and an
+  /// overlay with [content] over the whole span where the audio lands (what
+  /// passes the video's end is not exported); selects the overlay and returns its id. One history step.
+  /// Null, changing nothing, while a trim is in progress or when the audio
+  /// would land at or past the video's end.
+  String? addAudioWithOverlay(
+    AudioClip audio,
+    OverlayContent content, {
+    required int startUs,
+  }) {
+    if (state.trim != null) return null;
+    final withAudio = state.project.addAudioAt(audio, startUs);
+    final placed = withAudio.audios.firstWhere((a) => a.id == audio.id);
+    if (placed.timelineStartUs >= withAudio.durationUs) return null;
+    final id = newClipId();
+    state = EditorState(
+      history: state.history.commit(
+        withAudio.addOverlay(
+          content,
+          startUs: placed.timelineStartUs,
+          durationUs: placed.durationUs,
+          newId: () => id,
+        ),
+      ),
+      selection: OverlaySelection(id),
+    );
+    return id;
+  }
+}

@@ -48,8 +48,8 @@ void main() {
       final editor = container.read(editorProvider.notifier);
       editor.open(Project([fakeClip(id: 'v')])); // 10 s
       final id = editor.addAudioWithOverlay(
-        fakeClip(id: 'song', sourceDurationUs: 4000000),
-        LyricsContent(lrc: '[00:00.00]Hola'),
+        fakeAudio(id: 'song', sourceDurationUs: 4000000),
+        const TextContent(text: 'Hola'),
         startUs: atUs,
       );
       var state = container.read(editorProvider);
@@ -73,7 +73,7 @@ void main() {
     addTearDown(container.dispose);
     final editor = container.read(editorProvider.notifier);
     editor.open(Project([fakeClip(id: 'v')]));
-    editor.appendAudios([fakeClip(id: 'm', sourceDurationUs: 6000000)]);
+    editor.appendAudios([fakeAudio(id: 'm', sourceDurationUs: 6000000)]);
     editor.toggleSelection('m');
 
     expect(editor.splitAt(2000000), isTrue);

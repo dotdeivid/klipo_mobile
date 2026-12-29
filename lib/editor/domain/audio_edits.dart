@@ -11,7 +11,7 @@ const minVisibleAudioUs = 500000;
 /// [audio] without what hangs before 0 of the timeline: it starts at 0, from
 /// the source time shown there, at the speed it has there (see
 /// [ClipSpeed.tailFrom]), with no fade in. Unchanged when nothing hangs.
-Clip audioFromZero(Clip audio) {
+AudioClip audioFromZero(AudioClip audio) {
   final hiddenUs = -audio.timelineStartUs;
   if (hiddenUs <= 0) return audio;
   return audio.copyWith(
@@ -50,9 +50,9 @@ extension AudioEdits on Project {
   }
 
   /// Adds [newAudios] one after another from the end of the last audio.
-  Project appendAudios(List<Clip> newAudios) {
+  Project appendAudios(List<AudioClip> newAudios) {
     var endUs = audiosDurationUs;
-    final placed = <Clip>[];
+    final placed = <AudioClip>[];
     for (final audio in newAudios) {
       placed.add(audio.copyWith(timelineStartUs: endUs));
       endUs += audio.durationUs;
@@ -62,7 +62,7 @@ extension AudioEdits on Project {
 
   /// Adds [audio] starting at [startUs] of the timeline, placed like a moved
   /// audio (see [moveAudio]).
-  Project addAudioAt(Clip audio, int startUs) => copyWith(
+  Project addAudioAt(AudioClip audio, int startUs) => copyWith(
     audios: placeAudio(
       audios,
       audio.copyWith(timelineStartUs: math.max(0, startUs)),

@@ -1,5 +1,6 @@
-import 'lrc_parser.dart';
-import 'lyrics.dart';
+import 'dart:convert';
+
+import 'clip.dart';
 
 /// Families of [OverlayFont], for browsing them.
 enum OverlayFontGroup {
@@ -54,14 +55,47 @@ enum OverlayFont {
   final OverlayFontGroup group;
 }
 
-/// What an [Overlay] shows.
-sealed class OverlayContent {
+/// What an [Overlay] shows. Text and pictures are built in; features add
+/// their own kinds (see OverlayKind in lib/core/features/), and the data of a
+/// kind nobody registered is kept as an [UnknownContent].
+abstract class OverlayContent {
   const OverlayContent();
 
   /// The content of a part that starts [deltaUs] later in the timeline than
   /// this one (after a split or a start trim). Only time-based content
-  /// changes: lyrics stay with their song.
+  /// changes: it stays with its source.
   OverlayContent advancedBy(int deltaUs) => this;
+
+  /// The content of [overlay] once audio [removedId] is gone from [audios]
+  /// (the project's audios before the removal); content synced to an audio
+  /// keeps its sync here.
+  OverlayContent withAudioRemoved(
+    Overlay overlay,
+    String removedId,
+    List<AudioClip> audios,
+  ) => this;
+}
+
+/// Content of a kind no enabled feature knows (its feature is off). The
+/// project keeps its raw JSON [fields] (including `type`) and saves it back
+/// untouched; the overlay is neither drawn nor exported.
+class UnknownContent extends OverlayContent {
+  const UnknownContent({required this.type, required this.fields});
+
+  /// The persisted kind name.
+  final String type;
+
+  /// The content's own JSON fields, without the placement and timing ones.
+  final Map<String, Object?> fields;
+
+  @override
+  bool operator ==(Object other) =>
+      other is UnknownContent &&
+      other.type == type &&
+      jsonEncode(other.fields) == jsonEncode(fields);
+
+  @override
+  int get hashCode => Object.hash(type, jsonEncode(fields));
 }
 
 /// Text (emojis are plain text). [sizeFraction] is the font size as a
@@ -139,123 +173,6 @@ class ImageContent extends OverlayContent {
   int get hashCode => Object.hash(sourceUri, aspectRatio);
 }
 
-/// Lyrics read from [lrc], animated by [style], in sync with audio
-/// [audioId] or, without it, showing song time [songOffsetUs] at the
-/// overlay's start (see [LyricsClock]). Text is drawn bold with [font],
-/// [sizeFraction] of the canvas height and [color] (ARGB); the style sets
-/// its case, alignment and box (see LyricsLayout).
-class LyricsContent extends OverlayContent {
-  LyricsContent({
-    required this.lrc,
-    this.style = LyricsStyle.block,
-    this.font = OverlayFont.sansSerif,
-    this.sizeFraction = defaultSizeFraction,
-    this.color = 0xFFFFFFFF,
-    this.songOffsetUs = 0,
-    this.audioId,
-  });
-
-  /// A copy that reuses the already parsed [lines] of the same [lrc].
-  LyricsContent._sameLrc(
-    LyricsContent from, {
-    required this.style,
-    required this.font,
-    required this.sizeFraction,
-    required this.color,
-    required this.songOffsetUs,
-    required this.audioId,
-  }) : lrc = from.lrc,
-       _parsed = from.lines;
-
-  static const defaultSizeFraction = 0.045;
-
-  /// The font [style] starts with: Typewriter's is monospace (bundled, so
-  /// every letter takes the same cell).
-  static OverlayFont fontFor(LyricsStyle style) =>
-      style == LyricsStyle.typewriter
-      ? OverlayFont.shareTechMono
-      : OverlayFont.sansSerif;
-
-  /// The size [style] starts with: Typewriter fits a page of rows, so its
-  /// letters are smaller.
-  static double sizeFor(LyricsStyle style) =>
-      style == LyricsStyle.typewriter ? 0.03 : defaultSizeFraction;
-
-  final String lrc;
-  final LyricsStyle style;
-  final OverlayFont font;
-  final double sizeFraction;
-  final int color;
-  final int songOffsetUs;
-
-  /// The audio of the song: the lyrics follow it (see [LyricsClock]).
-  final String? audioId;
-
-  List<LyricLine>? _parsed;
-
-  /// The lines of [lrc], in time order; parsed once and shared by copies.
-  List<LyricLine> get lines => _parsed ??= LrcParser.parse(lrc);
-
-  @override
-  LyricsContent advancedBy(int deltaUs) =>
-      copyWith(songOffsetUs: songOffsetUs + deltaUs);
-
-  /// These lyrics no longer following an audio, starting at song time
-  /// [songOffsetUs] where the overlay starts.
-  LyricsContent unlinked(int songOffsetUs) => LyricsContent._sameLrc(
-    this,
-    style: style,
-    font: font,
-    sizeFraction: sizeFraction,
-    color: color,
-    songOffsetUs: songOffsetUs,
-    audioId: null,
-  );
-
-  LyricsContent copyWith({
-    String? lrc,
-    LyricsStyle? style,
-    OverlayFont? font,
-    double? sizeFraction,
-    int? color,
-    int? songOffsetUs,
-    String? audioId,
-  }) => lrc != null && lrc != this.lrc
-      ? LyricsContent(
-          lrc: lrc,
-          style: style ?? this.style,
-          font: font ?? this.font,
-          sizeFraction: sizeFraction ?? this.sizeFraction,
-          color: color ?? this.color,
-          songOffsetUs: songOffsetUs ?? this.songOffsetUs,
-          audioId: audioId ?? this.audioId,
-        )
-      : LyricsContent._sameLrc(
-          this,
-          style: style ?? this.style,
-          font: font ?? this.font,
-          sizeFraction: sizeFraction ?? this.sizeFraction,
-          color: color ?? this.color,
-          songOffsetUs: songOffsetUs ?? this.songOffsetUs,
-          audioId: audioId ?? this.audioId,
-        );
-
-  @override
-  bool operator ==(Object other) =>
-      other is LyricsContent &&
-      other.lrc == lrc &&
-      other.style == style &&
-      other.font == font &&
-      other.sizeFraction == sizeFraction &&
-      other.color == color &&
-      other.songOffsetUs == songOffsetUs &&
-      other.audioId == audioId;
-
-  @override
-  int get hashCode =>
-      Object.hash(lrc, style, font, sizeFraction, color, songOffsetUs, audioId);
-}
-
 /// Where an overlay sits on the canvas: its center as fractions of the canvas
 /// width (x) and height (y), measured from the top left; [scale] over its
 /// natural size; clockwise [rotationDegrees] around its center.
@@ -296,7 +213,7 @@ class OverlayPlacement {
   int get hashCode => Object.hash(centerX, centerY, scale, rotationDegrees);
 }
 
-/// A text, lyrics or picture drawn over the video from [startUs] for [durationUs] of
+/// A text, picture or other content drawn over the video from [startUs] for [durationUs] of
 /// the timeline. Overlays may overlap in time; the project's list order is
 /// the draw order (later on top). Immutable.
 class Overlay {
@@ -347,7 +264,7 @@ class Overlay {
   int get hashCode => Object.hash(id, content, startUs, durationUs, placement);
 }
 
-/// Whether [overlay] is a picture (otherwise text: plain text or lyrics).
+/// Whether [overlay] is a picture (otherwise text or another kind).
 bool isImageOverlay(Overlay overlay) => overlay.content is ImageContent;
 
 /// [overlays] in the order they are painted, hit-tested (last = topmost) and

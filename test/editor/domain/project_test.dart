@@ -44,15 +44,14 @@ void main() {
           video,
           CanvasFormat.original,
           false,
-          [fakeClip(sourceDurationUs: 5000000)],
+          [fakeAudio(sourceDurationUs: 5000000)],
           [text(1000000, 4000000)],
         ),
         false,
       ),
       'audio past the end': (
         Project(video, CanvasFormat.original, false, [
-          fakeClip(sourceDurationUs: 3000000)
-              .copyWith(timelineStartUs: 4000000),
+          fakeAudio(sourceDurationUs: 3000000, timelineStartUs: 4000000),
         ]),
         true,
       ),

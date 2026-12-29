@@ -52,7 +52,7 @@ double defaultRampOutSpeed(Clip clip) => clip.speed.rampOutUs > 0
 extension ClipEffectEdits on Project {
   /// Places clip [clipId] on the canvas with [transform].
   Project setTransform(String clipId, ClipTransform transform) =>
-      replaceItem(clipId, (clip) => clip.copyWith(transform: transform));
+      replaceVisual(clipId, (clip) => clip.copyWith(transform: transform));
 
   /// Sets the volume of a clip or audio, clamped to [0, maxClipVolume]; 0
   /// silences it.
@@ -78,8 +78,7 @@ extension ClipEffectEdits on Project {
   /// Sets the color filter of video clip or picture [clipId]; null removes
   /// it. Audios have no picture to filter.
   Project setFilter(String clipId, String? filter) {
-    if (indexOfClip(clipId) < 0) return this;
-    return replaceItem(
+    return replaceVisual(
       clipId,
       (clip) => clip.copyWith(filter: filter, clearFilter: filter == null),
     );
@@ -99,8 +98,7 @@ extension ClipEffectEdits on Project {
 
   /// Sets the color adjustments of video clip or picture [clipId].
   Project setAdjust(String clipId, ClipAdjust adjust) {
-    if (indexOfClip(clipId) < 0) return this;
-    return replaceItem(clipId, (clip) => clip.copyWith(adjust: adjust));
+    return replaceVisual(clipId, (clip) => clip.copyWith(adjust: adjust));
   }
 
   /// Sets the color adjustments of every video clip and picture.
@@ -126,7 +124,7 @@ extension ClipEffectEdits on Project {
         : transition.copyWith(
             durationUs: transition.durationUs.clamp(minTransitionUs, limitUs),
           );
-    return replaceItem(
+    return replaceVisual(
       clipId,
       (clip) =>
           clip.copyWith(transition: valid, clearTransition: valid == null),
@@ -136,8 +134,7 @@ extension ClipEffectEdits on Project {
   /// Sets the speed of video clip [clipId], clamped to
   /// [minClipSpeed]..[maxClipSpeed]. Pictures and audios keep theirs.
   Project setSpeed(String clipId, double speed) {
-    if (indexOfClip(clipId) < 0) return this;
-    return replaceItem(clipId, (clip) => _withSpeed(clip, speed));
+    return replaceVisual(clipId, (clip) => _withSpeed(clip, speed));
   }
 
   /// Sets the speed effects of video clip [clipId]: a ramp in of [inUs] of
@@ -154,8 +151,7 @@ extension ClipEffectEdits on Project {
     int? outUs,
     double? outSpeed,
   }) {
-    if (indexOfClip(clipId) < 0) return this;
-    return replaceItem(clipId, (clip) {
+    return replaceVisual(clipId, (clip) {
       if (clip.isImage) return clip;
       double limit(double v) => v.clamp(minClipSpeed, maxClipSpeed);
       final current = clip.speed;
@@ -216,7 +212,7 @@ extension ClipEffectEdits on Project {
 
 /// [clip] at [speed], clamped so it stays at least [minClipDurationUs]
 /// long; a picture keeps its own.
-Clip _withSpeed(Clip clip, double speed) {
+VisualClip _withSpeed(VisualClip clip, double speed) {
   if (clip.isImage) return clip;
   final fastest = math.max(
     1.0,

@@ -20,7 +20,7 @@ const _fileSource = #file;
 /// With [extraSources], the sources features contribute (e.g. recording) are
 /// offered first in a panel next to the file picker; one of them adds its
 /// audio on its own, so the result is null.
-Future<List<Clip>?> pickAudios(
+Future<List<AudioClip>?> pickAudios(
   BuildContext context,
   WidgetRef ref, {
   bool extraSources = false,

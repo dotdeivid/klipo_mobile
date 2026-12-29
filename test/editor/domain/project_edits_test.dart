@@ -9,7 +9,7 @@ import '../../helpers/clip_faker.dart';
 
 void main() {
   // Clip "a" shows [2s, 8s] of a 10 s source.
-  Clip trimmed() => fakeClip(id: 'a', startUs: 2000000, endUs: 8000000);
+  VisualClip trimmed() => fakeClip(id: 'a', startUs: 2000000, endUs: 8000000);
 
   test('trimStart and trimEnd trim, recover and clamp to the source', () {
     final original = trimmed();
@@ -191,8 +191,8 @@ void main() {
   test('audio edits change only the audio row', () {
     // Video: one 10 s clip. Audios: m [0, 6s) then n [6s, 10s).
     final project = Project([fakeClip(id: 'v')]).appendAudios([
-      fakeClip(id: 'm', sourceDurationUs: 6000000, name: 'Song'),
-      fakeClip(id: 'n', sourceDurationUs: 4000000),
+      fakeAudio(id: 'm', sourceDurationUs: 6000000, name: 'Song'),
+      fakeAudio(id: 'n', sourceDurationUs: 4000000),
     ]);
     final cases = <String, (Project, List<(String, int, int)>)>{
       'split cuts the audio under the position': (
@@ -229,7 +229,7 @@ void main() {
     final project = Project([fakeClip(id: 'v')])
         .appendAudios([
           for (final id in ['a', 'b', 'c'])
-            fakeClip(id: id, sourceDurationUs: 3000000),
+            fakeAudio(id: id, sourceDurationUs: 3000000),
         ])
         .moveAudio('c', 8000000);
     List<(String, int)> row(Project p) => [
@@ -463,7 +463,7 @@ void main() {
         .setSpeed('a', 2)
         .setVolume('a', 0.5)
         .setFades('a', fadeInUs: 500000, fadeOutUs: 500000);
-    Clip video(int durationUs) =>
+    VisualClip video(int durationUs) =>
         fakeClip(id: 'new', sourceUri: 'moved', sourceDurationUs: durationUs);
 
     // (source, expected (start, end, speed, length on the timeline)).
@@ -513,9 +513,9 @@ void main() {
 
     // An audio showing [1s, 4s] of a 5 s song, relinked or swapped.
     final withAudio = edited.copyWith(
-      audios: [fakeClip(id: 's', startUs: 1000000, endUs: 4000000)],
+      audios: [fakeAudio(id: 's', startUs: 1000000, endUs: 4000000)],
     );
-    Clip song(int durationUs) => fakeClip(
+    AudioClip song(int durationUs) => fakeAudio(
       id: 'new',
       sourceUri: 'song',
       sourceDurationUs: durationUs,

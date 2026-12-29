@@ -45,7 +45,7 @@ void main() {
     tester,
   ) async {
     final video = fakeClip(id: 'video', endUs: 4000000);
-    final audio = fakeClip(id: 'audio', endUs: 2000000, name: 'Song');
+    final audio = fakeAudio(id: 'audio', endUs: 2000000, name: 'Song');
     final container = ProviderContainer(
       overrides: [
         featureRegistryProvider.overrideWithValue(

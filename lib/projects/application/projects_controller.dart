@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/features/feature_registry.dart';
 import '../../editor/domain/project.dart';
 import '../../engine/engine_providers.dart';
 import '../data/project_repository.dart';
@@ -13,6 +14,7 @@ final projectRepositoryProvider = Provider<ProjectRepository>((ref) {
   final engine = ref.watch(projectStorageProvider);
   return ProjectRepository(
     () async => Directory(await engine.projectsDirectory()),
+    codecs: ref.watch(featureRegistryProvider).overlayKinds.codecs,
   );
 });
 
