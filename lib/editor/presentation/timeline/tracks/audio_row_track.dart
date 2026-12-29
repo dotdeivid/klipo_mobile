@@ -1,9 +1,8 @@
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../core/features/klipo_feature.dart';
+import '../../../../core/features/ui/klipo_feature.dart';
 import '../../../domain/clip.dart' show AudioClip;
-import '../../../domain/project_edits.dart';
 import '../audio_waveform.dart';
 import '../timeline_constants.dart';
 import '../timeline_layout.dart';
@@ -103,7 +102,7 @@ class AudioRowTrack extends StatelessWidget {
     final held = ClipSpan(
       clip: original.clip,
       fromUs: original.fromUs,
-      leftPx: moving.startUs * pxPerUs,
+      leftPx: moving.startUs.us * pxPerUs,
       widthPx: original.widthPx,
       activeLeftPx: original.activeLeftPx,
       activeRightPx: original.activeRightPx,
@@ -111,9 +110,9 @@ class AudioRowTrack extends StatelessWidget {
     );
     return [
       Positioned(
-        left: moving.landingUs * pxPerUs,
+        left: moving.landingUs.us * pxPerUs,
         top: layout.audioTop,
-        width: moving.landingDurationUs * pxPerUs,
+        width: moving.landingDurationUs.us * pxPerUs,
         height: TimelineMetrics.audioHeight,
         child: IgnorePointer(
           child: DecoratedBox(

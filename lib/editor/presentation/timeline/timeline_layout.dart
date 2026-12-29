@@ -1,12 +1,13 @@
 import 'dart:math' as math;
 
-import '../../../core/features/klipo_feature.dart' show TimelineRowKind;
+import '../../../core/features/ui/klipo_feature.dart' show TimelineRowKind;
 import '../../application/editor_controller.dart';
 import '../../domain/clip.dart';
 import '../../domain/project.dart';
 import '../../domain/overlay_lanes.dart';
 import '../../domain/project_edits.dart';
-import 'timeline_constants.dart';
+import 'ruler_steps.dart';
+import 'timeline_rows_geometry.dart';
 
 /// A thumbnail slot inside a clip. [leftPx] is relative to the clip's left edge.
 class TileSpan {
@@ -21,7 +22,7 @@ class TileSpan {
   final int slot;
 
   /// Source time of the frame shown.
-  final int timeUs;
+  final SourceUs timeUs;
   final double leftPx;
   final double widthPx;
 }
@@ -46,7 +47,7 @@ class ClipSpan<C extends Clip> {
   final C clip;
 
   /// Source time at the span's left edge.
-  final int fromUs;
+  final SourceUs fromUs;
   final double leftPx;
   final double widthPx;
   final double activeLeftPx;
@@ -73,11 +74,10 @@ class TimelineLayout {
     this.trim,
   }) : project = trim?.base ?? project,
        _draft = project,
-       stepUs = _stepFor(tileExtentPx / pxPerSecond * 1e6);
+       stepUs = RulerSteps.thumbnailStepUs(tileExtentPx / pxPerSecond * 1e6);
 
-  /// Below this step thumbnails are decoded at the exact frame; above it the
-  /// nearest key frame is close enough and much faster.
-  static const exactFramesBelowUs = 1 << 19;
+  /// Below this step thumbnails are decoded at the exact frame.
+  static const exactFramesBelowUs = RulerSteps.exactFramesBelowUs;
 
   /// The project whose positions are laid out.
   final Project project;
@@ -93,6 +93,10 @@ class TimelineLayout {
 
   double get pxPerUs => pxPerSecond / 1e6;
 
+  /// The timeline time at [timelineX] pixels from the start.
+  TimelineUs timeAtX(double timelineX) =>
+      TimelineUs((timelineX / pxPerUs).round());
+
   /// Lane of every overlay of [project] inside its own row (texts and
   /// pictures have one each), in list order. Laid out from the project
   /// before a trim, so the rows do not move during the drag.
@@ -104,47 +108,32 @@ class TimelineLayout {
 
   int get imageLaneCount => _rowLanes.imageLaneCount;
 
-  late final ({Map<TimelineRowKind, double> tops, double height}) _plan =
-      _layOutRows();
-
-  Map<TimelineRowKind, double> get _tops => _plan.tops;
+  late final RowsGeometry _geometry = RowsGeometry(
+    rows: rows,
+    textLaneCount: textLaneCount,
+    imageLaneCount: imageLaneCount,
+  );
 
   /// Height of the whole timeline.
-  double get height => _plan.height;
+  double get height => _geometry.height;
 
-  ({Map<TimelineRowKind, double> tops, double height}) _layOutRows() {
-    final tops = <TimelineRowKind, double>{};
-    var top = TimelineMetrics.firstRowTop;
-    for (final kind in rows) {
-      tops[kind] = top;
-      top += _heightOf(kind) + TimelineMetrics.rowGapPx;
-    }
-    return (tops: tops, height: top);
-  }
-
-  double _heightOf(TimelineRowKind kind) => switch (kind) {
-    TimelineRowKind.audio => TimelineMetrics.audioHeight,
-    TimelineRowKind.text => TimelineMetrics.overlayRowHeight(textLaneCount),
-    TimelineRowKind.image => TimelineMetrics.overlayRowHeight(imageLaneCount),
-  };
-
-  bool hasRow(TimelineRowKind kind) => _tops.containsKey(kind);
+  bool hasRow(TimelineRowKind kind) => _geometry.hasRow(kind);
 
   /// Top and height of the row of [kind], which must be in [rows].
-  double rowTop(TimelineRowKind kind) => _tops[kind]!;
-  double rowHeight(TimelineRowKind kind) => _heightOf(kind);
+  double rowTop(TimelineRowKind kind) => _geometry.rowTop(kind);
+  double rowHeight(TimelineRowKind kind) => _geometry.rowHeight(kind);
 
-  double get audioTop => _tops[TimelineRowKind.audio] ?? 0;
+  double get audioTop => _geometry.audioTop;
 
-  double get textRowTop => _tops[TimelineRowKind.text] ?? 0;
+  double get textRowTop => _geometry.textRowTop;
 
-  double get imageRowTop => _tops[TimelineRowKind.image] ?? 0;
+  double get imageRowTop => _geometry.imageRowTop;
 
   /// The row of overlay [index].
   TimelineRowKind overlayRowKind(int index) =>
-      isImageOverlay(project.overlays[index])
-      ? TimelineRowKind.image
-      : TimelineRowKind.text;
+      TimelineRowKind.values
+          .asNameMap()[project.overlays[index].content.rowKind] ??
+      TimelineRowKind.text;
 
   /// Whether overlay [index] has a row to be drawn in.
   bool overlayHasRow(int index) => hasRow(overlayRowKind(index));
@@ -160,18 +149,18 @@ class TimelineLayout {
         ? _draft.findOverlay(base.id) ?? base
         : base;
     return (
-      leftPx: shown.startUs * pxPerUs,
-      widthPx: shown.durationUs * pxPerUs,
+      leftPx: shown.startUs.us * pxPerUs,
+      widthPx: shown.durationUs.us * pxPerUs,
       overlay: shown,
     );
   }
 
   /// Index of the topmost overlay of lane [lane] of the picture row
   /// ([images]) or of the text row showing at [positionUs], or -1.
-  int overlayIndexAt(bool images, int lane, int positionUs) {
+  int overlayIndexAt(bool images, int lane, TimelineUs positionUs) {
     for (var i = project.overlays.length - 1; i >= 0; i--) {
       final overlay = project.overlays[i];
-      if (isImageOverlay(overlay) == images &&
+      if ((overlay.content.rowKind == OverlayRows.image) == images &&
           overlayLanes[i] == lane &&
           overlay.startUs <= positionUs &&
           positionUs < overlay.endUs) {
@@ -183,37 +172,13 @@ class TimelineLayout {
 
   /// Row and lane under [localY] (widget space), or null when it is not on
   /// a lane of the text or picture row.
-  ({bool images, int lane})? overlayLaneAt(double localY) {
-    final texts = hasRow(TimelineRowKind.text)
-        ? _laneIn(localY, textRowTop, textLaneCount)
-        : null;
-    if (texts != null) return (images: false, lane: texts);
-    final images = hasRow(TimelineRowKind.image)
-        ? _laneIn(localY, imageRowTop, imageLaneCount)
-        : null;
-    return images == null ? null : (images: true, lane: images);
-  }
-
-  static int? _laneIn(double localY, double rowTop, int laneCount) {
-    final fromTop = localY - rowTop;
-    const step =
-        TimelineMetrics.overlayLaneHeight + TimelineMetrics.overlayLaneGapPx;
-    final lane = (fromTop / step).floor();
-    if (fromTop < 0 ||
-        lane >= (laneCount < 1 ? 1 : laneCount) ||
-        fromTop - lane * step > TimelineMetrics.overlayLaneHeight) {
-      return null;
-    }
-    return lane;
-  }
+  ({bool images, int lane})? overlayLaneAt(double localY) =>
+      _geometry.overlayLaneAt(localY);
 
   /// Whether [localY] is on the audio row.
-  bool onAudioRow(double localY) =>
-      hasRow(TimelineRowKind.audio) &&
-      localY >= audioTop &&
-      localY <= audioTop + TimelineMetrics.audioHeight;
+  bool onAudioRow(double localY) => _geometry.onAudioRow(localY);
 
-  double get totalWidthPx => project.durationUs * pxPerUs;
+  double get totalWidthPx => project.durationUs.us * pxPerUs;
 
   /// How far the timeline scrolls: to the end of the video, the audios or the
   /// overlays, whichever is furthest.
@@ -224,7 +189,7 @@ class TimelineLayout {
     for (final overlay in project.overlays) {
       if (overlay.endUs > endUs) endUs = overlay.endUs;
     }
-    return endUs * pxPerUs;
+    return endUs.us * pxPerUs;
   }
 
   /// Where row [kind]'s strip ends: at the video's end, or further when an
@@ -233,31 +198,19 @@ class TimelineLayout {
   /// it.
   double rowEndPx(TimelineRowKind kind) => math.max(
     videoEndPx,
-    math.max(_rowEndUs(project, kind), _rowEndUs(_draft, kind)) * pxPerUs,
+    math.max(
+          RowsGeometry.rowEnd(project, kind).us,
+          RowsGeometry.rowEnd(_draft, kind).us,
+        ) *
+        pxPerUs,
   );
 
   /// Where the video strip ends, including a clip being stretched.
   double get videoEndPx =>
-      math.max(project.durationUs, _draft.durationUs) * pxPerUs;
-
-  static int _rowEndUs(Project project, TimelineRowKind kind) {
-    switch (kind) {
-      case TimelineRowKind.audio:
-        return project.audiosDurationUs;
-      case TimelineRowKind.text || TimelineRowKind.image:
-        final images = kind == TimelineRowKind.image;
-        var endUs = 0;
-        for (final overlay in project.overlays) {
-          if (isImageOverlay(overlay) == images && overlay.endUs > endUs) {
-            endUs = overlay.endUs;
-          }
-        }
-        return endUs;
-    }
-  }
+      project.durationUs.max(_draft.durationUs).us * pxPerUs;
 
   /// Where the audio row ends; it may pass the video's end.
-  double get audiosWidthPx => project.audiosDurationUs * pxPerUs;
+  double get audiosWidthPx => project.audiosDurationUs.us * pxPerUs;
 
   bool get exactFrames => stepUs < exactFramesBelowUs;
 
@@ -276,27 +229,27 @@ class TimelineLayout {
     required bool withTiles,
   }) {
     final spans = <ClipSpan<C>>[];
-    var runningUs = 0;
+    var running = TimelineUs.zero;
     for (final clip in track) {
       // Clips are back to back; audios sit at their own start, with gaps.
       final clipStartUs = switch (clip) {
         AudioClip() => clip.timelineStartUs,
-        VisualClip() => runningUs,
+        VisualClip() => running,
       };
       // An audio slid before the start shows only what plays, from 0.
-      final hiddenUs = math.max(0, -clipStartUs);
+      final hidden = (-clipStartUs).max(TimelineUs.zero);
       final span = clip.id == trim?.clipId
           ? _trimmedSpan(clip, clipStartUs, fromPx, toPx, withTiles)
           : _span(
               clip,
-              clip.startUs + clip.sourceOffset(hiddenUs),
+              clip.startUs + clip.sourceOffset(hidden),
               clip.endUs,
-              (clipStartUs + hiddenUs) * pxPerUs,
+              (clipStartUs + hidden).us * pxPerUs,
               fromPx,
               toPx,
               withTiles: withTiles,
             );
-      runningUs += clip.durationUs;
+      running += clip.durationUs;
       if (span.leftPx + span.widthPx < fromPx) continue;
       if (span.leftPx >= toPx && clip.id != trim?.clipId) break;
       spans.add(span);
@@ -308,7 +261,7 @@ class TimelineLayout {
   /// media being removed, drawn where it was.
   ClipSpan<C> _trimmedSpan<C extends Clip>(
     C clip,
-    int clipStartUs,
+    TimelineUs clipStartUs,
     double fromPx,
     double toPx,
     bool withTiles,
@@ -316,16 +269,16 @@ class TimelineLayout {
     final edited = _draft.findClip(clip.id)! as C;
     // An audio slid before 0 shows only what is after 0; its start is
     // trimmed from there (see audioFromZero).
-    final hiddenUs = math.max(0, -clipStartUs);
+    final hidden = (-clipStartUs).max(TimelineUs.zero);
     final Clip base = clip is AudioClip ? audioFromZero(clip) : clip;
-    final baseLeftPx = (clipStartUs + hiddenUs) * pxPerUs;
+    final baseLeftPx = (clipStartUs + hidden).us * pxPerUs;
     switch (trim!.edge) {
       case TrimEdge.start:
         // The right edge stays; the left edge follows the handle.
-        final fromUs = math.min(base.startUs, edited.startUs);
+        final fromUs = base.startUs.min(edited.startUs);
         final leftPx =
             baseLeftPx +
-            base.curve.timelineOffsetOf((fromUs - base.startUs).toDouble()) *
+            base.curve.timelineOffsetOf((fromUs - base.startUs).us.toDouble()) *
                 pxPerUs;
         return _span(
           edited,
@@ -338,10 +291,10 @@ class TimelineLayout {
           activeFromUs: edited.startUs,
         );
       case TrimEdge.end:
-        final toUs = math.max(base.endUs, edited.endUs);
+        final toUs = base.endUs.max(edited.endUs);
         return _span(
           edited,
-          edited.startUs + edited.sourceOffset(hiddenUs),
+          edited.startUs + edited.sourceOffset(hidden),
           toUs,
           baseLeftPx,
           fromPx,
@@ -356,19 +309,19 @@ class TimelineLayout {
   /// [activeFromUs, activeToUs) (the whole span by default).
   ClipSpan<C> _span<C extends Clip>(
     C clip,
-    int fromUs,
-    int toUs,
+    SourceUs fromUs,
+    SourceUs toUs,
     double leftPx,
     double windowFromPx,
     double windowToPx, {
     required bool withTiles,
-    int? activeFromUs,
-    int? activeToUs,
+    SourceUs? activeFromUs,
+    SourceUs? activeToUs,
   }) {
     // Source time is drawn shorter where the clip is faster: the position
     // of a source time follows the speed curve.
-    double px(int sourceUs) =>
-        clip.curve.timelineOffsetOf((sourceUs - clip.startUs).toDouble()) *
+    double px(SourceUs source) =>
+        clip.curve.timelineOffsetOf((source - clip.startUs).us.toDouble()) *
         pxPerUs;
     final fromPx = px(fromUs);
     return ClipSpan<C>(
@@ -384,12 +337,12 @@ class TimelineLayout {
               toUs,
               windowFromPx - leftPx,
               windowToPx - leftPx,
-              still: clip.isImage,
-              px: (us) => px(us) - fromPx,
+              still: isStillImage(clip),
+              px: (source) => px(source) - fromPx,
               // Tiles of about the same width at any speed.
               step: clip.averageSpeed == 1
                   ? stepUs
-                  : _stepFor(stepUs * clip.averageSpeed),
+                  : RulerSteps.thumbnailStepUs(stepUs * clip.averageSpeed),
             )
           : const [],
     );
@@ -399,34 +352,29 @@ class TimelineLayout {
   /// [windowFromPx, windowToPx), positioned relative to the span's left
   /// edge. A [still] picture shows the same frame in every tile.
   List<TileSpan> _tiles(
-    int fromUs,
-    int toUs,
+    SourceUs fromUs,
+    SourceUs toUs,
     double windowFromPx,
     double windowToPx, {
     required bool still,
-    required double Function(int sourceUs) px,
+    required double Function(SourceUs source) px,
     required int step,
   }) {
     final tiles = <TileSpan>[];
-    for (var k = fromUs ~/ step; k <= (toUs - 1) ~/ step; k++) {
-      final leftPx = px(k * step);
-      final tileWidthPx = px((k + 1) * step) - leftPx;
+    for (var k = fromUs.us ~/ step; k <= (toUs.us - 1) ~/ step; k++) {
+      final leftPx = px(SourceUs(k * step));
+      final tileWidthPx = px(SourceUs((k + 1) * step)) - leftPx;
       if (leftPx + tileWidthPx < windowFromPx) continue;
       if (leftPx >= windowToPx) break;
       tiles.add(
         TileSpan(
           slot: k,
-          timeUs: still ? 0 : k * step,
+          timeUs: still ? SourceUs.zero : SourceUs(k * step),
           leftPx: leftPx,
           widthPx: tileWidthPx,
         ),
       );
     }
     return tiles;
-  }
-
-  static int _stepFor(double rawUs) {
-    final exponent = (math.log(rawUs) / math.ln2).round().clamp(15, 26);
-    return 1 << exponent;
   }
 }

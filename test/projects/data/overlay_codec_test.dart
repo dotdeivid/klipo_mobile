@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/editor/domain/overlay.dart';
 import 'package:klipo_mobile/projects/data/overlay_codec.dart';
-import 'package:klipo_mobile/projects/data/overlay_content_codec.dart';
+import 'package:klipo_mobile/core/features/contracts/overlay_content_codec.dart';
 
 import '../../helpers/overlay_faker.dart';
 

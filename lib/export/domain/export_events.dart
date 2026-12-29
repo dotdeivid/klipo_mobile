@@ -38,3 +38,31 @@ class ExportFailed extends ExportEvent {
 
   final EngineFailure failure;
 }
+
+/// How one output of a batch ended, by its position in the batch (from 0).
+sealed class ExportOutcome {
+  const ExportOutcome(this.index);
+
+  final int index;
+}
+
+class ExportSaved extends ExportOutcome {
+  const ExportSaved(super.index, this.warnings);
+
+  final List<ExportWarning> warnings;
+}
+
+class ExportNotSaved extends ExportOutcome {
+  const ExportNotSaved(super.index, this.failure);
+
+  final EngineFailure failure;
+}
+
+/// The batch ended and some outputs never ran (they were skipped after a
+/// failure or a cancel): the [outcomes] of every output, once. The outputs
+/// that ran were also reported by [ExportCompleted] / [ExportFailed].
+class ExportBatchFinished extends ExportEvent {
+  const ExportBatchFinished(this.outcomes);
+
+  final List<ExportOutcome> outcomes;
+}

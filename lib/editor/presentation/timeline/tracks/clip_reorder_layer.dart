@@ -1,7 +1,6 @@
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../domain/project_edits.dart';
 import '../timeline_constants.dart';
 import '../timeline_layout.dart';
 import '../timeline_reorder_gesture.dart';
@@ -52,11 +51,11 @@ class ClipReorderLayer extends StatelessWidget {
           curve: Curves.easeOutCubic,
           left: reorder.settled
               ? reorder.rowLeft + slot * stepPx
-              : stripLeftPx + project.clipStartUs(i) * layout.pxPerUs,
+              : stripLeftPx + project.clipStartUs(i).us * layout.pxPerUs,
           top: TimelineMetrics.stripTop,
           width: reorder.settled
               ? TimelineMetrics.stripHeight
-              : clip.durationUs * layout.pxPerUs -
+              : clip.durationUs.us * layout.pxPerUs -
                     2 * TimelineMetrics.clipGapPx,
           height: TimelineMetrics.stripHeight,
           child: ReorderSquare(clip: clip, shortEdgePx: shortEdgePx),
@@ -74,11 +73,13 @@ class ClipReorderLayer extends StatelessWidget {
             : TimelineMetrics.reorderAnimation,
         left: reorder.settled
             ? reorder.fingerX - TimelineMetrics.stripHeight / 2
-            : stripLeftPx + project.clipStartUs(reorder.from) * layout.pxPerUs,
+            : stripLeftPx +
+                  project.clipStartUs(reorder.from).us * layout.pxPerUs,
         top: TimelineMetrics.stripTop - TimelineMetrics.reorderHeldLiftPx,
         width: reorder.settled
             ? TimelineMetrics.stripHeight
-            : held.durationUs * layout.pxPerUs - 2 * TimelineMetrics.clipGapPx,
+            : held.durationUs.us * layout.pxPerUs -
+                  2 * TimelineMetrics.clipGapPx,
         height: TimelineMetrics.stripHeight,
         child: ReorderSquare(clip: held, shortEdgePx: shortEdgePx, held: true),
       ),

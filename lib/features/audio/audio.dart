@@ -7,7 +7,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/features/klipo_feature.dart';
+import '../../core/features/ui/klipo_feature.dart';
 import '../../editor/application/editor_controller.dart';
 import '../../editor/application/playback_controller.dart';
 import '../../editor/presentation/audio_picker.dart';
@@ -43,5 +43,5 @@ Future<void> addAudio(BuildContext context, WidgetRef ref) async {
   if (!context.mounted) return;
   final audios = await pickAudios(context, ref, extraSources: true);
   if (audios == null) return;
-  ref.read(editorProvider.notifier).appendAudios(audios);
+  ref.read(editorProvider.notifier).audios.appendAudios(audios);
 }

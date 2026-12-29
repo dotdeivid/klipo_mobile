@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/editor/domain/canvas_format.dart';
 import 'package:klipo_mobile/editor/domain/project.dart';
 import 'package:klipo_mobile/engine/engine_providers.dart';
+import 'package:klipo_mobile/engine/message_mapper.dart';
 import 'package:klipo_mobile/editor/domain/overlay.dart';
 import 'package:klipo_mobile/export/application/export_controller.dart';
 import 'package:klipo_mobile/export/application/overlay_png_cache.dart';
@@ -99,7 +100,10 @@ void main() {
                           .copyWith(overlays: [text, sticker, late]),
                     );
 
-                final sent = engine.exportRequests.single.overlays;
+                final sent = [
+                  for (final o in engine.exportRequests.single.overlays)
+                    overlayMessageOf(o.overlay, o.export),
+                ];
                 expect(sent, hasLength(2), reason: 'after the end: dropped');
                 // Draw order: pictures first, texts over them.
                 final [picture, rendered] = sent;
@@ -169,12 +173,13 @@ void main() {
                 expect(
                   [
                     for (final request in engine.exportRequests)
-                      for (final t in request.targets) (t.frameRate, t.quality),
+                      for (final t in request.targets)
+                        (t.options.frameRate.fps, t.options.quality),
                   ],
                   [
-                    (30, ExportQualityMessage.high),
-                    (30, ExportQualityMessage.high),
-                    (60, ExportQualityMessage.recommended),
+                    (30, ExportQuality.high),
+                    (30, ExportQuality.high),
+                    (60, ExportQuality.recommended),
                   ],
                 );
               },
@@ -202,7 +207,7 @@ void main() {
                 expect(
                   [
                     for (final t in engine.exportRequests.single.targets)
-                      (t.targetShortSide, t.fileName),
+                      (t.resolution.shortSide ?? 0, t.fileName),
                   ],
                   [
                     (0, 'Klipo_20261225_100509.mp4'),
@@ -247,21 +252,16 @@ void main() {
 
                 // Reopened app: the native session is still on its 2nd output.
                 controller.dismiss();
-                engine.status = ExportStatusMessage(
-                  targets: [
-                    ExportTargetMessage(targetShortSide: 1080, fileName: 'a'),
-                    ExportTargetMessage(targetShortSide: 720, fileName: 'b'),
-                  ],
+                engine.status = ExportStatus(
+                  resolutions: [ExportResolution.p1080, ExportResolution.p720],
+                  fileNames: ['a', 'b'],
                   index: 1,
                   percent: 30,
                   // The 1st output failed while the app was away.
                   outcomes: [
-                    ExportOutcomeMessage(
-                      index: 0,
-                      saved: false,
-                      warnings: [],
-                      errorCode: 'no_space',
-                      errorMessage: 'full',
+                    ExportNotSaved(
+                      0,
+                      EngineFailure(EngineFailureKind.noSpace, 'full'),
                     ),
                   ],
                 );
@@ -285,22 +285,12 @@ void main() {
           'reattached between two outputs, follows the next one':
               (engine, container) async {
                 // The 1st output ended; the 2nd has not begun natively yet.
-                engine.status = ExportStatusMessage(
-                  targets: [
-                    ExportTargetMessage(targetShortSide: 1080, fileName: 'a'),
-                    ExportTargetMessage(targetShortSide: 720, fileName: 'b'),
-                  ],
+                engine.status = ExportStatus(
+                  resolutions: [ExportResolution.p1080, ExportResolution.p720],
+                  fileNames: ['a', 'b'],
                   index: 0,
                   percent: 100,
-                  outcomes: [
-                    ExportOutcomeMessage(
-                      index: 0,
-                      saved: true,
-                      warnings: [],
-                      errorCode: '',
-                      errorMessage: '',
-                    ),
-                  ],
+                  outcomes: [ExportSaved(0, [])],
                 );
                 final controller = container.read(exportProvider.notifier);
                 expect(await controller.attachToRunning(), isTrue);
@@ -315,10 +305,9 @@ void main() {
             engine.startFailure = const EngineFailure(
               EngineFailureKind.exportBusy,
             );
-            engine.status = ExportStatusMessage(
-              targets: [
-                ExportTargetMessage(targetShortSide: 0, fileName: 'a.mp4'),
-              ],
+            engine.status = ExportStatus(
+              resolutions: [ExportResolution.original],
+              fileNames: ['a.mp4'],
               index: 0,
               percent: 5,
               outcomes: [],

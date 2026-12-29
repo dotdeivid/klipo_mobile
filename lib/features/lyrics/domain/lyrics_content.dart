@@ -63,8 +63,8 @@ class LyricsContent extends OverlayContent {
   List<LyricLine> get lines => _parsed ??= LrcParser.parse(lrc);
 
   @override
-  LyricsContent advancedBy(int deltaUs) =>
-      copyWith(songOffsetUs: songOffsetUs + deltaUs);
+  LyricsContent advancedBy(TimelineUs delta) =>
+      copyWith(songOffsetUs: songOffsetUs + delta.us);
 
   /// Keeps the sync when audio [removedId] goes: the lyrics follow a part
   /// split from it if one is left, otherwise they keep the song time they

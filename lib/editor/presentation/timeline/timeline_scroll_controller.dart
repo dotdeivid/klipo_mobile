@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/media_time.dart';
 import 'timeline_constants.dart';
 import 'timeline_layout.dart';
 
@@ -45,8 +46,8 @@ class TimelineScrollController {
     return (shift + deltaPx).clamp(-maxShift, maxShift);
   }
 
-  /// Scrubs the preview to a position, in microseconds.
-  final void Function(int positionUs) onScrub;
+  /// Scrubs the preview to a timeline position.
+  final void Function(TimelineUs positionUs) onScrub;
 
   /// A scrub starts: scroll or pinch while nothing else was interacting.
   final VoidCallback onBeginScrub;
@@ -117,9 +118,9 @@ class TimelineScrollController {
 
   /// Zoom limits stay fixed while a trim changes the duration, so skip this
   /// then.
-  void updateZoomLimits(int durationUs) {
+  void updateZoomLimits(TimelineUs duration) {
     final durationSeconds = math.max(
-      durationUs / 1e6,
+      duration.us / 1e6,
       TimelineMetrics.minZoomDurationSeconds,
     );
     // At the minimum zoom the whole project fits in most of the viewport.
@@ -156,7 +157,7 @@ class TimelineScrollController {
     final value = px.clamp(0.0, layout.scrollWidthPx);
     scrollPx.value = value;
     if (halfViewport > 0) window.value = (value / halfViewport).floor();
-    if (scrub) onScrub((value / layout.pxPerUs).round());
+    if (scrub) onScrub(layout.timeAtX(value));
   }
 
   // Following the playback position
@@ -181,19 +182,19 @@ class TimelineScrollController {
 
   /// Records a native position report for [moveToReportedPosition] and the
   /// follow ticks to extrapolate from.
-  void reportPosition(int positionUs) {
-    _advancing = positionUs > _reportedPositionUs;
-    _reportedPositionUs = positionUs;
+  void reportPosition(TimelineUs position) {
+    _advancing = position.us > _reportedPositionUs;
+    _reportedPositionUs = position.us;
     _sinceReport.reset();
     _sinceReport.start();
   }
 
-  void moveToReportedPosition(int positionUs) {
+  void moveToReportedPosition(TimelineUs position) {
     if (interacting || _follow.isActive) return;
     if (playheadShift.value != 0 && !_recenter.isAnimating) {
       playheadShift.value = 0;
     }
-    setScroll(positionUs * layout.pxPerUs, scrub: false);
+    setScroll(position.us * layout.pxPerUs, scrub: false);
   }
 
   /// Extrapolates between native position reports for a smooth follow,

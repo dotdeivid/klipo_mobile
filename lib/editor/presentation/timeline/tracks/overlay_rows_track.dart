@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../core/features/klipo_feature.dart';
+import '../../../../core/features/ui/klipo_feature.dart';
 import '../timeline_constants.dart';
 import '../timeline_hit_test.dart';
 import '../timeline_layout.dart';
@@ -113,7 +113,7 @@ class OverlayRowsTrack extends StatelessWidget {
     final span = layout.overlaySpan(index);
     final id = span.overlay.id;
     final held = id == moving.pieceId;
-    final leftPx = held ? moving.startUs * layout.pxPerUs : span.leftPx;
+    final leftPx = held ? moving.startUs.us * layout.pxPerUs : span.leftPx;
     // Past the video's end the overlay is not exported.
     final cutFromPx = layout.totalWidthPx - leftPx;
     return Positioned(

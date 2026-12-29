@@ -1,19 +1,40 @@
+// The private fields cannot be named initializing formals.
+// ignore_for_file: prefer_initializing_formals
+
 import 'dart:developer' as developer;
 import 'dart:ui' show Size;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/cache/cache_scope.dart';
-import '../../core/features/feature_registry.dart';
+import '../../core/features/contracts/feature_contracts.dart';
+import '../../core/features/contracts/overlay_export.dart';
 import '../../editor/application/playback_plan.dart';
-import '../../editor/domain/overlay.dart';
 import '../../editor/domain/project.dart';
 import '../../engine/engine_providers.dart';
 import '../domain/export_options.dart';
 import '../domain/export_resolution.dart' hide nativeShortSide;
 import '../domain/export_resolution.dart' as export_size show nativeShortSide;
-import 'overlay_png_cache.dart';
+import 'core_overlay_exporters.dart';
 import 'overlay_renderer.dart';
+
+/// Every exporter: the core's texts and pictures plus the ones the enabled
+/// features add.
+final overlayExportersProvider = Provider<OverlayExporters>(
+  (ref) => OverlayExporters([
+    TextOverlayExporter(ref.watch(overlayRendererProvider)),
+    const ImageOverlayExporter(),
+    ...ref.watch(featureOverlayExportersProvider).exporters,
+  ]),
+);
+
+final exportRequestBuilderProvider = Provider<ExportRequestBuilder>(
+  (ref) => ExportRequestBuilder(
+    probe: ref.watch(mediaProbeProvider),
+    engine: ref.watch(exportEngineProvider),
+    exporters: ref.watch(overlayExportersProvider),
+  ),
+);
 
 /// Everything the engine needs to start an export, worked out from a project.
 class ExportRequest {
@@ -24,18 +45,26 @@ class ExportRequest {
     required this.targets,
   });
 
-  final List<ClipMessage> clips;
-  final List<ClipMessage> audios;
-  final List<OverlayMessage> overlays;
-  final List<ExportTargetMessage> targets;
+  final List<VisualPlaybackItem> clips;
+  final List<AudioPlaybackItem> audios;
+  final List<ExportOverlay> overlays;
+  final List<ExportTarget> targets;
 }
 
 /// Builds the engine's export request: probes the sources, rasterises the
 /// overlay texts and sizes each output.
 class ExportRequestBuilder {
-  const ExportRequestBuilder(this._ref);
+  const ExportRequestBuilder({
+    required MediaProbe probe,
+    required ExportEngine engine,
+    required OverlayExporters exporters,
+  }) : _probe = probe,
+       _engine = engine,
+       _exporters = exporters;
 
-  final Ref _ref;
+  final MediaProbe _probe;
+  final ExportEngine _engine;
+  final OverlayExporters _exporters;
 
   /// Short side of the project's native output, or null when unknown.
   Future<int?> nativeShortSide(Project project) async {
@@ -60,7 +89,7 @@ class ExportRequestBuilder {
   ) async {
     try {
       final plan = PlaybackPlan.forExport(project);
-      final clips = [for (final item in plan.items) item.toMessage()];
+      final clips = plan.items;
       if (clips.isEmpty) return null;
       final infos = await probeAll([for (final clip in clips) clip.sourceUri]);
       final output = exportOutputFor(
@@ -70,13 +99,11 @@ class ExportRequestBuilder {
         canvasAspectHeight: project.canvas.aspectHeight,
         targetShortSide: resolution.shortSide,
       );
-      return await _ref
-          .read(exportEngineProvider)
-          .estimateBitrates(
-            clips,
-            pixelRatio: output.pixelRatio,
-            frameRate: frameRate,
-          );
+      return await _engine.estimateBitrates(
+        clips,
+        pixelRatio: output.pixelRatio,
+        frameRate: frameRate,
+      );
     } on Object catch (error) {
       developer.log('Cannot estimate the bitrates', error: error);
       return null;
@@ -84,9 +111,8 @@ class ExportRequestBuilder {
   }
 
   /// Probe of each of [uris].
-  Future<Map<String, MediaInfoMessage>> probeAll(Iterable<String> uris) async {
-    final probe = _ref.read(mediaProbeProvider);
-    return {for (final uri in uris.toSet()) uri: await probe.probe(uri)};
+  Future<Map<String, MediaInfo>> probeAll(Iterable<String> uris) async {
+    return {for (final uri in uris.toSet()) uri: await _probe.probe(uri)};
   }
 
   /// Output file names, one per resolution, sharing the timestamp of [now].
@@ -109,17 +135,14 @@ class ExportRequestBuilder {
     List<String> fileNames, [
     ExportOptions options = const ExportOptions(),
   ]) async {
-    final overlays = await _overlayMessages(project);
+    final overlays = await _exportOverlays(project);
     // Contiguous pieces of one source, placed alike, are a single cut.
     final plan = PlaybackPlan.forExport(project);
-    List<ClipMessage> messages(List<PlaybackItem> items) => [
-      for (final item in items) item.toMessage(),
-    ];
-    final clips = messages(plan.items);
+    final clips = plan.items;
     final infos = await probeAll([for (final clip in clips) clip.sourceUri]);
     return ExportRequest(
       clips: clips,
-      audios: messages(plan.audioItems),
+      audios: plan.audioItems,
       overlays: overlays,
       targets: [
         for (var i = 0; i < resolutions.length; i++)
@@ -139,19 +162,18 @@ class ExportRequestBuilder {
     );
   }
 
-  static ExportTargetMessage _target(
+  static ExportTarget _target(
     ExportResolution resolution,
     String fileName,
     ExportOutput output,
     ExportOptions options,
-  ) => ExportTargetMessage(
-    targetShortSide: resolution.shortSide ?? 0,
+  ) => ExportTarget(
+    resolution: resolution,
     fileName: fileName,
     outputWidth: output.width,
     outputHeight: output.height,
     pixelRatio: output.pixelRatio,
-    frameRate: options.frameRate.fps,
-    quality: ExportQualityMessage.values.byName(options.quality.name),
+    options: options,
   );
 
   static String _timestamp(DateTime t) {
@@ -167,7 +189,7 @@ class ExportRequestBuilder {
   /// The overlays that appear in the video, ready for the engine: texts are
   /// rendered to PNG files first. Anything starting after the video's end is
   /// left out.
-  Future<List<OverlayMessage>> _overlayMessages(Project project) async {
+  Future<List<ExportOverlay>> _exportOverlays(Project project) async {
     final visible = [
       for (final overlay in project.overlaysInDrawOrder)
         if (overlay.startUs < project.durationUs) overlay,
@@ -183,60 +205,28 @@ class ExportRequestBuilder {
             overlayReferenceShortSidePx,
             overlayReferenceShortSidePx / aspect,
           );
-    final render = _ref.read(overlayRendererProvider);
-    final kinds = _ref.read(featureRegistryProvider).overlayKinds;
     // Layouts and PNG widths live for this pass only.
     final caches = CacheScope();
-    final png = OverlayPngCache.of(caches);
-    final messages = <OverlayMessage>[];
+    final drawn = <ExportOverlay>[];
     try {
       for (final overlay in visible) {
-        final placement = overlay.placement;
-        var source = '';
-        final double baseWidth;
-        SpriteSceneMessage? scene;
-        switch (overlay.content) {
-          case ImageContent(:final sourceUri, :final baseWidthFraction):
-            source = sourceUri;
-            baseWidth = baseWidthFraction;
-          case TextContent():
-            source = await render(overlay, canvasPx, png);
-            baseWidth = await pngWidth(source, png) / canvasPx.width;
-          case UnknownContent():
-            // Content of a feature that is off is kept in the project, not drawn.
-            continue;
-          case final content:
-            final kind = kinds.of(content);
-            if (kind == null) continue;
-            final export = await kind.exportOf(
-              _ref,
+        // Content nobody exports (a feature that is off) is kept in the
+        // project, not drawn.
+        final export = await _exporters
+            .of(overlay.content)
+            ?.export(
               overlay: overlay,
               canvasPx: canvasPx,
               audios: project.audios,
               caches: caches,
             );
-            // Content with nothing to show in its range is left out.
-            if (export == null) continue;
-            scene = export.scene;
-            baseWidth = export.baseWidthFraction;
-        }
-        messages.add(
-          OverlayMessage(
-            isImage: overlay.content is ImageContent,
-            startUs: overlay.startUs,
-            durationUs: overlay.durationUs,
-            centerX: placement.centerX,
-            centerY: placement.centerY,
-            widthFraction: baseWidth * placement.scale,
-            rotationDegrees: placement.rotationDegrees,
-            source: source,
-            scene: scene,
-          ),
-        );
+        // Content with nothing to show in its range is left out.
+        if (export == null) continue;
+        drawn.add(ExportOverlay(overlay, export));
       }
     } finally {
       caches.dispose();
     }
-    return messages;
+    return drawn;
   }
 }

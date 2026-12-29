@@ -13,7 +13,7 @@ SpriteFrame? lyricsFrameAt(
   LyricsCaches caches,
   Overlay overlay,
   LyricsContent content,
-  int timelineUs,
+  TimelineUs timelineUs,
   List<AudioClip> audios,
 ) {
   final clock = LyricsClock.of(overlay, content, audios);

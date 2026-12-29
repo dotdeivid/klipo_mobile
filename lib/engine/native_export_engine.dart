@@ -1,8 +1,10 @@
+import '../editor/application/playback_item.dart';
 import '../export/domain/export_events.dart';
 import 'engine_events.dart';
 import 'engine_guard.dart';
 import 'engine_ports.dart';
 import 'generated/engine_api.g.dart';
+import 'message_mapper.dart';
 
 /// [ExportEngine] backed by the native export service.
 class NativeExportEngine implements ExportEngine {
@@ -17,21 +19,37 @@ class NativeExportEngine implements ExportEngine {
 
   @override
   Future<List<int>> estimateBitrates(
-    List<ClipMessage> clips, {
+    List<VisualPlaybackItem> clips, {
     required double pixelRatio,
     required int frameRate,
-  }) => guardEngine(() => _api.estimateBitrates(clips, pixelRatio, frameRate));
+  }) => guardEngine(
+    () => _api.estimateBitrates(
+      [for (final item in clips) clipMessageOf(item)],
+      pixelRatio,
+      frameRate,
+    ),
+  );
 
   @override
   Future<void> startExport(
-    List<ClipMessage> clips, {
-    List<ClipMessage> audios = const [],
-    List<OverlayMessage> overlays = const [],
-    required List<ExportTargetMessage> targets,
-  }) => guardEngine(() => _api.startExport(clips, audios, overlays, targets));
+    List<VisualPlaybackItem> clips, {
+    List<AudioPlaybackItem> audios = const [],
+    List<ExportOverlay> overlays = const [],
+    required List<ExportTarget> targets,
+  }) => guardEngine(
+    () => _api.startExport(
+      [for (final item in clips) clipMessageOf(item)],
+      [for (final item in audios) clipMessageOf(item)],
+      [for (final o in overlays) overlayMessageOf(o.overlay, o.export)],
+      [for (final target in targets) exportTargetMessageOf(target)],
+    ),
+  );
 
   @override
-  Future<ExportStatusMessage?> exportStatus() => guardEngine(_api.exportStatus);
+  Future<ExportStatus?> exportStatus() => guardEngine(() async {
+    final status = await _api.exportStatus();
+    return status == null ? null : exportStatusOf(status);
+  });
 
   @override
   Future<void> cancelExport() => guardEngine(_api.cancelExport);

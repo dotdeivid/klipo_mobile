@@ -1,8 +1,11 @@
+import '../editor/application/playback_item.dart';
+import '../editor/domain/media_time.dart';
 import '../export/domain/export_failure.dart';
 import 'engine_events.dart';
 import 'engine_guard.dart';
 import 'engine_ports.dart';
 import 'generated/engine_api.g.dart';
+import 'message_mapper.dart';
 
 /// [PlaybackEngine] backed by the native preview player.
 class NativePlaybackEngine implements PlaybackEngine {
@@ -13,9 +16,9 @@ class NativePlaybackEngine implements PlaybackEngine {
   final EngineApi _api;
 
   @override
-  Stream<PlaybackStateMessage> get playbackStates => _events.playbackStates;
+  Stream<EnginePlaybackState> get playbackStates => _events.playbackStates;
   @override
-  Stream<VideoSizeMessage> get videoSizes => _events.videoSizes;
+  Stream<EngineVideoSize> get videoSizes => _events.videoSizes;
   @override
   Stream<EngineFailure> get failures => _events.failures;
 
@@ -24,17 +27,17 @@ class NativePlaybackEngine implements PlaybackEngine {
 
   @override
   Future<void> setClips(
-    List<ClipMessage> clips, {
-    List<ClipMessage> audios = const [],
+    List<VisualPlaybackItem> clips, {
+    List<AudioPlaybackItem> audios = const [],
     int clipIndex = 0,
-    int positionInClipUs = 0,
+    TimelineUs positionInClip = TimelineUs.zero,
     required double canvasAspectRatio,
   }) => guardEngine(
     () => _api.setClips(
-      clips,
-      audios,
+      [for (final item in clips) clipMessageOf(item)],
+      [for (final item in audios) clipMessageOf(item)],
       clipIndex,
-      positionInClipUs,
+      positionInClip.us,
       canvasAspectRatio,
     ),
   );
@@ -46,40 +49,24 @@ class NativePlaybackEngine implements PlaybackEngine {
   Future<void> pause() => guardEngine(_api.pause);
 
   @override
-  Future<void> seekTo(int clipIndex, int positionInClipUs) =>
-      guardEngine(() => _api.seekTo(clipIndex, positionInClipUs));
+  Future<void> seekTo(int clipIndex, TimelineUs positionInClip) =>
+      guardEngine(() => _api.seekTo(clipIndex, positionInClip.us));
 
   @override
   Future<void> setScrubbing(bool enabled) =>
       guardEngine(() => _api.setScrubbing(enabled));
 
   @override
-  Future<void> setVolumes(
-    List<double> volumes, {
-    List<double> audioVolumes = const [],
+  Future<void> setLiveParams(
+    List<VisualPlaybackItem> clips, {
+    List<AudioPlaybackItem> audios = const [],
     required bool muted,
-  }) => guardEngine(() => _api.setVolumes(volumes, audioVolumes, muted));
-
-  @override
-  Future<void> setFilters(List<String?> lutAssets) =>
-      guardEngine(() => _api.setFilters(lutAssets));
-
-  @override
-  Future<void> setAdjusts(List<AdjustMessage> adjusts) =>
-      guardEngine(() => _api.setAdjusts(adjusts));
-
-  @override
-  Future<void> setFades(List<int> fadeInsUs, List<int> fadeOutsUs) =>
-      guardEngine(() => _api.setFades(fadeInsUs, fadeOutsUs));
-
-  @override
-  Future<void> setTransitionSpans(
-    List<int> zoomInsUs,
-    List<int> zoomOutsUs,
-    List<int> blurInsUs,
-    List<int> blurOutsUs,
-  ) => guardEngine(
-    () => _api.setTransitionSpans(zoomInsUs, zoomOutsUs, blurInsUs, blurOutsUs),
+  }) => guardEngine(
+    () => _api.setLiveParams(
+      [for (final item in clips) clipLiveMessageOf(item)],
+      [for (final item in audios) clipLiveMessageOf(item)],
+      muted,
+    ),
   );
 
   @override

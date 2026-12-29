@@ -327,6 +327,39 @@ class ExportTargetMessage {
   String fileName;
 }
 
+/// What of a clip can change while the preview plays, without loading it
+/// again (see `setLiveParams`). An audio only has meaning for [volume].
+class ClipLiveMessage {
+  ClipLiveMessage({
+    required this.volume,
+    required this.fadeInUs,
+    required this.fadeOutUs,
+    required this.zoomInUs,
+    required this.zoomOutUs,
+    required this.blurInUs,
+    required this.blurOutUs,
+    this.lutAsset,
+    this.adjust,
+  });
+
+  /// Gain of the clip's sound: 0 silences it, 1 keeps it, 2 doubles it.
+  double volume;
+
+  /// Fades and transition spans, in timeline time; 0 means none.
+  int fadeInUs;
+  int fadeOutUs;
+  int zoomInUs;
+  int zoomOutUs;
+  int blurInUs;
+  int blurOutUs;
+
+  /// Asset of the clip's color filter; null for none.
+  String? lutAsset;
+
+  /// Color adjustments; null for neutral.
+  AdjustMessage? adjust;
+}
+
 /// How one finished output of an export batch ended.
 class ExportOutcomeMessage {
   ExportOutcomeMessage({
@@ -406,42 +439,23 @@ abstract class EngineApi {
   /// Optimizes the player for many quick seeks while the user drags.
   void setScrubbing(bool enabled);
 
-  /// Changes the sound while playing, without loading the clips again:
-  /// [volumes] and [audioVolumes] have one gain per clip and audio of the
-  /// last [setClips], and [muted] silences the clips (not the audios).
-  void setVolumes(List<double> volumes, List<double> audioVolumes, bool muted);
-
-  /// Changes the color filter of each clip of the last [setClips] without
-  /// loading them again: [lutAssets] has one LUT asset (or null) per clip.
-  void setFilters(List<String?> lutAssets);
-
-  /// Changes the color adjustments of each clip of the last [setClips]
-  /// without loading them again: [adjusts] has one entry per clip.
-  void setAdjusts(List<AdjustMessage> adjusts);
-
-  /// Changes the fades of each clip of the last [setClips] without loading
-  /// them again: [fadeInsUs] and [fadeOutsUs] have one value per clip, the
-  /// time it takes to come from and to black.
-  void setFades(List<int> fadeInsUs, List<int> fadeOutsUs);
-
-  /// Changes the zoom and blur transitions at the ends of each clip of the
-  /// last [setClips] without loading them again: each list has one duration
-  /// per clip (how long the effect lasts at the clip's start or end), 0 for
-  /// none.
-  void setTransitionSpans(
-    List<int> zoomInsUs,
-    List<int> zoomOutsUs,
-    List<int> blurInsUs,
-    List<int> blurOutsUs,
+  /// Changes what varies while playing, without loading the clips again:
+  /// [clips] and [audios] carry one entry per clip and audio of the last
+  /// [setClips] (their lengths must match, or the call fails), and [muted]
+  /// silences the clips (not the audios).
+  void setLiveParams(
+    List<ClipLiveMessage> clips,
+    List<ClipLiveMessage> audios,
+    bool muted,
   );
 
   /// Exports [clips], with [audios] mixed in, to the gallery in one foreground
   /// service session that runs every entry of [targets] one after another.
   /// Releases the preview decoders; reload the preview with [setClips] when it
   /// ends. Progress and the result of each target arrive, in order, through
-  /// [EngineEventsApi]: each target ends with `onExportCompleted` or
-  /// `onExportFailed`; a cancellation ends the current target and skips the
-  /// rest.
+  /// [EngineEventsApi]: each target that runs ends with `onExportCompleted`
+  /// or `onExportFailed`; a cancellation ends the current target and skips the
+  /// rest, which `onExportBatchFinished` reports once.
   ///
   /// Each video is fitted, centered and letterboxed in black, into the frame
   /// its target describes (the canvas shape included).
@@ -477,4 +491,9 @@ abstract class EngineEventsApi {
   void onExportCompleted(ExportResultMessage result);
 
   void onExportFailed(String code, String message);
+
+  /// The batch ended with outputs that never ran (skipped after a failure or
+  /// a cancel): the outcome of every output, in order, once. Outputs that
+  /// ran were already reported by [onExportCompleted] / [onExportFailed].
+  void onExportBatchFinished(List<ExportOutcomeMessage> outcomes);
 }

@@ -1,15 +1,15 @@
 package com.klipo.klipo_mobile.bridge
 
 import com.klipo.klipo_mobile.engine.EngineException
-import com.klipo.klipo_mobile.engine.VideoEngine
+import com.klipo.klipo_mobile.engine.ThumbnailService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 
-/** Adapts the Pigeon [ThumbnailApi] to the [VideoEngine]. Runs on the main thread. */
-class ThumbnailBridge(private val engine: VideoEngine) : ThumbnailApi {
+/** Adapts the Pigeon [ThumbnailApi] to the [ThumbnailService]. Runs on the main thread. */
+class ThumbnailBridge(private val engine: ThumbnailService) : ThumbnailApi {
     private val scope = MainScope()
     private val thumbnailJobs = HashMap<Long, Deferred<ByteArray>>()
     private val earlyCancelledThumbnails = HashSet<Long>()
@@ -26,7 +26,7 @@ class ThumbnailBridge(private val engine: VideoEngine) : ThumbnailApi {
         // one means its cancel arrived before the request coroutine ran.
         lastStartedThumbnailId = requestId
         if (earlyCancelledThumbnails.remove(requestId)) throw cancelledError(requestId)
-        val job = scope.async { engine.thumbnail(uri, timeUs, minShortEdgePx.toInt(), exact) }
+        val job = scope.async { engine.thumbnail(uri, timeUs, minShortEdgePx.toIntChecked("minShortEdgePx"), exact) }
         thumbnailJobs[requestId] = job
         return try {
             job.await()

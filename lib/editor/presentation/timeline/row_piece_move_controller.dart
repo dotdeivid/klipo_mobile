@@ -1,8 +1,7 @@
-import 'dart:math' as math;
-
 import 'package:flutter/services.dart';
 
 import '../../application/editor_controller.dart';
+import '../../domain/media_time.dart';
 import '../../domain/project_edits.dart';
 import '../../domain/timeline_snapping.dart';
 import 'row_move_flow.dart';
@@ -45,7 +44,7 @@ class RowPieceMoveController {
         );
       },
       commit: (id, startUs) =>
-          _host.ref.read(editorProvider.notifier).moveAudio(id, startUs),
+          _host.ref.read(editorProvider.notifier).audios.moveAudio(id, startUs),
       minStartUs: AudioEdits.minStartUs,
     );
     overlayMove = RowMoveFlow(
@@ -68,8 +67,10 @@ class RowPieceMoveController {
       ],
       place: (project, id, startUs) {
         // Never past the point where the video has ended.
-        final latest = math.max(0, project.durationUs - minOverlayDurationUs);
-        final start = math.min(startUs, latest);
+        final latest = (project.durationUs - minOverlayDuration).max(
+          TimelineUs.zero,
+        );
+        final start = startUs.min(latest);
         final overlay = project.overlays.firstWhere((o) => o.id == id);
         return (
           startUs: start,
@@ -77,8 +78,10 @@ class RowPieceMoveController {
           landingDurationUs: overlay.durationUs,
         );
       },
-      commit: (id, startUs) =>
-          _host.ref.read(editorProvider.notifier).moveOverlay(id, startUs),
+      commit: (id, startUs) => _host.ref
+          .read(editorProvider.notifier)
+          .overlays
+          .moveOverlay(id, startUs),
     );
   }
 
@@ -107,7 +110,7 @@ class RowPieceMoveController {
   void begin(RowMoveFlow flow, Offset local) {
     final layout = _host.layout();
     final x = _host.scroll.timelineX(local);
-    final fingerUs = (x / layout.pxPerUs).round();
+    final fingerUs = TimelineUs((x / layout.pxPerUs).round());
     final piece = flow.locate(layout, local, x, fingerUs);
     if (piece == null) return;
     _host.lift();
@@ -146,18 +149,19 @@ class RowPieceMoveController {
     final layout = _host.layout();
     final scroll = _host.scroll;
     final pxPerUs = layout.pxPerUs;
-    final fingerUs = (scroll.timelineX(Offset(gesture.fingerX, 0)) / pxPerUs)
-        .round();
+    final fingerUs = TimelineUs(
+      (scroll.timelineX(Offset(gesture.fingerX, 0)) / pxPerUs).round(),
+    );
     final snapped = RowMoveGesture.startAt(
       fingerUs: fingerUs,
       grabUs: gesture.grabUs,
       durationUs: gesture.durationUs,
       snapPointsUs: TimelineSnapping.targetsUs(
         project: layout.project,
-        playheadUs: (scroll.scrollPx.value / pxPerUs).round(),
+        playheadUs: TimelineUs((scroll.scrollPx.value / pxPerUs).round()),
         rowEdgesUs: flow.rowEdges(layout.project, id),
       ),
-      radiusUs: (TimelineMetrics.rowSnapPx / pxPerUs).round(),
+      radiusUs: TimelineUs((TimelineMetrics.rowSnapPx / pxPerUs).round()),
       minStartUs: flow.minStartUs(gesture.durationUs),
     );
     if (gesture.lockOnto(snapped.snappedToUs)) HapticFeedback.selectionClick();

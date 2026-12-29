@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../engine/engine_providers.dart';
-import '../features/feature_registry.dart';
+import '../features/ui/feature_registry.dart';
 import 'media_access.dart';
 import 'media_selector.dart';
 

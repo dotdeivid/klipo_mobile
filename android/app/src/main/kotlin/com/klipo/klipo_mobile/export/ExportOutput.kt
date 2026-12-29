@@ -1,9 +1,13 @@
 package com.klipo.klipo_mobile.export
 
+import android.content.ContentResolver
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
+import android.database.Cursor
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.util.Log
@@ -103,6 +107,49 @@ internal sealed class ExportOutput {
 
         /** Temporary files of Android 10 exports; emptied before and after each one. */
         fun tempDirectory(context: Context) = File(context.cacheDir, "export")
+
+        /** Deletes a video already published in the gallery; best effort. Used when the export lost a race with a cancel. */
+        fun deletePublished(context: Context, uri: Uri) {
+            runCatching { context.contentResolver.delete(uri, null, null) }
+                .onFailure { Log.w(TAG, "Cannot delete the published output", it) }
+        }
+
+        /**
+         * Deletes this app's gallery entries left hidden (IS_PENDING=1) by a process killed mid-export. Call it
+         * before a batch starts, when none of this app's outputs is being written. Best effort: never throws.
+         */
+        fun deleteStalePending(context: Context) {
+            runCatching {
+                val resolver = context.contentResolver
+                val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                val ids = mutableListOf<Long>()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val args = Bundle().apply {
+                        putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_ONLY)
+                        putString(ContentResolver.QUERY_ARG_SQL_SELECTION, "${MediaStore.MediaColumns.OWNER_PACKAGE_NAME} = ?")
+                        putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf(context.packageName))
+                    }
+                    resolver.query(collection, arrayOf(MediaStore.Video.Media._ID), args, null)?.use { collectIds(it, ids) }
+                } else {
+                    // Android 10 has no owner column, but hides the pending entries of other apps; ours are
+                    // the ones in the Movies folder.
+                    @Suppress("DEPRECATION")
+                    val pending = MediaStore.setIncludePending(collection)
+                    val selection = "${MediaStore.Video.Media.IS_PENDING} = 1 AND ${MediaStore.Video.Media.RELATIVE_PATH} LIKE ?"
+                    resolver.query(pending, arrayOf(MediaStore.Video.Media._ID), selection, arrayOf("${Environment.DIRECTORY_MOVIES}/%"), null)
+                        ?.use { collectIds(it, ids) }
+                }
+                for (id in ids) {
+                    val uri = ContentUris.withAppendedId(collection, id)
+                    runCatching { resolver.delete(uri, null, null) }
+                        .onFailure { Log.w(TAG, "Cannot delete a stale pending entry", it) }
+                }
+            }.onFailure { Log.w(TAG, "Cannot clean the stale pending entries", it) }
+        }
+
+        private fun collectIds(cursor: Cursor, into: MutableList<Long>) {
+            while (cursor.moveToNext()) into += cursor.getLong(0)
+        }
 
         /** A gallery entry hidden from other apps until [published]. */
         private fun insertPending(context: Context, displayName: String): Uri {

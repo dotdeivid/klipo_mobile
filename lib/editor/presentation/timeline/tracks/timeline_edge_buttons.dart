@@ -1,11 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../core/features/feature_registry.dart';
-import '../../../../core/features/klipo_feature.dart';
+import '../../../../core/features/ui/feature_registry.dart';
+import '../../../../core/features/ui/klipo_feature.dart';
 import '../../../application/editor_controller.dart';
 import '../../../domain/project.dart';
-import '../../../domain/project_edits.dart';
 import '../../editor_actions.dart';
 import '../timeline_constants.dart';
 import '../timeline_layout.dart';
@@ -54,7 +53,7 @@ class TimelineEdgeButtons extends ConsumerWidget {
             muted: videoMuted,
             onPressed: trimming
                 ? null
-                : ref.read(editorProvider.notifier).toggleVideoMuted,
+                : ref.read(editorProvider.notifier).clips.toggleVideoMuted,
           ),
         ),
         Positioned(
@@ -124,7 +123,7 @@ class TimelineEdgeButtons extends ConsumerWidget {
             key: ValueKey('junction-${project.clips[i].id}'),
             left:
                 stripLeftPx +
-                project.clipStartUs(i + 1) * layout.pxPerUs -
+                project.clipStartUs(i + 1).us * layout.pxPerUs -
                 size / 2,
             top:
                 TimelineMetrics.stripTop +
@@ -149,7 +148,7 @@ class TimelineEdgeButtons extends ConsumerWidget {
   }
 
   bool _junctionVisible(Project project, int index) {
-    final x = stripLeftPx + project.clipStartUs(index + 1) * layout.pxPerUs;
+    final x = stripLeftPx + project.clipStartUs(index + 1).us * layout.pxPerUs;
     return x > -TimelineMetrics.junctionButtonSizePx &&
         x < viewportWidth + TimelineMetrics.junctionButtonSizePx;
   }

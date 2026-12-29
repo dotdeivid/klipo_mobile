@@ -10,6 +10,9 @@ import com.klipo.klipo_mobile.engine.EngineErrorCode
 import com.klipo.klipo_mobile.engine.EngineException
 import com.klipo.klipo_mobile.engine.EngineOverlay
 import com.klipo.klipo_mobile.engine.ExportWarning
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 
 /** Receives export events on the main thread. */
 interface ExportEvents {
@@ -18,6 +21,12 @@ interface ExportEvents {
     fun onCompleted(uri: String, warnings: List<ExportWarning>)
 
     fun onFailed(error: EngineException)
+
+    /**
+     * The batch ended with outputs that never ran (skipped after a failure or a cancel): the [outcomes] of every
+     * output, by index, sent once. Outputs that ran were reported by [onCompleted] / [onFailed].
+     */
+    fun onBatchFinished(outcomes: Map<Int, TargetOutcome>)
 }
 
 /** What to export: video clips, audios mixed in from the start, the overlays and the outputs. */
@@ -43,17 +52,23 @@ data class ExportTarget(
 
 /**
  * Hands an export request from the UI to [ExportService] and its events back.
- * Only one export runs at a time. The state of the session lives in [store].
+ * Only one export runs at a time. The state of the session lives in [store]; the service does not register
+ * itself here: it observes [store] and [cancelRequests] and acts on them. One instance per process, owned by the
+ * Application.
  */
-object ExportCoordinator {
+class ExportCoordinator(
+    /** The session state; tests pass a fresh one. */
+    val store: ExportSessionStore = ExportSessionStore(),
+) {
     /** Where events go; null while no UI listens (they are then dropped). */
     @Volatile var events: ExportEvents? = null
 
-    /** The session state; tests swap it for a fresh one. */
-    @Volatile var store = ExportSessionStore()
-
     @Volatile private var pending: ExportRequest? = null
-    @Volatile internal var service: ExportService? = null
+
+    private val cancels = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Emits when the UI asks to cancel the running export; the service collects it while it runs one. */
+    val cancelRequests: SharedFlow<Unit> get() = cancels
 
     /** The request being exported, or null when none runs. */
     fun activeRequest(): ExportRequest? = store.state.value.request
@@ -62,13 +77,21 @@ object ExportCoordinator {
         if (request.targets.isEmpty()) return
         if (!store.tryStart(request)) throw EngineException(EngineErrorCode.EXPORT_BUSY, "An export is already running")
         pending = request
-        ContextCompat.startForegroundService(context, Intent(context, ExportService::class.java))
+        try {
+            ContextCompat.startForegroundService(context, Intent(context, ExportService::class.java))
+        } catch (e: RuntimeException) {
+            // E.g. ForegroundServiceStartNotAllowedException (API 31+) or SecurityException: without this the
+            // session would stay "running" and every later export would fail as busy.
+            pending = null
+            finish()
+            throw EngineException(EngineErrorCode.EXPORT_FAILED, e.message ?: "Cannot start the export service", e)
+        }
     }
 
     fun cancel() {
-        val current = service
-        if (current != null) {
-            current.cancelExport()
+        if (cancels.subscriptionCount.value > 0) {
+            // The service runs the export: it aborts it.
+            cancels.tryEmit(Unit)
         } else if (store.state.value.running) {
             // The service has not started yet.
             pending = null

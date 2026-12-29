@@ -1,3 +1,4 @@
+import 'package:klipo_mobile/editor/domain/media_time.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/editor/domain/canvas_format.dart';
 import 'package:klipo_mobile/editor/domain/overlay.dart';
@@ -15,19 +16,31 @@ void main() {
 
   test('locate maps timeline positions to clip and offset', () {
     final cases = <String, (int, ClipLocation?)>{
-      'start of timeline': (0, const ClipLocation(0, 0)),
-      'inside first clip': (1500000, const ClipLocation(0, 1500000)),
-      'cut belongs to next clip': (2000000, const ClipLocation(1, 0)),
-      'just before a cut': (4999999, const ClipLocation(1, 2999999)),
-      'end of timeline': (6000000, const ClipLocation(2, 1000000)),
-      'past the end clamps': (9000000, const ClipLocation(2, 1000000)),
-      'negative clamps to start': (-5, const ClipLocation(0, 0)),
+      'start of timeline': (0, const ClipLocation(0, TimelineUs(0))),
+      'inside first clip': (
+        1500000,
+        const ClipLocation(0, TimelineUs(1500000)),
+      ),
+      'cut belongs to next clip': (
+        2000000,
+        const ClipLocation(1, TimelineUs(0)),
+      ),
+      'just before a cut': (
+        4999999,
+        const ClipLocation(1, TimelineUs(2999999)),
+      ),
+      'end of timeline': (6000000, const ClipLocation(2, TimelineUs(1000000))),
+      'past the end clamps': (
+        9000000,
+        const ClipLocation(2, TimelineUs(1000000)),
+      ),
+      'negative clamps to start': (-5, const ClipLocation(0, TimelineUs(0))),
     };
     for (final MapEntry(key: name, value: (position, expected))
         in cases.entries) {
-      expect(project.locate(position), expected, reason: name);
+      expect(project.locate(TimelineUs(position)), expected, reason: name);
     }
-    expect(Project().locate(0), isNull, reason: 'empty project');
+    expect(Project().locate(TimelineUs(0)), isNull, reason: 'empty project');
   });
 
   test('hasContentPastVideo flags audios or overlays past the video', () {
@@ -35,8 +48,8 @@ void main() {
     Overlay text(int startUs, int durationUs) => Overlay(
       id: 'o$startUs',
       content: const TextContent(text: 'a'),
-      startUs: startUs,
-      durationUs: durationUs,
+      startUs: TimelineUs(startUs),
+      durationUs: TimelineUs(durationUs),
     );
     final cases = <String, (Project, bool)>{
       'nothing past the end': (

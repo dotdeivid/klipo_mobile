@@ -9,10 +9,10 @@ import 'voiceover_ports.dart';
 /// What the session needs from the editor's preview.
 abstract interface class VoiceoverPlayback {
   /// Where the playhead is, on the timeline.
-  int get positionUs;
+  TimelineUs get positionUs;
 
   /// Where the video ends; playing from there does nothing.
-  int get videoEndUs;
+  TimelineUs get videoEndUs;
 
   Future<void> pause();
 
@@ -87,18 +87,18 @@ class VoiceoverSession extends ValueNotifier<VoiceoverState> {
   final VoiceRecorderPort _recorder;
   final VoiceoverPlayback _playback;
   final Iterable<String?> Function() _audioNames;
-  final void Function(AudioClip clip, int startUs) _onRecorded;
+  final void Function(AudioClip clip, TimelineUs startUs) _onRecorded;
   final String Function() _newId;
   final Duration Function() _clock;
   final Future<void> Function(Duration) _delay;
 
   StreamSubscription<void>? _stoppedSubscription;
   var _run = 0;
-  var _startUs = 0;
+  var _startUs = TimelineUs.zero;
   var _offsetUs = 0;
 
   /// Timeline position where the recording started (the playhead's).
-  int get startUs => _startUs;
+  TimelineUs get startUs => _startUs;
 
   /// Starts the whole flow: permission, countdown, recording.
   Future<void> start() async {
@@ -164,9 +164,9 @@ class VoiceoverSession extends ValueNotifier<VoiceoverState> {
       final clip = AudioClip(
         id: _newId(),
         sourceUri: take.uri,
-        sourceDurationUs: take.durationUs,
-        startUs: offsetUs,
-        endUs: take.durationUs,
+        sourceDurationUs: SourceUs(take.durationUs),
+        startUs: SourceUs(offsetUs),
+        endUs: SourceUs(take.durationUs),
         name: 'Voz en off ${_nextNumber()}',
       );
       _onRecorded(clip, _startUs);

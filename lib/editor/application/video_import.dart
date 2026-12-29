@@ -75,10 +75,10 @@ class VideoImporter {
           VisualClip(
             id: newClipId(),
             sourceUri: info.uri,
-            sourceDurationUs: maxImageDurationUs,
+            sourceDurationUs: maxImageDuration,
             sourceAspectRatio: _displayAspectRatio(info),
-            startUs: 0,
-            endUs: defaultImageDurationUs,
+            startUs: SourceUs.zero,
+            endUs: defaultImageDuration,
             isImage: true,
           )
         else
@@ -92,7 +92,7 @@ class VideoImporter {
   }
 
   /// Width / height as shown: a quarter turn swaps the stored dimensions.
-  static double _displayAspectRatio(MediaInfoMessage info) {
+  static double _displayAspectRatio(MediaInfo info) {
     if (info.width <= 0 || info.height <= 0) return 16 / 9;
     final quarterTurn = info.rotationDegrees % 180 != 0;
     return quarterTurn ? info.height / info.width : info.width / info.height;

@@ -4,13 +4,12 @@
 // To remove this module: delete this folder and its entry in lib/main.dart.
 // To turn it off without deleting it: --dart-define=KLIPO_DISABLED_FEATURES=<id>.
 
-import 'dart:math' as math;
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../editor/domain/clip.dart';
 import '../../app/failure_messages.dart';
-import '../../core/features/klipo_feature.dart';
+import '../../core/features/ui/klipo_feature.dart';
 import '../../editor/application/editor_controller.dart';
 import '../../editor/application/playback_controller.dart';
 import '../../editor/domain/project_edits.dart';
@@ -28,7 +27,8 @@ final freezeFeature = KlipoFeature(
       placements: const {EditorContext.idle: 65, EditorContext.video: 5},
       // A picture has no frame to hold.
       visible: (c) =>
-          c.kind == EditorContext.idle || (c.clip != null && !c.clip!.isImage),
+          c.kind == EditorContext.idle ||
+          (c.clip != null && !isStillImage(c.clip)),
       onPressed: (context, ref, _) => freezeAtPlayhead(context, ref),
     ),
   ],
@@ -75,15 +75,15 @@ Future<void> freezeAtPlayhead(BuildContext context, WidgetRef ref) async {
       return;
     }
     // Stay inside the clip: its end is not a frame.
-    final sourceUs = math.min(
-      clip.startUs + clip.sourceOffset(location!.offsetUs),
-      math.max(clip.startUs, clip.endUs - 1000),
+    final sourceUs = (clip.startUs + clip.sourceOffset(location!.offsetUs)).min(
+      clip.startUs.max(clip.endUs - lastFrameMargin),
     );
     final frameUri = await ref
         .read(frameSaverProvider)
-        .extractFrame(clip.sourceUri, sourceUs);
+        .extractFrame(clip.sourceUri, sourceUs.us);
     ref
         .read(editorProvider.notifier)
+        .clips
         .freezeFrame(SourcePoint(clip.id, sourceUs), frameUri);
   } on EngineFailure catch (failure) {
     if (context.mounted) showEditorMessage(context, failureMessage(failure));

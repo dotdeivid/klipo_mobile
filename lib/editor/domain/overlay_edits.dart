@@ -1,15 +1,13 @@
-import 'dart:math' as math;
-
 import 'clip.dart';
 import 'overlay.dart';
 import 'project.dart';
 
 /// Shortest overlay an edit may produce.
-const minOverlayDurationUs = 100000;
+const minOverlayDuration = TimelineUs(100000);
 
 /// Length a new overlay gets wherever it starts; what passes the video's end
 /// is shown dimmed and not exported.
-const defaultOverlayDurationUs = 3000000;
+const defaultOverlayDuration = TimelineUs(3000000);
 
 /// Edits of the overlays. Each returns a new [Project], or the same
 /// instance when the edit does not apply. Overlays may overlap in time, so
@@ -25,17 +23,17 @@ extension OverlayEdits on Project {
   }
 
   /// Adds an overlay at [startUs] (clamped to 0), on top of the others. It
-  /// lasts [durationUs] or, by default, [defaultOverlayDurationUs], even
+  /// lasts [durationUs] or, by default, [defaultOverlayDuration], even
   /// near or past the video's end.
   Project addOverlay(
     OverlayContent content, {
-    required int startUs,
-    int? durationUs,
+    required TimelineUs startUs,
+    TimelineUs? durationUs,
     OverlayPlacement placement = const OverlayPlacement(),
     String Function() newId = newClipId,
   }) {
-    final start = math.max(0, startUs);
-    final length = durationUs ?? defaultOverlayDurationUs;
+    final start = startUs.max(TimelineUs.zero);
+    final length = durationUs ?? defaultOverlayDuration;
     return copyWith(
       overlays: [
         ...overlays,
@@ -43,7 +41,7 @@ extension OverlayEdits on Project {
           id: newId(),
           content: content,
           startUs: start,
-          durationUs: math.max(minOverlayDurationUs, length),
+          durationUs: minOverlayDuration.max(length),
           placement: placement,
         ),
       ],
@@ -62,48 +60,50 @@ extension OverlayEdits on Project {
   }
 
   /// Moves overlay [id] to start at [startUs] (clamped to 0).
-  Project moveOverlay(String id, int startUs) => updateOverlay(
+  Project moveOverlay(String id, TimelineUs startUs) => updateOverlay(
     id,
-    (overlay) => overlay.copyWith(startUs: math.max(0, startUs)),
+    (overlay) => overlay.copyWith(startUs: startUs.max(TimelineUs.zero)),
   );
 
   /// Moves the start of overlay [id] to timeline [startUs], keeping its end:
-  /// not before 0 nor closer than [minOverlayDurationUs] to the end. What
+  /// not before 0 nor closer than [minOverlayDuration] to the end. What
   /// it shows stays at the same timeline time (see
   /// [OverlayContent.advancedBy]).
-  Project trimOverlayStart(String id, int startUs) => updateOverlay(id, (o) {
-    final start = startUs
-        .clamp(0, math.max(0, o.endUs - minOverlayDurationUs))
-        .toInt();
-    return o.copyWith(
-      startUs: start,
-      durationUs: o.endUs - start,
-      content: o.content.advancedBy(start - o.startUs),
-    );
-  });
+  Project trimOverlayStart(String id, TimelineUs startUs) =>
+      updateOverlay(id, (o) {
+        final start = startUs.clamp(
+          TimelineUs.zero,
+          (o.endUs - minOverlayDuration).max(TimelineUs.zero),
+        );
+        return o.copyWith(
+          startUs: start,
+          durationUs: o.endUs - start,
+          content: o.content.advancedBy(start - o.startUs),
+        );
+      });
 
   /// Moves the end of overlay [id] to timeline [endUs], keeping its start,
-  /// at least [minOverlayDurationUs] after it.
-  Project trimOverlayEnd(String id, int endUs) => updateOverlay(
+  /// at least [minOverlayDuration] after it.
+  Project trimOverlayEnd(String id, TimelineUs endUs) => updateOverlay(
     id,
     (o) => o.copyWith(
-      durationUs: math.max(o.startUs + minOverlayDurationUs, endUs) - o.startUs,
+      durationUs: (o.startUs + minOverlayDuration).max(endUs) - o.startUs,
     ),
   );
 
   /// Cuts overlay [id] in two at timeline [positionUs]; the left part keeps
   /// the id and the right one goes right after it in the draw order. Does
-  /// nothing when a part would be shorter than [minOverlayDurationUs].
+  /// nothing when a part would be shorter than [minOverlayDuration].
   Project splitOverlayAt(
     String id,
-    int positionUs, {
+    TimelineUs positionUs, {
     String Function() newId = newClipId,
   }) {
     final index = indexOfOverlay(id);
     if (index < 0) return this;
     final overlay = overlays[index];
-    if (positionUs - overlay.startUs < minOverlayDurationUs ||
-        overlay.endUs - positionUs < minOverlayDurationUs) {
+    if (positionUs - overlay.startUs < minOverlayDuration ||
+        overlay.endUs - positionUs < minOverlayDuration) {
       return this;
     }
     return copyWith(

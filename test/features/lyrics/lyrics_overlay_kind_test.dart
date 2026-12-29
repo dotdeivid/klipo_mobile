@@ -3,7 +3,7 @@ import 'package:klipo_mobile/features/lyrics/domain/lyrics_content.dart';
 import 'package:klipo_mobile/features/lyrics/domain/lyrics_style.dart';
 import 'package:klipo_mobile/features/lyrics/lyrics_overlay_kind.dart';
 import 'package:klipo_mobile/projects/data/overlay_codec.dart';
-import 'package:klipo_mobile/projects/data/overlay_content_codec.dart';
+import 'package:klipo_mobile/core/features/contracts/overlay_content_codec.dart';
 
 void main() {
   test('lyrics keep their persisted JSON through the lyrics codec', () {

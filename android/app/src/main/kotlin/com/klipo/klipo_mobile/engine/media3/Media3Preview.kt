@@ -20,6 +20,7 @@ import com.klipo.klipo_mobile.engine.ColorAdjust
 import com.klipo.klipo_mobile.engine.EngineClip
 import com.klipo.klipo_mobile.engine.EngineErrorCode
 import com.klipo.klipo_mobile.engine.EngineException
+import com.klipo.klipo_mobile.engine.LiveClip
 import com.klipo.klipo_mobile.engine.PlaybackState
 import com.klipo.klipo_mobile.engine.PreviewListener
 import com.klipo.klipo_mobile.engine.PreviewSurface
@@ -53,6 +54,7 @@ import com.klipo.klipo_mobile.engine.VideoPreview
 @OptIn(UnstableApi::class)
 internal class Media3Preview(
     private val context: Context,
+    private val filterLuts: FilterLuts,
     private val surface: PreviewSurface,
     private val listener: PreviewListener,
 ) : VideoPreview, PreviewSurface.Callback {
@@ -78,6 +80,7 @@ internal class Media3Preview(
 
     private val scrubber = Media3Scrubber(
         context,
+        filterLuts,
         handlesRotation = { surface.handlesRotation },
         onGeometry = geometry::emit,
     )
@@ -95,7 +98,7 @@ internal class Media3Preview(
     /** When the last automatic recovery happened, to avoid retry loops. */
     private var lastRecoveryMs = 0L
 
-    /** What changes live while playing: gains, filters, adjustments, fades and transition spans. */
+    /** What changes live while playing (see [setLiveParams]). */
     private val live = LiveEffectStore()
 
     init {
@@ -131,11 +134,14 @@ internal class Media3Preview(
             presentation,
             clipGain = { live.clipGain(it) },
             audioGain = { live.audioGain(it) },
-            // Read [live] on every frame, not once: setTransitionSpans replaces it.
+            // Read [live] on every frame, not once: setLiveParams replaces it.
             clipZoom = { index -> FadeSource(clips[index].durationUs, { live.zoomInUs(index) }, { live.zoomOutUs(index) }) },
             clipBlur = { index -> FadeSource(clips[index].durationUs, { live.blurInUs(index) }, { live.blurOutUs(index) }) },
             clipFade = { index -> FadeSource(clips[index].durationUs, { live.fadeInUs(index) }, { live.fadeOutUs(index) }) },
-            // Every clip gets the live color pass, so a filter, an adjustment or a fade never reloads.
+            // Every clip gets the live color pass, so a filter, an adjustment or a fade never reloads. Deliberate
+            // trade-off: skipping the full-screen pass for clips that are neutral now would change the effect list,
+            // and CompositionPlayer would then rebuild the composition (a visible reload) the moment a filter or
+            // adjustment is first applied. The pass is cheap when neutral; the LUT texture is held only while used.
             colorEffect = { index ->
                 FusedColor(
                     lut = { live.filter(index) },
@@ -143,6 +149,7 @@ internal class Media3Preview(
                     fade = FadeSource(clips[index].durationUs, { live.fadeInUs(index) }, { live.fadeOutUs(index) }),
                     timelineStartUs = starts[index],
                     context = context,
+                    filterLuts = filterLuts,
                 )
             },
         )
@@ -184,37 +191,19 @@ internal class Media3Preview(
 
     override fun setScrubbing(enabled: Boolean) = router.setScrubbing(enabled)
 
-    override fun setVolumes(volumes: List<Float>, audioVolumes: List<Float>, muted: Boolean) {
-        live.setVolumes(volumes, audioVolumes, muted)
-    }
-
-    override fun setFilters(lutAssets: List<String?>) {
-        // Decoded here, so the GL thread only uploads them.
-        lutAssets.forEach { asset -> asset?.let { FilterLuts.bitmap(context, it) } }
-        live.setFilters(lutAssets)
-        scrubber.setFilters(router.mapVideos { lutAssets.getOrNull(it) })
-        redrawPaused()
-    }
-
-    override fun setAdjusts(adjusts: List<ColorAdjust>) {
-        live.setAdjusts(adjusts)
-        scrubber.setAdjusts(router.mapVideos { adjusts.getOrNull(it) ?: ColorAdjust.NEUTRAL })
-        redrawPaused()
-    }
-
-    override fun setFades(fadeInsUs: List<Long>, fadeOutsUs: List<Long>) {
-        live.setFades(fadeInsUs, fadeOutsUs)
-        redrawPaused()
-    }
-
-    override fun setTransitionSpans(
-        zoomInsUs: List<Long>,
-        zoomOutsUs: List<Long>,
-        blurInsUs: List<Long>,
-        blurOutsUs: List<Long>,
-    ) {
-        live.setTransitionSpans(zoomInsUs, zoomOutsUs, blurInsUs, blurOutsUs)
-        redrawPaused()
+    override fun setLiveParams(clips: List<LiveClip>, audios: List<LiveClip>, muted: Boolean) {
+        val change = live.update(clips, audios, muted)
+        if (change.filters) {
+            // Decoded here, so the GL thread only uploads them.
+            clips.forEach { clip -> clip.lutAsset?.let { filterLuts.bitmap(context, it) } }
+            val assets = live.filters
+            scrubber.setFilters(router.mapVideos { assets.getOrNull(it) })
+        }
+        if (change.adjusts) {
+            val adjusts = live.adjusts
+            scrubber.setAdjusts(router.mapVideos { adjusts.getOrNull(it) ?: ColorAdjust.NEUTRAL })
+        }
+        if (change.visual) redrawPaused()
     }
 
     /**

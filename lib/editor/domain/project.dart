@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'canvas_format.dart';
 import 'clip.dart';
 import 'overlay.dart';
@@ -9,7 +7,7 @@ class ClipLocation {
   const ClipLocation(this.clipIndex, this.offsetUs);
 
   final int clipIndex;
-  final int offsetUs;
+  final TimelineUs offsetUs;
 
   @override
   bool operator ==(Object other) =>
@@ -35,13 +33,28 @@ class ClipLocation {
 class Project {
   Project([
     List<VisualClip> clips = const [],
-    this.canvas = CanvasFormat.original,
-    this.videoMuted = false,
+    CanvasFormat canvas = CanvasFormat.original,
+    bool videoMuted = false,
     List<AudioClip> audios = const [],
     List<Overlay> overlays = const [],
-  ]) : clips = List.unmodifiable(clips),
-       audios = List.unmodifiable(audios),
-       overlays = List.unmodifiable(overlays);
+  ]) : this._(
+         List.unmodifiable(clips),
+         canvas,
+         videoMuted,
+         List.unmodifiable(audios),
+         List.unmodifiable(overlays),
+       );
+
+  /// Takes lists that are already unmodifiable, without copying them again:
+  /// an edit changes one list and shares the others with the project it
+  /// comes from.
+  Project._(
+    this.clips,
+    this.canvas,
+    this.videoMuted,
+    this.audios,
+    this.overlays,
+  );
 
   final List<VisualClip> clips;
   final CanvasFormat canvas;
@@ -55,13 +68,41 @@ class Project {
     bool? videoMuted,
     List<AudioClip>? audios,
     List<Overlay>? overlays,
-  }) => Project(
-    clips ?? this.clips,
+  }) => Project._(
+    clips == null ? this.clips : List.unmodifiable(clips),
     canvas ?? this.canvas,
     videoMuted ?? this.videoMuted,
-    audios ?? this.audios,
-    overlays ?? this.overlays,
+    audios == null ? this.audios : List.unmodifiable(audios),
+    overlays == null ? this.overlays : List.unmodifiable(overlays),
   );
+
+  /// Index of every clip and audio by id, built on first use: a drag asks
+  /// for several of them on the same project.
+  late final Map<String, int> _clipIndexById = {
+    for (var i = 0; i < clips.length; i++) clips[i].id: i,
+  };
+  late final Map<String, int> _audioIndexById = {
+    for (var i = 0; i < audios.length; i++) audios[i].id: i,
+  };
+
+  /// Where each video clip starts on the timeline, plus where the last one
+  /// ends: [clips].length + 1 values, so positions are found by binary search.
+  late final List<TimelineUs> _clipStartsUs = () {
+    final starts = List.filled(clips.length + 1, TimelineUs.zero);
+    for (var i = 0; i < clips.length; i++) {
+      starts[i + 1] = starts[i] + clips[i].durationUs;
+    }
+    return starts;
+  }();
+
+  /// Index of the video clip [clipId] in [clips], or -1.
+  int indexOfClip(String clipId) => _clipIndexById[clipId] ?? -1;
+
+  /// Index of the audio [audioId] in [audios], or -1.
+  int indexOfAudio(String audioId) => _audioIndexById[audioId] ?? -1;
+
+  /// Timeline position where the clip at [index] starts.
+  TimelineUs clipStartUs(int index) => _clipStartsUs[index];
 
   bool get isEmpty => clips.isEmpty;
 
@@ -74,16 +115,17 @@ class Project {
       canvas.aspectRatio ??
       (clips.isEmpty ? 16 / 9 : clips.first.sourceAspectRatio);
 
-  int get durationUs => clips.fold(0, (sum, clip) => sum + clip.durationUs);
+  TimelineUs get durationUs => _clipStartsUs.last;
 
   /// Where the audio row ends (the last audio's end), which may pass the
   /// video's end.
-  int get audiosDurationUs =>
-      audios.isEmpty ? 0 : audios.last.timelineStartUs + audios.last.durationUs;
+  TimelineUs get audiosDurationUs => audios.isEmpty
+      ? TimelineUs.zero
+      : audios.last.timelineStartUs + audios.last.durationUs;
 
   /// How far the timeline can be edited: the video, or the audios when they
   /// are longer. Past the video's end nothing plays nor is exported.
-  int get timelineEndUs => math.max(durationUs, audiosDurationUs);
+  TimelineUs get timelineEndUs => durationUs.max(audiosDurationUs);
 
   /// Whether an audio or overlay runs past the video's end, where the export
   /// cuts it.
@@ -94,7 +136,26 @@ class Project {
   /// Finds the clip under [positionUs]. A position on a cut belongs to the
   /// clip that starts there; the end of the timeline belongs to the last clip.
   /// Returns null for an empty project.
-  ClipLocation? locate(int positionUs) => locateIn(clips, positionUs);
+  ClipLocation? locate(TimelineUs positionUs) {
+    if (clips.isEmpty) return null;
+    final starts = _clipStartsUs;
+    if (positionUs >= starts.last) {
+      return ClipLocation(clips.length - 1, clips.last.durationUs);
+    }
+    if (positionUs.isNegative) return const ClipLocation(0, TimelineUs.zero);
+    // The last clip starting at or before the position.
+    var low = 0;
+    var high = clips.length - 1;
+    while (low < high) {
+      final mid = (low + high + 1) >> 1;
+      if (starts[mid] <= positionUs) {
+        low = mid;
+      } else {
+        high = mid - 1;
+      }
+    }
+    return ClipLocation(low, positionUs - starts[low]);
+  }
 
   @override
   bool operator ==(Object other) {
@@ -126,20 +187,4 @@ class Project {
     Object.hashAll(audios),
     Object.hashAll(overlays),
   );
-}
-
-/// Finds the item of [track] (clips played back to back) under
-/// [positionUs]. A position on a cut belongs to the item that starts there;
-/// past the end, to the last item. Null for an empty track.
-ClipLocation? locateIn(List<Clip> track, int positionUs) {
-  if (track.isEmpty) return null;
-  var startUs = 0;
-  for (var i = 0; i < track.length; i++) {
-    final endUs = startUs + track[i].durationUs;
-    if (positionUs < endUs) {
-      return ClipLocation(i, positionUs < startUs ? 0 : positionUs - startUs);
-    }
-    startUs = endUs;
-  }
-  return ClipLocation(track.length - 1, track.last.durationUs);
 }

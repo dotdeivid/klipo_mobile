@@ -1,11 +1,11 @@
-import 'dart:math' as math;
-
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/features/feature_registry.dart';
+import '../../app/klipo_colors.dart';
+import '../../core/features/ui/feature_registry.dart';
 import '../../core/time/time_format.dart';
+import '../../editor/domain/media_time.dart';
 import '../../editor/application/canvas_gesture_controller.dart';
 import '../../editor/application/editor_controller.dart';
 import '../../editor/application/playback_controller.dart';
@@ -129,10 +129,11 @@ class _FullscreenBarState extends ConsumerState<_FullscreenBar> {
     final durationUs = ref.watch(
       editorProvider.select((s) => s.project.durationUs),
     );
-    final shownUs = math.min(positionUs, durationUs);
-    const figures = TextStyle(
-      color: Colors.white,
-      fontFeatures: [FontFeature.tabularFigures()],
+    final shown = positionUs.min(durationUs);
+    final onMedia = KlipoColors.of(context).onMedia;
+    final figures = TextStyle(
+      color: onMedia,
+      fontFeatures: const [FontFeature.tabularFigures()],
     );
     final playback = ref.read(playbackProvider.notifier);
     return Padding(
@@ -141,35 +142,37 @@ class _FullscreenBarState extends ConsumerState<_FullscreenBar> {
         children: [
           IconButton(
             iconSize: 32,
-            color: Colors.white,
+            color: onMedia,
             tooltip: isPlaying ? 'Pausa' : 'Reproducir',
             onPressed: playback.togglePlay,
             icon: Icon(
               isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
             ),
           ),
-          Text(formatTimecode(shownUs), style: figures),
+          Text(formatTimecode(shown.us), style: figures),
           Expanded(
             child: Slider(
-              value: durationUs <= 0 ? 0 : shownUs / durationUs,
-              onChangeStart: durationUs <= 0
+              value: durationUs.isPositive ? shown.us / durationUs.us : 0,
+              onChangeStart: !durationUs.isPositive
                   ? null
                   : (_) {
                       _dragging = true;
                       playback.beginScrub();
                     },
-              onChanged: durationUs <= 0
+              onChanged: !durationUs.isPositive
                   ? null
-                  : (v) => playback.scrubTo((v * durationUs).round()),
+                  : (v) => playback.scrubTo(
+                      TimelineUs((v * durationUs.us).round()),
+                    ),
               onChangeEnd: (_) {
                 if (_dragging) playback.endScrub();
                 _dragging = false;
               },
             ),
           ),
-          Text(formatTimecode(durationUs), style: figures),
+          Text(formatTimecode(durationUs.us), style: figures),
           IconButton(
-            color: Colors.white,
+            color: onMedia,
             tooltip: 'Salir de pantalla completa',
             onPressed: () => Navigator.of(context).maybePop(),
             icon: const Icon(Icons.fullscreen_exit_rounded),

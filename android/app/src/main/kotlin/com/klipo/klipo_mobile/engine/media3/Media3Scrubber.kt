@@ -38,6 +38,7 @@ import com.klipo.klipo_mobile.engine.VideoGeometry
 @OptIn(UnstableApi::class)
 internal class Media3Scrubber(
     private val context: Context,
+    private val filterLuts: FilterLuts,
     private val handlesRotation: () -> Boolean,
     private val onGeometry: (VideoGeometry) -> Unit,
 ) {
@@ -165,7 +166,7 @@ internal class Media3Scrubber(
         val look = "${clip.lutAsset}|${clip.adjust}"
         if (look == appliedLook) return
         appliedLook = look
-        player?.setVideoEffects(listOfNotNull(clip.colorEffect(context, 0L, withFade = false), presentation))
+        player?.setVideoEffects(listOfNotNull(clip.colorEffect(context, filterLuts, 0L, withFade = false), presentation))
     }
 
     private fun sendOutputResolution(player: ExoPlayer) {

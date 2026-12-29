@@ -1,4 +1,4 @@
-import 'dart:math' as math;
+import '../../domain/media_time.dart';
 
 /// State and math of a long-press move of a piece (an audio or an overlay)
 /// along its row: the piece follows the finger and would land at [landingUs]
@@ -6,30 +6,30 @@ import 'dart:math' as math;
 class RowMoveGesture {
   /// Id of the piece held; null when no move is running.
   String? pieceId;
-  int durationUs = 0;
+  TimelineUs durationUs = TimelineUs.zero;
 
   /// How far into the piece the finger grabbed it.
-  int grabUs = 0;
+  TimelineUs grabUs = TimelineUs.zero;
   double fingerX = 0;
 
   /// Where the piece is drawn, following the finger (snapped).
-  int startUs = 0;
+  TimelineUs startUs = TimelineUs.zero;
 
   /// Where the piece ends up on drop, once neighbours are pushed aside.
-  int landingUs = 0;
+  TimelineUs landingUs = TimelineUs.zero;
 
   /// How long the piece is once landed.
-  int landingDurationUs = 0;
+  TimelineUs landingDurationUs = TimelineUs.zero;
 
   /// The point the piece is snapped to now; null when it moves freely.
-  int? snappedToUs;
+  TimelineUs? snappedToUs;
 
   bool get active => pieceId != null;
 
   /// Records the point the piece is snapped to now and tells whether it has
   /// just locked onto it (it was free or on another point): the moment to
   /// give feedback, once per lock.
-  bool lockOnto(int? pointUs) {
+  bool lockOnto(TimelineUs? pointUs) {
     final locked = pointUs != null && pointUs != snappedToUs;
     snappedToUs = pointUs;
     return locked;
@@ -37,9 +37,9 @@ class RowMoveGesture {
 
   void begin({
     required String id,
-    required int durationUs,
-    required int pieceStartUs,
-    required int fingerUs,
+    required TimelineUs durationUs,
+    required TimelineUs pieceStartUs,
+    required TimelineUs fingerUs,
     required double fingerX,
   }) {
     pieceId = id;
@@ -57,18 +57,18 @@ class RowMoveGesture {
   /// snapped to a point of [snapPointsUs] closer than [radiusUs] (the nearest
   /// wins).
   /// [snappedToUs] is that point, or null when the piece moves freely.
-  static ({int startUs, int? snappedToUs}) startAt({
-    required int fingerUs,
-    required int grabUs,
-    required int durationUs,
-    required List<int> snapPointsUs,
-    required int radiusUs,
-    int minStartUs = 0,
+  static ({TimelineUs startUs, TimelineUs? snappedToUs}) startAt({
+    required TimelineUs fingerUs,
+    required TimelineUs grabUs,
+    required TimelineUs durationUs,
+    required List<TimelineUs> snapPointsUs,
+    required TimelineUs radiusUs,
+    TimelineUs minStartUs = TimelineUs.zero,
   }) {
-    final free = math.max(minStartUs, fingerUs - grabUs);
+    final free = minStartUs.max(fingerUs - grabUs);
     var best = free;
-    int? snappedTo;
-    var bestDistance = radiusUs + 1;
+    TimelineUs? snappedTo;
+    var bestDistance = radiusUs + const TimelineUs(1);
     for (final point in snapPointsUs) {
       for (final candidate in [point, point - durationUs]) {
         final distance = (candidate - free).abs();

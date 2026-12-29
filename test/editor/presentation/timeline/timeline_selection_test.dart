@@ -2,8 +2,8 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:klipo_mobile/core/features/feature_registry.dart';
-import 'package:klipo_mobile/core/features/klipo_feature.dart';
+import 'package:klipo_mobile/core/features/ui/feature_registry.dart';
+import 'package:klipo_mobile/core/features/ui/klipo_feature.dart';
 import 'package:klipo_mobile/editor/application/audio_levels.dart';
 import 'package:klipo_mobile/editor/application/editor_controller.dart';
 import 'package:klipo_mobile/editor/application/playback_controller.dart';

@@ -28,6 +28,6 @@ jobs:
           gh api "repos/$REPO/git/refs" -f ref="refs/heads/$branch" -f sha="$MERGE_SHA" > /dev/null
           gh pr create --repo "$REPO" --base develop --head "$branch" \
             --title "backport: $TITLE" \
-            --body "Brings #$NUMBER (\`$HOTFIX\`) back into develop. Opened automatically; CI does not run on it.
+            --body "Brings #$NUMBER (\`$HOTFIX\`) back into develop. Opened automatically with GITHUB_TOKEN, so CI does not start on its own: close and reopen this pull request to run the required checks.
 
           If GitHub reports conflicts, resolve them on \`$branch\` (not on main)."

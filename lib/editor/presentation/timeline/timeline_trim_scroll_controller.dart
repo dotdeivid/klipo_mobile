@@ -20,12 +20,13 @@ class TimelineTrimScrollController {
   final TimelineGestureHost _host;
 
   /// Edges of the other overlays an overlay edge snaps to.
-  final Iterable<int> Function(Project project, String id) overlayRowEdges;
+  final Iterable<TimelineUs> Function(Project project, String id)
+  overlayRowEdges;
 
   final trimGesture = TrimGesture();
 
   /// The point the dragged overlay edge is snapped to now, if any.
-  int? _trimSnappedToUs;
+  TimelineUs? _trimSnappedToUs;
 
   TimelineScrollController get _scroll => _host.scroll;
 
@@ -88,23 +89,26 @@ class TimelineTrimScrollController {
       return;
     }
     // Overlays are trimmed in timeline time, clips in source time.
-    trimGesture.begin(
-      focalX: focalX,
-      baseEdgeUs: overlay != null
-          ? (edge == TrimEdge.start ? overlay.startUs : overlay.endUs)
-          : (edge == TrimEdge.start ? clip!.startUs : clip!.endUs),
-      curve: clip?.curve,
-      baseOffsetUs: clip != null && edge == TrimEdge.end
-          ? clip.sourceSpanUs
-          : 0,
-    );
-    _host.ref.read(editorProvider.notifier).beginTrim(clipId, edge);
+    if (overlay != null) {
+      trimGesture.beginOverlay(
+        focalX: focalX,
+        baseEdge: edge == TrimEdge.start ? overlay.startUs : overlay.endUs,
+      );
+    } else {
+      trimGesture.begin(
+        focalX: focalX,
+        baseEdge: edge == TrimEdge.start ? clip!.startUs : clip!.endUs,
+        curve: clip.curve,
+        baseOffset: edge == TrimEdge.end ? clip.sourceSpanUs : SourceUs.zero,
+      );
+    }
+    _host.ref.read(editorProvider.notifier).trims.beginTrim(clipId, edge);
   }
 
   void _endTrimGesture() {
     _scroll.gesture = TimelineGesture.none;
     // The playback controller moves the playhead to the edited edge.
-    _host.ref.read(editorProvider.notifier).endTrim();
+    _host.ref.read(editorProvider.notifier).trims.endTrim();
   }
 
   void onScaleUpdate(ScaleUpdateDetails details) {
@@ -134,28 +138,40 @@ class TimelineTrimScrollController {
     // Clips keep their positions during the drag, so the handle simply
     // follows the finger.
     final pxPerUs = _host.layout().pxPerUs;
-    final edgeUs = trimGesture.edgeUsAt(focalX, pxPerUs);
-    _host.ref
-        .read(editorProvider.notifier)
-        .updateTrim(_snapOverlayEdge(trim.base, trim.clipId, edgeUs, pxPerUs));
+    final trims = _host.ref.read(editorProvider.notifier).trims;
+    if (trim.base.isOverlay(trim.clipId)) {
+      trims.updateOverlayTrim(
+        _snapOverlayEdge(
+          trim.base,
+          trim.clipId,
+          trimGesture.timelineEdgeAt(focalX, pxPerUs),
+          pxPerUs,
+        ),
+      );
+    } else {
+      trims.updateTrim(trimGesture.sourceEdgeAt(focalX, pxPerUs));
+    }
   }
 
   /// [edgeUs] of overlay [id] snapped, like a moved piece, to the video's
   /// cuts (its end included), the playhead and the edges of the other
-  /// overlays; a light tick marks each lock. Clip edges (source time) are
-  /// left as they are.
-  int _snapOverlayEdge(Project base, String id, int edgeUs, double pxPerUs) {
-    if (!base.isOverlay(id)) return edgeUs;
+  /// overlays; a light tick marks each lock.
+  TimelineUs _snapOverlayEdge(
+    Project base,
+    String id,
+    TimelineUs edgeUs,
+    double pxPerUs,
+  ) {
     final snapped = RowMoveGesture.startAt(
       fingerUs: edgeUs,
-      grabUs: 0,
-      durationUs: 0,
+      grabUs: TimelineUs.zero,
+      durationUs: TimelineUs.zero,
       snapPointsUs: TimelineSnapping.targetsUs(
         project: base,
-        playheadUs: (_scroll.scrollPx.value / pxPerUs).round(),
+        playheadUs: TimelineUs((_scroll.scrollPx.value / pxPerUs).round()),
         rowEdgesUs: overlayRowEdges(base, id),
       ),
-      radiusUs: (TimelineMetrics.rowSnapPx / pxPerUs).round(),
+      radiusUs: TimelineUs((TimelineMetrics.rowSnapPx / pxPerUs).round()),
     );
     if (snapped.snappedToUs != null &&
         snapped.snappedToUs != _trimSnappedToUs) {

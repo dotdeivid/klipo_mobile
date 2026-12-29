@@ -55,7 +55,7 @@ class _CanvasFormatSheet extends ConsumerWidget {
                 subtitle: Text(format.useCase),
                 trailing: format == current ? const Icon(Icons.check) : null,
                 onTap: () {
-                  ref.read(editorProvider.notifier).setCanvas(format);
+                  ref.read(editorProvider.notifier).clips.setCanvas(format);
                   Navigator.of(context).pop();
                 },
               ),

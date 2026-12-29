@@ -95,6 +95,7 @@ class CanvasGestureController extends Notifier<CanvasGesture?> {
     state = null;
     ref
         .read(editorProvider.notifier)
+        .clips
         .setTransform(gesture.clipId, gesture.current.transform);
   }
 

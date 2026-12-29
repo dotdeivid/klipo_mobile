@@ -1,5 +1,6 @@
+import '../../editor/domain/media_time.dart';
 import '../../editor/domain/overlay.dart';
-import 'overlay_content_codec.dart';
+import '../../core/features/contracts/overlay_content_codec.dart';
 
 /// JSON form of an [Overlay]: text and pictures are built in; any other kind
 /// goes through the [OverlayContentCodecs] of the enabled features, and a kind
@@ -10,8 +11,8 @@ abstract final class OverlayCodec {
     OverlayContentCodecs codecs = OverlayContentCodecs.none,
   }) => {
     'id': overlay.id,
-    'startUs': overlay.startUs,
-    'durationUs': overlay.durationUs,
+    'startUs': overlay.startUs.us,
+    'durationUs': overlay.durationUs.us,
     'centerX': overlay.placement.centerX,
     'centerY': overlay.placement.centerY,
     'scale': overlay.placement.scale,
@@ -75,8 +76,8 @@ abstract final class OverlayCodec {
     return Overlay(
       id: json['id'] as String,
       content: content,
-      startUs: json['startUs'] as int,
-      durationUs: json['durationUs'] as int,
+      startUs: TimelineUs(json['startUs'] as int),
+      durationUs: TimelineUs(json['durationUs'] as int),
       placement: OverlayPlacement(
         centerX: (json['centerX'] as num).toDouble(),
         centerY: (json['centerY'] as num).toDouble(),

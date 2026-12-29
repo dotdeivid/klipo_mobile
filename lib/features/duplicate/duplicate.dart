@@ -6,7 +6,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/features/klipo_feature.dart';
+import '../../core/features/ui/klipo_feature.dart';
 import '../../editor/application/editor_controller.dart';
 
 final duplicateFeature = KlipoFeature(
@@ -24,7 +24,7 @@ final duplicateFeature = KlipoFeature(
         EditorContext.overlay: 20,
       },
       onPressed: (context, ref, _) =>
-          ref.read(editorProvider.notifier).duplicateSelected(),
+          ref.read(editorProvider.notifier).clips.duplicateSelected(),
     ),
   ],
 );

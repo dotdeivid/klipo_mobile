@@ -3,11 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../core/features/feature_registry.dart';
+import '../../../../core/features/ui/feature_registry.dart';
 import '../../../domain/overlay.dart' as domain;
 import '../../../application/editor_controller.dart';
 import '../timeline_constants.dart';
-import 'repeated_thumbnail.dart';
 import 'timeline_overlays.dart';
 
 /// An overlay in the overlay row: a small preview of what it shows and its
@@ -37,10 +36,8 @@ class OverlayChip extends ConsumerWidget {
     final inset = selected
         ? TimelineMetrics.handleWidthPx + TimelineMetrics.handleBadgeGapPx
         : 6.0;
-    final label = switch (content) {
-      domain.TextContent(:final text) => text.replaceAll('\n', ' '),
-      _ => kind?.labelOf(content) ?? 'No disponible',
-    };
+    final label = kind?.labelOf(content) ?? 'No disponible';
+    final fill = kind?.buildChipFill(context, content);
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -50,18 +47,12 @@ class OverlayChip extends ConsumerWidget {
               color: scheme.secondaryContainer,
               borderRadius: BorderRadius.circular(TimelineMetrics.clipRadiusPx),
             ),
-            child: content is domain.ImageContent
+            child: fill != null
                 ? ClipRRect(
                     borderRadius: BorderRadius.circular(
                       TimelineMetrics.clipRadiusPx,
                     ),
-                    child: RepeatedThumbnail(
-                      uri: content.sourceUri,
-                      minShortEdgePx:
-                          (TimelineMetrics.overlayLaneHeight *
-                                  MediaQuery.devicePixelRatioOf(context))
-                              .ceil(),
-                    ),
+                    child: fill,
                   )
                 : ClipRect(
                     child: Padding(
@@ -69,9 +60,7 @@ class OverlayChip extends ConsumerWidget {
                       child: Row(
                         children: [
                           Icon(
-                            content is domain.TextContent
-                                ? Icons.title
-                                : kind?.icon ?? Icons.layers_outlined,
+                            kind?.icon ?? Icons.layers_outlined,
                             size: 12,
                             color: scheme.onSecondaryContainer,
                           ),
@@ -104,19 +93,19 @@ class OverlayChip extends ConsumerWidget {
           ),
         if (selected) ...[
           const Positioned.fill(child: SelectionFrame()),
-          const Positioned(
+          Positioned(
             left: 0,
             top: 0,
             bottom: 0,
             width: TimelineMetrics.handleWidthPx,
-            child: TrimHandle(edge: TrimEdge.start),
+            child: TrimHandle(clipId: overlay.id, edge: TrimEdge.start),
           ),
-          const Positioned(
+          Positioned(
             right: 0,
             top: 0,
             bottom: 0,
             width: TimelineMetrics.handleWidthPx,
-            child: TrimHandle(edge: TrimEdge.end),
+            child: TrimHandle(clipId: overlay.id, edge: TrimEdge.end),
           ),
         ],
       ],

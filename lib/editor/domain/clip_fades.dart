@@ -1,3 +1,5 @@
+import 'media_time.dart';
+
 /// Fades of a clip from and to black and silence, in timeline time. Together
 /// they never exceed the clip's duration.
 class ClipFades {
@@ -13,13 +15,13 @@ class ClipFades {
   bool get isNonNegative => inUs >= 0 && outUs >= 0;
 
   /// Whether both fades fit in a clip of [durationUs].
-  bool fitsIn(int durationUs) => inUs + outUs <= durationUs;
+  bool fitsIn(TimelineUs duration) => inUs + outUs <= duration.us;
 
   /// The same fades shortened in the same proportion until they fit in
   /// [durationUs].
-  ClipFades fitTo(int durationUs) {
-    if (fitsIn(durationUs)) return this;
-    final scale = durationUs / (inUs + outUs);
+  ClipFades fitTo(TimelineUs duration) {
+    if (fitsIn(duration)) return this;
+    final scale = duration.us / (inUs + outUs);
     return ClipFades(
       inUs: (inUs * scale).floor(),
       outUs: (outUs * scale).floor(),

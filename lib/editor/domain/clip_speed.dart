@@ -1,3 +1,4 @@
+import 'media_time.dart';
 import 'speed_curve.dart';
 
 /// Slowest and fastest a clip can play.
@@ -53,7 +54,7 @@ class ClipSpeed {
 
   /// Whether the ramps use no more than a range of [sourceSpanUs] of source
   /// (one microsecond of rounding allowed).
-  bool fitsIn(int sourceSpanUs) =>
+  bool fitsIn(SourceUs sourceSpan) =>
       SpeedCurve.rampsSourceUs(
         speed: base,
         inUs: rampInUs,
@@ -62,11 +63,11 @@ class ClipSpeed {
         outUs: rampOutUs,
         outSpeed: rampOutSpeed,
       ) <=
-      sourceSpanUs + 1;
+      sourceSpan.us + 1;
 
   /// The speed curve of a range of [sourceSpanUs] of the source.
-  SpeedCurve curveFor(int sourceSpanUs) => SpeedCurve(
-    sourceSpanUs: sourceSpanUs,
+  SpeedCurve curveFor(SourceUs sourceSpan) => SpeedCurve(
+    sourceSpan: sourceSpan,
     speed: base,
     rampInUs: rampInUs,
     rampInSpeed: rampInSpeed,
@@ -77,9 +78,9 @@ class ClipSpeed {
 
   /// The same speed with ramps shortened in the same proportion until they
   /// fit in [sourceSpanUs]; a ramp that is off keeps no speed.
-  ClipSpeed fitTo(int sourceSpanUs) {
+  ClipSpeed fitTo(SourceUs sourceSpan) {
     final (rampIn, rampOut) = SpeedCurve.clampRamps(
-      sourceSpanUs: sourceSpanUs,
+      sourceSpan: sourceSpan,
       speed: base,
       inUs: rampInUs,
       inSpeed: rampInSpeed,
@@ -101,18 +102,19 @@ class ClipSpeed {
   /// [offsetUs] of timeline are cut off: it goes on from the speed the cut
   /// falls on. A cut inside the ramp in leaves the rest of the ramp, started
   /// at that speed, so the remaining length does not change.
-  ClipSpeed tailFrom(int offsetUs, int sourceSpanUs) {
-    final curve = curveFor(sourceSpanUs);
+  ClipSpeed tailFrom(TimelineUs offset, SourceUs sourceSpan) {
+    final offsetUs = offset.us;
+    final curve = curveFor(sourceSpan);
     final cutSpeed = curve.speedAt(offsetUs);
     final inRampIn = curve.rampInUs > 0 && offsetUs < curve.rampInUs;
     final inRampOut =
-        curve.rampOutUs > 0 && offsetUs > curve.durationUs - curve.rampOutUs;
+        curve.rampOutUs > 0 && offsetUs > curve.duration.us - curve.rampOutUs;
     return copyWith(
       base: inRampOut ? cutSpeed : curve.bodySpeed,
       rampInUs: inRampIn ? curve.rampInUs - offsetUs : 0,
       rampInSpeed: curve.rampInSpeed,
       rampInStartSpeed: inRampIn ? cutSpeed : 1,
-      rampOutUs: inRampOut ? curve.durationUs - offsetUs : curve.rampOutUs,
+      rampOutUs: inRampOut ? curve.duration.us - offsetUs : curve.rampOutUs,
     );
   }
 
