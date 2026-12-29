@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:klipo_mobile/editor/domain/media_time.dart';
 import 'package:klipo_mobile/editor/domain/speed_curve.dart';
 
 void main() {
@@ -31,25 +32,33 @@ void main() {
       final (span, speed, rampIn, inSpeed, rampOut, outSpeed, duration, half) =
           entry.value;
       final curve = SpeedCurve(
-        sourceSpanUs: span,
+        sourceSpan: SourceUs(span),
         speed: speed,
         rampInUs: rampIn,
         rampInSpeed: inSpeed,
         rampOutUs: rampOut,
         rampOutSpeed: outSpeed,
       );
-      expect(curve.durationUs, duration, reason: entry.key);
-      expect(curve.sourceAt(duration), span, reason: '${entry.key}: end');
-      expect(curve.sourceAt(0), 0, reason: '${entry.key}: start');
+      expect(curve.duration.us, duration, reason: entry.key);
       expect(
-        curve.sourceAt(duration ~/ 2),
+        curve.sourceAt(TimelineUs(duration)).us,
+        span,
+        reason: '${entry.key}: end',
+      );
+      expect(
+        curve.sourceAt(const TimelineUs(0)).us,
+        0,
+        reason: '${entry.key}: start',
+      );
+      expect(
+        curve.sourceAt(TimelineUs(duration ~/ 2)).us,
         closeTo(half, 2),
         reason: '${entry.key}: middle',
       );
       for (final fraction in [0.1, 0.33, 0.5, 0.9]) {
         final source = (span * fraction).round();
         expect(
-          curve.sourceAt(curve.timelineAt(source)),
+          curve.sourceAt(curve.timelineAt(SourceUs(source))).us,
           closeTo(source, 2),
           reason: '${entry.key}: source $source round trips',
         );
@@ -71,7 +80,7 @@ void main() {
 
     // Ramps that use more source than the clip has shrink together.
     final (rampIn, rampOut) = SpeedCurve.clampRamps(
-      sourceSpanUs: 2000000,
+      sourceSpan: SourceUs(2000000),
       speed: 3,
       inUs: 1000000,
       inSpeed: 3,
@@ -81,7 +90,7 @@ void main() {
     expect((rampIn, rampOut), (250000, 750000));
     expect(
       SpeedCurve.maxRampInUs(
-        sourceSpanUs: 2000000,
+        sourceSpan: SourceUs(2000000),
         inSpeed: 3,
         outUs: 500000,
         outSpeed: 1,
@@ -93,12 +102,12 @@ void main() {
     // is 3 steps at the midpoint speeds, 97222 us of source apart, then the
     // body at 2x.
     final stepped = SpeedCurve(
-      sourceSpanUs: 1000000,
+      sourceSpan: SourceUs(1000000),
       speed: 1,
       rampInUs: 250000,
       rampInSpeed: 2,
     );
-    expect(stepped.durationUs, 562500);
+    expect(stepped.duration.us, 562500);
     expect(stepped.maxSpeed, 2);
     expect(
       [for (final s in stepped.stepStarts) s.startUs],
@@ -109,7 +118,7 @@ void main() {
       [1167, 1500, 1833, 2000],
     );
     expect(
-      SpeedCurve(sourceSpanUs: 1000000, speed: 2).stepStarts,
+      SpeedCurve(sourceSpan: SourceUs(1000000), speed: 2).stepStarts,
       isEmpty,
       reason: 'no ramps: the plain speed applies',
     );
@@ -117,16 +126,19 @@ void main() {
     // A ramp in that starts at 1.5x (second part of a split inside a ramp):
     // 1 s from 1.5x to 2x uses 1.75 s of source, the other 1.25 s run at 2x.
     final resumed = SpeedCurve(
-      sourceSpanUs: 3000000,
+      sourceSpan: SourceUs(3000000),
       speed: 1,
       rampInUs: 1000000,
       rampInSpeed: 2,
       rampInStartSpeed: 1.5,
     );
-    expect(resumed.durationUs, 1625000);
-    expect(resumed.sourceAt(1000000), 1750000);
+    expect(resumed.duration.us, 1625000);
+    expect(resumed.sourceAt(const TimelineUs(1000000)).us, 1750000);
     expect(resumed.speedAt(0), 1.5);
-    expect(resumed.sourceAt(resumed.timelineAt(500000)), closeTo(500000, 2));
+    expect(
+      resumed.sourceAt(resumed.timelineAt(const SourceUs(500000))).us,
+      closeTo(500000, 2),
+    );
     expect(
       resumed.steps.fold<double>(0, (sum, s) => sum + s.sourceUs / s.speed),
       closeTo(1625000, 2),
@@ -135,10 +147,10 @@ void main() {
 
   test('curve offsets map source and timeline, also outside the clip', () {
     // (curve, source offset, expected timeline offset).
-    final plain = SpeedCurve(sourceSpanUs: 10000000, speed: 2);
+    final plain = SpeedCurve(sourceSpan: SourceUs(10000000), speed: 2);
     // 2 s ramp 1x -> 2x uses 3 s; then 2x; then 2 s ramp 2x -> 1x.
     final ramped = SpeedCurve(
-      sourceSpanUs: 10000000,
+      sourceSpan: SourceUs(10000000),
       speed: 1,
       rampInUs: 2000000,
       rampInSpeed: 2,
