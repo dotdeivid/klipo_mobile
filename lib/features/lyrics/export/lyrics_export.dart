@@ -2,7 +2,7 @@ import '../../../core/cache/cache_scope.dart';
 import '../../../editor/domain/clip.dart';
 import '../../../editor/domain/overlay.dart';
 import '../../../editor/application/overlay_text_layout.dart';
-import '../../../engine/engine_ports.dart';
+import '../../../core/features/contracts/overlay_export.dart';
 import '../../../export/application/overlay_png_cache.dart';
 import '../../../overlays/sprite_export.dart';
 import '../application/lyrics_caches.dart';
@@ -16,7 +16,7 @@ import 'lyrics_piece_renderer.dart';
 /// the project's [audios]): shots cut to the overlay's range, and each
 /// piece they use rendered once by [render] at [fontSize], downscaled with
 /// the box like texts. Null when nothing shows in the range.
-Future<SpriteSceneMessage?> lyricsSceneMessage(
+Future<SpriteSceneExport?> lyricsSceneExport(
   CacheScope caches,
   Overlay overlay,
   LyricsContent content,
@@ -29,11 +29,11 @@ Future<SpriteSceneMessage?> lyricsSceneMessage(
   final layout = lyrics.layoutOf(content);
   final clock = LyricsClock.of(overlay, content, audios);
   final drawSize = fontSize * overlayPngScale(layout.sizeAt(fontSize));
-  return spriteSceneMessage(
+  return spriteSceneExport(
     scene: lyricsSceneOf(lyrics, content, clock.songAt(overlay.startUs)),
-    overlayStartUs: overlay.startUs,
-    overlayEndUs: overlay.endUs,
-    timelineAt: clock.timelineAt,
+    overlayStartUs: overlay.startUs.us,
+    overlayEndUs: overlay.endUs.us,
+    timelineAt: (songUs) => clock.timelineAt(songUs).us,
     size: layout.sizeAt(drawSize),
     renderPiece: (piece) => render(layout, piece, drawSize, png),
   );
