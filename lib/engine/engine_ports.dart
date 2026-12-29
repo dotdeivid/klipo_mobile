@@ -1,30 +1,17 @@
 import 'dart:typed_data';
 
-import '../export/domain/export_failure.dart';
 import '../export/domain/export_events.dart';
-import 'generated/engine_api.g.dart';
-import 'generated/media_api.g.dart';
+import '../export/domain/export_failure.dart';
+import '../editor/application/playback_item.dart';
+import '../editor/domain/media_time.dart';
+import 'engine_models.dart';
 
-export 'generated/engine_api.g.dart'
-    show
-        AdjustMessage,
-        ClipMessage,
-        ExportOutcomeMessage,
-        ExportQualityMessage,
-        ExportStatusMessage,
-        ExportTargetMessage,
-        SpriteSceneMessage,
-        SpriteShotMessage,
-        SpriteMessage,
-        OverlayMessage,
-        PlaybackStateMessage,
-        VideoSizeMessage;
-export 'generated/media_api.g.dart' show AudioSourceMessage, MediaInfoMessage;
+export 'engine_models.dart';
 
 /// What the preview controller needs from the native engine.
 abstract interface class PlaybackEngine {
-  Stream<PlaybackStateMessage> get playbackStates;
-  Stream<VideoSizeMessage> get videoSizes;
+  Stream<EnginePlaybackState> get playbackStates;
+  Stream<EngineVideoSize> get videoSizes;
   Stream<EngineFailure> get failures;
 
   /// Creates the preview player and returns its texture id.
@@ -33,10 +20,10 @@ abstract interface class PlaybackEngine {
   /// Frames are fitted into a black canvas of [canvasAspectRatio]; [audios]
   /// play back to back from the start.
   Future<void> setClips(
-    List<ClipMessage> clips, {
-    List<ClipMessage> audios = const [],
+    List<VisualPlaybackItem> clips, {
+    List<AudioPlaybackItem> audios = const [],
     int clipIndex = 0,
-    int positionInClipUs = 0,
+    TimelineUs positionInClip = TimelineUs.zero,
     required double canvasAspectRatio,
   });
 
@@ -44,36 +31,19 @@ abstract interface class PlaybackEngine {
 
   Future<void> pause();
 
-  Future<void> seekTo(int clipIndex, int positionInClipUs);
+  Future<void> seekTo(int clipIndex, TimelineUs positionInClip);
 
   Future<void> setScrubbing(bool enabled);
 
-  /// Changes the gain of each loaded clip and audio, and mutes the clips,
-  /// live.
-  Future<void> setVolumes(
-    List<double> volumes, {
-    List<double> audioVolumes = const [],
+  /// Changes what varies while playing, without loading the clips again:
+  /// [clips] and [audios] hold one entry per clip and audio of the last
+  /// [setClips] (a different count fails), and [muted] silences the clips
+  /// (not the audios).
+  Future<void> setLiveParams(
+    List<VisualPlaybackItem> clips, {
+    List<AudioPlaybackItem> audios = const [],
     required bool muted,
   });
-
-  /// Changes the color filter (LUT asset or null) of each loaded clip, live.
-  Future<void> setFilters(List<String?> lutAssets);
-
-  /// Changes the color adjustments of each loaded clip, live.
-  Future<void> setAdjusts(List<AdjustMessage> adjusts);
-
-  /// Changes the fades (microseconds from and to black) of each loaded clip,
-  /// live.
-  Future<void> setFades(List<int> fadeInsUs, List<int> fadeOutsUs);
-
-  /// Changes the zoom and blur at the ends of each clip without reloading:
-  /// one duration per clip in each list, 0 for none.
-  Future<void> setTransitionSpans(
-    List<int> zoomInsUs,
-    List<int> zoomOutsUs,
-    List<int> blurInsUs,
-    List<int> blurOutsUs,
-  );
 
   Future<void> disposePreview();
 }
@@ -97,11 +67,11 @@ abstract interface class MediaPickerPort {
 
 /// Reads what a media file contains.
 abstract interface class MediaProbe {
-  Future<MediaInfoMessage> probe(String uri);
+  Future<MediaInfo> probe(String uri);
 
   /// The sound of [uri]; fails with `EngineFailureKind.noAudio` if it has
   /// none.
-  Future<AudioSourceMessage> probeAudio(String uri);
+  Future<AudioSourceInfo> probeAudio(String uri);
 
   /// Loudness of the sound of [uri]: one byte (0 silent, 255 loudest) per
   /// [stepUs] of the source.
@@ -131,26 +101,27 @@ abstract interface class ExportEngine {
   /// [frameRate] and the output [pixelRatio], for the low, recommended and
   /// high levels. Fails like any engine call.
   Future<List<int>> estimateBitrates(
-    List<ClipMessage> clips, {
+    List<VisualPlaybackItem> clips, {
     required double pixelRatio,
     required int frameRate,
   });
 
   /// Starts exporting [clips], with [audios] mixed in, to the gallery, one
   /// output per entry of [targets] in a single background session; follow it
-  /// in [exportEvents] (one completed/failed event per target, in order). The
+  /// in [exportEvents] (one completed/failed event per target that runs, in
+  /// order, and a final batch-finished event when some never ran). The
   /// video is fitted in the black frame each target describes (its canvas
   /// and reduction included). [overlays] are drawn over the frame, in order.
   /// Frees the preview decoders: reload the preview when it ends.
   Future<void> startExport(
-    List<ClipMessage> clips, {
-    List<ClipMessage> audios = const [],
-    List<OverlayMessage> overlays = const [],
-    required List<ExportTargetMessage> targets,
+    List<VisualPlaybackItem> clips, {
+    List<AudioPlaybackItem> audios = const [],
+    List<ExportOverlay> overlays = const [],
+    required List<ExportTarget> targets,
   });
 
   /// The export running in the background, or null when none is.
-  Future<ExportStatusMessage?> exportStatus();
+  Future<ExportStatus?> exportStatus();
 
   /// Stops the export; it then ends with `EngineFailureKind.cancelled`.
   Future<void> cancelExport();
