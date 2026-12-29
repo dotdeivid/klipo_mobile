@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/editor/application/audio_import.dart';
 import 'package:klipo_mobile/editor/domain/clip.dart';
-import 'package:klipo_mobile/editor/domain/lyrics.dart';
+import 'package:klipo_mobile/features/lyrics/domain/lyrics_style.dart';
 import 'package:klipo_mobile/features/lyrics/animation_panel.dart';
 import 'package:klipo_mobile/features/lyrics/lrclib_client.dart';
 import 'package:klipo_mobile/features/lyrics/lyrics_search_field.dart';
@@ -28,15 +28,15 @@ class _FakeSearch implements LyricsSearch {
 class _FakeImporter implements AudioImporter {
   _FakeImporter(this.audio);
 
-  final Clip audio;
+  final AudioClip audio;
 
   @override
-  Future<List<Clip>?> pickFiles() async => [audio];
+  Future<List<AudioClip>?> pickFiles() async => [audio];
 }
 
 void main() {
-  final picked = fakeClip(name: 'Tan Bionica - Loca.mp4');
-  final placed = fakeClip(name: 'Ya en la línea de tiempo');
+  final picked = fakeAudio(name: 'Tan Bionica - Loca.mp4');
+  final placed = fakeAudio(name: 'Ya en la línea de tiempo');
   // Without an audio the panel asks for one; with the audio already placed
   // it only asks for the style and the song.
   for (final (name, given, expected) in [
@@ -59,10 +59,7 @@ void main() {
                   MaterialPageRoute<LyricsChoice>(
                     builder: (_) => Scaffold(
                       body: SingleChildScrollView(
-                        child: AnimationPanel(
-                          audio: given,
-                          onOffline: () {},
-                        ),
+                        child: AnimationPanel(audio: given, onOffline: () {}),
                       ),
                     ),
                   ),

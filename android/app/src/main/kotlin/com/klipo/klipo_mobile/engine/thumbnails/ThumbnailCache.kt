@@ -20,6 +20,9 @@ class ThumbnailCache(
     private val diskLock = Any()
     private var writesSinceTrim = 0
 
+    /** Drops the in-memory level; thumbnails are read again from disk. */
+    fun clearMemory() = memory.evictAll()
+
     fun get(key: String): ByteArray? {
         memory.get(key)?.let { return it }
         val file = fileFor(key)

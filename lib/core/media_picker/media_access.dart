@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../engine/generated/engine_api.g.dart';
+import '../../engine/generated/app_api.g.dart';
 import '../../settings/application/theme_mode_controller.dart';
 
 /// How much of the device's photos and videos the app may read.

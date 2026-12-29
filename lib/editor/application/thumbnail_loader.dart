@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/memory/memory_pressure.dart';
 import '../../export/domain/export_failure.dart';
 import '../../engine/engine_providers.dart';
 
@@ -54,6 +55,12 @@ class ThumbnailLoader {
     return closest == null ? null : _cache[times[closest]];
   }
 
+  /// Drops every cached frame (memory pressure); tiles load them again.
+  void clear() {
+    _cache.clear();
+    _byTime.clear();
+  }
+
   /// Returns the cached bytes, if any.
   Uint8List? peek(String key) {
     final bytes = _cache.remove(key);
@@ -102,6 +109,8 @@ class ThumbnailLoader {
   }
 }
 
-final thumbnailLoaderProvider = Provider<ThumbnailLoader>(
-  (ref) => ThumbnailLoader(ref.watch(thumbnailSourceProvider)),
-);
+final thumbnailLoaderProvider = Provider<ThumbnailLoader>((ref) {
+  final loader = ThumbnailLoader(ref.watch(thumbnailSourceProvider));
+  ref.onDispose(ref.watch(memoryPressureProvider).listen(loader.clear));
+  return loader;
+});

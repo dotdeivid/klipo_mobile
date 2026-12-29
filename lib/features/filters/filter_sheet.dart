@@ -39,7 +39,7 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
     // The filter the target has; with every clip, only when they all share it.
     final filters = clipId == null
         ? {for (final c in project.clips) c.filter}
-        : {project.findClip(clipId)?.filter};
+        : {project.findVisual(clipId)?.filter};
     final hasCurrent = filters.length == 1;
     final current = hasCurrent ? filters.first : null;
     final catalog = ref.watch(filterCatalogProvider);

@@ -34,12 +34,32 @@ final freezeFeature = KlipoFeature(
   ],
 );
 
-bool _freezing = false;
+/// Whether a freeze is running, so a second tap does not start another. It
+/// lives with the app's providers, not in a global, so each session (and
+/// test) has its own.
+class FreezeLock extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  /// Takes the lock; false when a freeze already holds it.
+  bool tryAcquire() {
+    if (state) return false;
+    state = true;
+    return true;
+  }
+
+  void release() {
+    // The session may be gone by the time the freeze ends.
+    if (ref.mounted) state = false;
+  }
+}
+
+final freezeLockProvider = NotifierProvider<FreezeLock, bool>(FreezeLock.new);
 
 /// Saves the frame under the playhead and inserts it as a picture.
 Future<void> freezeAtPlayhead(BuildContext context, WidgetRef ref) async {
-  if (_freezing) return;
-  _freezing = true;
+  final lock = ref.read(freezeLockProvider.notifier);
+  if (!lock.tryAcquire()) return;
   try {
     await ref.read(playbackProvider.notifier).pause();
     final project = ref.read(editorProvider).project;
@@ -68,6 +88,6 @@ Future<void> freezeAtPlayhead(BuildContext context, WidgetRef ref) async {
   } on EngineFailure catch (failure) {
     if (context.mounted) showEditorMessage(context, failureMessage(failure));
   } finally {
-    _freezing = false;
+    lock.release();
   }
 }

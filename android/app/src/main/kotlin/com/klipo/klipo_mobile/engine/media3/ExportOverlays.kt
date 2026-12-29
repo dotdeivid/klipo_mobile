@@ -15,6 +15,7 @@ import kotlin.math.sin
 import com.klipo.klipo_mobile.engine.EngineErrorCode
 import com.klipo.klipo_mobile.engine.EngineException
 import com.klipo.klipo_mobile.engine.EngineOverlay
+import com.klipo.klipo_mobile.engine.EngineOverlayContent
 
 /** Texts and pictures drawn over the exported frame. */
 internal object ExportOverlays {
@@ -22,46 +23,65 @@ internal object ExportOverlays {
     private const val MAX_PICTURE_LONG_SIDE = 2048
 
     /**
-     * Decodes every overlay's bitmap and groups the ones that never overlap in time into lanes: one
-     * [LaneBitmapOverlay] per lane, so the export draws one texture per lane instead of one per overlay.
-     * Off the main thread.
+     * Decodes every overlay's bitmap once for a whole batch and groups the ones that never overlap in time into lanes:
+     * one [LaneBitmapOverlay] per lane, so the export draws one texture per lane instead of one per overlay. Each job
+     * of the batch takes its own overlays from [PreparedOverlays.newOverlays]; the bitmaps go with
+     * [PreparedOverlays.close]. Off the main thread.
      */
-    fun load(context: Context, overlays: List<EngineOverlay>): List<BitmapOverlay> {
-        // Animated lyrics change their bitmap over time: each has its own overlay. The project's draw order is kept:
-        // contiguous runs of still overlays become lanes, and every lyrics overlay sits between them where it was.
-        val built = ArrayList<BitmapOverlay>()
+    fun prepare(context: Context, overlays: List<EngineOverlay>): PreparedOverlays {
+        // Animated overlays change their bitmap over time: each has its own overlay. The project's draw order is kept:
+        // contiguous runs of still overlays become lanes, and every animated overlay sits between them where it was.
+        val factories = ArrayList<(BatchLifetime) -> BitmapOverlay>()
+        val bitmaps = ArrayList<Bitmap>()
+        val assets = ArrayList<SpriteAssets>()
+        val lifetime = BatchLifetime {
+            bitmaps.forEach { if (!it.isRecycled) it.recycle() }
+            assets.forEach { it.recycle() }
+        }
         try {
             for (run in drawRuns(overlays)) {
-                if (run.first().lyrics != null) run.mapTo(built) { LyricsBitmapOverlay(it) } else built += lanesOf(context, run)
+                if (run.first().isAnimated) {
+                    for (overlay in run) {
+                        val shared = SpriteAssets((overlay.content as EngineOverlayContent.AnimatedScene).scene)
+                        assets += shared
+                        factories += { SpriteBitmapOverlay(overlay, shared, it) }
+                    }
+                } else {
+                    for (lane in lanesOf(context, run)) {
+                        lane.mapTo(bitmaps) { it.bitmap }
+                        factories += { LaneBitmapOverlay(lane, it) }
+                    }
+                }
             }
         } catch (e: Throwable) {
-            // The lanes already built own decoded bitmaps no GL side will ever release.
-            built.forEach { (it as? LaneBitmapOverlay)?.recycleNow() }
+            // What was decoded so far belongs to no job.
+            lifetime.close()
             throw e
         }
-        return built
+        return PreparedOverlays(factories, lifetime)
     }
 
-    /** [overlays] split into contiguous runs of the same kind: animated lyrics or still ones, order preserved. */
+    /** [overlays] split into contiguous runs of the same kind: animated ones or still ones, order preserved. */
     internal fun drawRuns(overlays: List<EngineOverlay>): List<List<EngineOverlay>> {
         val runs = ArrayList<MutableList<EngineOverlay>>()
         for (overlay in overlays) {
             val last = runs.lastOrNull()
-            if (last != null && (last.first().lyrics != null) == (overlay.lyrics != null)) last += overlay else runs += mutableListOf(overlay)
+            if (last != null && last.first().isAnimated == overlay.isAnimated) last += overlay else runs += mutableListOf(overlay)
         }
         return runs
     }
 
-    private fun lanesOf(context: Context, overlays: List<EngineOverlay>): List<BitmapOverlay> {
+    private fun lanesOf(context: Context, overlays: List<EngineOverlay>): List<List<LaneItem>> {
         val lanes = assignOverlayLanes(overlays.map { TimeSpan(it.startUs, it.startUs + it.durationUs) })
         val items = ArrayList<LaneItem>(overlays.size)
         try {
             overlays.mapTo(items) { overlay ->
-                val bitmap = if (overlay.isImage) {
-                    Pictures.decode(context, overlay.source, MAX_PICTURE_LONG_SIDE)
-                } else {
-                    BitmapFactory.decodeFile(overlay.source)
-                        ?: throw EngineException(EngineErrorCode.EXPORT_FAILED, "Cannot read the rendered overlay ${overlay.source}")
+                val bitmap = when (val content = overlay.content) {
+                    is EngineOverlayContent.PictureUri -> Pictures.decode(context, content.uri, MAX_PICTURE_LONG_SIDE)
+                    is EngineOverlayContent.StaticTextPng -> BitmapFactory.decodeFile(content.path)
+                        ?: throw EngineException(EngineErrorCode.EXPORT_FAILED, "Cannot read the rendered overlay ${content.path}")
+                    is EngineOverlayContent.AnimatedScene ->
+                        throw EngineException(EngineErrorCode.EXPORT_FAILED, "Animated overlays are not drawn in lanes")
                 }
                 LaneItem(overlay, bitmap)
             }
@@ -69,8 +89,52 @@ internal object ExportOverlays {
             items.forEach { it.bitmap.recycle() }
             throw e
         }
-        return items.indices.groupBy { lanes[it] }.toSortedMap().values.map { indices ->
-            LaneBitmapOverlay(indices.map { items[it] })
+        return items.indices.groupBy { lanes[it] }.toSortedMap().values.map { indices -> indices.map { items[it] } }
+    }
+}
+
+/**
+ * The overlays of one export batch, decoded once. Every target of the batch draws the same bitmaps, so [newOverlays]
+ * hands each job fresh overlay objects (their GL state is per job) over the shared bitmaps, and the batch frees them
+ * with [close] when it is over.
+ */
+internal class PreparedOverlays(
+    private val factories: List<(BatchLifetime) -> BitmapOverlay>,
+    private val lifetime: BatchLifetime,
+) {
+    fun newOverlays(): List<BitmapOverlay> = factories.map { it(lifetime) }
+
+    /** The batch is over: the bitmaps go once the last job's GL side has let go of them. */
+    fun close() = lifetime.close()
+}
+
+/**
+ * Keeps what a batch shares alive until the batch is [close]d and every overlay taken from it has let go ([acquire]d
+ * ones call [letGo] once their job is over and their GL side is released); then [recycle] runs once.
+ */
+internal class BatchLifetime(private val recycle: () -> Unit) {
+    private var users = 0
+    private var closed = false
+    private var recycled = false
+
+    @Synchronized fun acquire() {
+        users++
+    }
+
+    @Synchronized fun letGo() {
+        users--
+        recycleIfDone()
+    }
+
+    @Synchronized fun close() {
+        closed = true
+        recycleIfDone()
+    }
+
+    private fun recycleIfDone() {
+        if (closed && users <= 0 && !recycled) {
+            recycled = true
+            recycle()
         }
     }
 }
@@ -85,7 +149,7 @@ internal class LaneItem(val overlay: EngineOverlay, val bitmap: Bitmap)
  * partly or fully outside it) and rotated clockwise.
  */
 @OptIn(UnstableApi::class)
-internal class LaneBitmapOverlay(items: List<LaneItem>) : BitmapOverlay(), FinishableOverlay {
+internal class LaneBitmapOverlay(items: List<LaneItem>, private val lifetime: BatchLifetime) : BitmapOverlay(), FinishableOverlay {
     private val items = items.sortedBy { it.overlay.startUs }
 
     // Rebuilt on every configure, so a smaller frame after an encoder fallback gets the right scale.
@@ -93,8 +157,15 @@ internal class LaneBitmapOverlay(items: List<LaneItem>) : BitmapOverlay(), Finis
     @Volatile private var hidden: List<OverlaySettings> = emptyList()
     private var glReleased = false
     private var jobDone = false
+    private var letGo = false
+
+    init {
+        lifetime.acquire()
+    }
 
     override fun configure(videoSize: Size) {
+        // An encoder fallback runs a new attempt on the same overlay: its GL side is in use again.
+        synchronized(this) { glReleased = false }
         visible = items.map { settings(it, alpha = 1f, videoSize) }
         hidden = items.map { settings(it, alpha = 0f, videoSize) }
     }
@@ -120,21 +191,15 @@ internal class LaneBitmapOverlay(items: List<LaneItem>) : BitmapOverlay(), Finis
         recycleIfDone()
     }
 
-    /** The job is over: the bitmaps can go once the GL side let go of them too. */
+    /** The job is over: the shared bitmaps are let go once the GL side let go of them too. */
     override fun finish() {
         synchronized(this) { jobDone = true }
         recycleIfDone()
     }
 
-    /** Drops the bitmaps of a lane that was never handed to a job. */
-    fun recycleNow() {
-        items.forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() }
-    }
-
     private fun recycleIfDone() {
-        synchronized(this) {
-            if (glReleased && jobDone) items.forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() }
-        }
+        val now = synchronized(this) { (glReleased && jobDone && !letGo).also { if (it) letGo = true } }
+        if (now) lifetime.letGo()
     }
 
     private fun settings(item: LaneItem, alpha: Float, frame: Size): OverlaySettings =

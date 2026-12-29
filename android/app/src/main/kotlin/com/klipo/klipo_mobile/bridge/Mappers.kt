@@ -4,11 +4,14 @@ import com.klipo.klipo_mobile.engine.AudioSource
 import com.klipo.klipo_mobile.engine.ColorAdjust
 import com.klipo.klipo_mobile.engine.ClipTransform
 import com.klipo.klipo_mobile.engine.EngineClip
-import com.klipo.klipo_mobile.engine.EngineLyricsScene
-import com.klipo.klipo_mobile.engine.EngineLyricsShot
-import com.klipo.klipo_mobile.engine.EngineLyricsSprite
+import com.klipo.klipo_mobile.engine.EngineSpriteScene
+import com.klipo.klipo_mobile.engine.EngineSpriteShot
 import com.klipo.klipo_mobile.engine.EngineOverlay
+import com.klipo.klipo_mobile.engine.EngineOverlayContent
+import com.klipo.klipo_mobile.engine.EngineSprite
+import com.klipo.klipo_mobile.engine.EngineSpriteKey
 import com.klipo.klipo_mobile.engine.ExportWarning
+import com.klipo.klipo_mobile.export.TargetOutcome
 import com.klipo.klipo_mobile.engine.MediaInfo
 import com.klipo.klipo_mobile.engine.ExportOptions
 import com.klipo.klipo_mobile.engine.ExportQuality
@@ -51,6 +54,23 @@ internal fun ExportWarning.toMessage() = when (this) {
     ExportWarning.HdrToSdr -> ExportWarningMessage("hdr_to_sdr")
 }
 
+internal fun TargetOutcome.toMessage(index: Int) = when (this) {
+    is TargetOutcome.Saved -> ExportOutcomeMessage(
+        index = index.toLong(),
+        saved = true,
+        warnings = warnings.map { it.toMessage() },
+        errorCode = "",
+        errorMessage = "",
+    )
+    is TargetOutcome.Failed -> ExportOutcomeMessage(
+        index = index.toLong(),
+        saved = false,
+        warnings = emptyList(),
+        errorCode = error.code.wireName,
+        errorMessage = error.message ?: "",
+    )
+}
+
 internal fun ClipMessage.toEngineClip() = EngineClip(
     sourceUri = sourceUri,
     sourceDurationUs = sourceDurationUs,
@@ -88,39 +108,51 @@ internal fun AdjustMessage.toColorAdjust() = ColorAdjust(
 )
 
 internal fun OverlayMessage.toEngineOverlay() = EngineOverlay(
-    isImage = isImage,
+    content = when {
+        scene != null -> EngineOverlayContent.AnimatedScene(scene.toEngineScene())
+        isImage -> EngineOverlayContent.PictureUri(source)
+        else -> EngineOverlayContent.StaticTextPng(source)
+    },
     startUs = startUs,
     durationUs = durationUs,
     centerX = centerX.toFloat(),
     centerY = centerY.toFloat(),
     widthFraction = widthFraction.toFloat(),
     rotationDegrees = rotationDegrees.toFloat(),
-    source = source,
-    lyrics = lyrics?.let { scene ->
-        EngineLyricsScene(
-            width = scene.width.toInt(),
-            height = scene.height.toInt(),
-            pieces = scene.pieces,
-            shots = scene.shots.map { shot ->
-                EngineLyricsShot(
-                    startUs = shot.startUs,
-                    endUs = shot.endUs,
-                    sprites = shot.sprites.map { sprite ->
-                        EngineLyricsSprite(
-                            piece = sprite.piece.toInt(),
-                            clip = FloatArray(sprite.clip.size) { sprite.clip[it].toFloat() },
-                            keyTimes = LongArray(sprite.keyTimes.size) { sprite.keyTimes[it] },
-                            keys = FloatArray(sprite.keys.size) { sprite.keys[it].toFloat() },
-                            blinkPeriodUs = sprite.blinkPeriodUs,
-                            blinkOffUs = sprite.blinkOffUs,
-                            blinkOriginUs = sprite.blinkOriginUs,
-                        )
-                    },
-                )
-            },
-        )
+)
+
+private fun SpriteSceneMessage.toEngineScene() = EngineSpriteScene(
+    width = width.toInt(),
+    height = height.toInt(),
+    pieces = pieces,
+    shots = shots.map { shot ->
+        EngineSpriteShot(startUs = shot.startUs, endUs = shot.endUs, sprites = shot.sprites.map { it.toEngineSprite() })
     },
 )
+
+/** The wire sends the keys as parallel lists: times, and [SPRITE_KEY_VALUES] values per key. */
+private fun SpriteMessage.toEngineSprite() = EngineSprite(
+    piece = piece.toInt(),
+    clip = FloatArray(clip.size) { clip[it].toFloat() },
+    keys = keyTimes.indices.map { i ->
+        val at = i * SPRITE_KEY_VALUES
+        EngineSpriteKey(
+            timeUs = keyTimes[i],
+            cx = keys[at].toFloat(),
+            cy = keys[at + 1].toFloat(),
+            sx = keys[at + 2].toFloat(),
+            sy = keys[at + 3].toFloat(),
+            alpha = keys[at + 4].toFloat(),
+            jump = keys[at + 5] != 0.0,
+        )
+    },
+    blinkPeriodUs = blinkPeriodUs,
+    blinkOffUs = blinkOffUs,
+    blinkOriginUs = blinkOriginUs,
+)
+
+/** Values per key on the wire: cx, cy, sx, sy, alpha and 1 when the key is a jump. */
+private const val SPRITE_KEY_VALUES = 6
 
 internal fun ExportTargetMessage.toExportTarget() = ExportTarget(
     targetShortSide = targetShortSide.toInt().takeIf { it > 0 },

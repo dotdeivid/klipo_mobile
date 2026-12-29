@@ -118,54 +118,87 @@ data class ClipTransform(
 }
 
 /**
- * A text (a PNG file at [source]) or a picture ([isImage], a content URI at
- * [source]) drawn over the exported frame from [startUs] for [durationUs].
- * Placement in an output frame of W x H pixels: [widthFraction] * W pixels
- * wide (height keeps the bitmap's ratio), centered at ([centerX] * W,
+ * What an overlay draws: a [PictureUri], a [StaticTextPng] or an [AnimatedScene]. Each carries only what its
+ * kind needs.
+ */
+sealed interface EngineOverlayContent {
+    /** A picture the user added: a content URI, decoded when the export starts. */
+    data class PictureUri(val uri: String) : EngineOverlayContent
+
+    /** A text rendered by Dart into the PNG file at [path]. */
+    data class StaticTextPng(val path: String) : EngineOverlayContent
+
+    /** An overlay animated in time, drawn by the engine frame by frame from [scene]. */
+    data class AnimatedScene(val scene: EngineSpriteScene) : EngineOverlayContent
+}
+
+/**
+ * An overlay ([content]) drawn over the exported frame from [startUs] for [durationUs]. Placement in an output frame
+ * of W x H pixels: [widthFraction] * W pixels wide (height keeps the bitmap's ratio), centered at ([centerX] * W,
  * [centerY] * H) from the top left, rotated [rotationDegrees] clockwise.
  */
 data class EngineOverlay(
-    val isImage: Boolean,
+    val content: EngineOverlayContent,
     val startUs: Long,
     val durationUs: Long,
     val centerX: Float,
     val centerY: Float,
     val widthFraction: Float,
     val rotationDegrees: Float,
-    val source: String,
-    /** The scene of animated lyrics; null for any other overlay ([source] is then unused). */
-    val lyrics: EngineLyricsScene? = null,
-)
+) {
+    /** Whether the overlay changes its bitmap over time, so it needs its own texture. */
+    val isAnimated get() = content is EngineOverlayContent.AnimatedScene
+}
 
-/** Animated lyrics drawn into one [width] x [height] bitmap: PNGs of laid out lines ([pieces]) drawn by [shots]. */
-data class EngineLyricsScene(
+/** An animated overlay drawn into one [width] x [height] bitmap: PNGs of laid out pieces ([pieces]) drawn by [shots]. */
+data class EngineSpriteScene(
     val width: Int,
     val height: Int,
     val pieces: List<String>,
-    val shots: List<EngineLyricsShot>,
+    val shots: List<EngineSpriteShot>,
 )
 
 /** The sprites shown from [startUs] until [endUs]; shots come in time order and never overlap. */
-data class EngineLyricsShot(
+data class EngineSpriteShot(
     val startUs: Long,
     val endUs: Long,
-    val sprites: List<EngineLyricsSprite>,
+    val sprites: List<EngineSprite>,
 )
 
 /**
  * Piece [piece] drawn at its own size, only through [clip] when not empty (left, top, right, bottom fractions of the
- * piece, four values per rect), posed by [keyTimes] and [keys] (six values per key: center x and y as fractions of the
- * bitmap, scale x and y, opacity, 1 when it jumps to the key instead of moving there linearly). Hidden for the last
- * [blinkOffUs] of every [blinkPeriodUs] from [blinkOriginUs], when that period is above 0.
+ * piece, four values per rect), posed by [keys] (in time order). Hidden for the last [blinkOffUs] of every
+ * [blinkPeriodUs] from [blinkOriginUs], when that period is above 0. How the poses are evaluated is specified once, in
+ * the Dart `sprite_scene.dart`; `SpriteFrame.kt` follows it.
  */
-class EngineLyricsSprite(
+data class EngineSprite(
     val piece: Int,
     val clip: FloatArray,
-    val keyTimes: LongArray,
-    val keys: FloatArray,
+    val keys: List<EngineSpriteKey>,
     val blinkPeriodUs: Long = 0,
     val blinkOffUs: Long = 0,
     val blinkOriginUs: Long = 0,
+) {
+    // Arrays compare by identity in a data class; the clip rects compare by content.
+    override fun equals(other: Any?) = other is EngineSprite &&
+        piece == other.piece && clip.contentEquals(other.clip) && keys == other.keys &&
+        blinkPeriodUs == other.blinkPeriodUs && blinkOffUs == other.blinkOffUs && blinkOriginUs == other.blinkOriginUs
+
+    override fun hashCode() = listOf(piece, clip.contentHashCode(), keys, blinkPeriodUs, blinkOffUs, blinkOriginUs).hashCode()
+}
+
+/**
+ * The pose a sprite reaches at [timeUs]: center ([cx], [cy]) as fractions of the bitmap, scale ([sx], [sy]) and
+ * [alpha] (opacity). It moves there linearly from the previous key, or jumps there when [jump] is set.
+ */
+data class EngineSpriteKey(
+    val timeUs: Long,
+    val cx: Float,
+    val cy: Float,
+    val sx: Float,
+    val sy: Float,
+    val alpha: Float,
+    val jump: Boolean = false,
 )
 
 data class PlaybackState(

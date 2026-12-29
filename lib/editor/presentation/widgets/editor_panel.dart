@@ -4,26 +4,51 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/features/klipo_feature.dart';
 import '../builtin_tools.dart';
 
-/// The navigator that hosts tool panels in the side layout; it has a state
-/// only while that layout is on screen.
-final editorPanelNavigatorKey = GlobalKey<NavigatorState>(
-  debugLabel: 'editorPanel',
-);
+/// The state of the side layout's panel navigator: its [navigatorKey] (it
+/// has a state only while that layout is on screen) and whether a tool panel
+/// is [open]. One per editor session, held by [editorPanelProvider].
+class EditorPanelController {
+  final navigatorKey = GlobalKey<NavigatorState>(debugLabel: 'editorPanel');
 
-/// Whether a tool panel is open in the side layout.
-final _panelOpen = ValueNotifier<bool>(false);
+  /// Whether a tool panel is open in the side layout.
+  final open = ValueNotifier<bool>(false);
 
-class _PanelObserver extends NavigatorObserver {
   bool _disposed = false;
 
-  /// After this, late notifications no longer touch [_panelOpen].
+  /// Late notifications, after [dispose], no longer touch [open].
+  void setOpen(bool value) {
+    if (!_disposed) open.value = value;
+  }
+
+  void dispose() {
+    _disposed = true;
+    open.dispose();
+  }
+}
+
+/// The side panel's controller: alive while the side layout is on screen, so
+/// a fresh layout starts with no panel open.
+final editorPanelProvider = Provider.autoDispose<EditorPanelController>((ref) {
+  final controller = EditorPanelController();
+  ref.onDispose(controller.dispose);
+  return controller;
+});
+
+class _PanelObserver extends NavigatorObserver {
+  _PanelObserver(this._panel);
+
+  final EditorPanelController _panel;
+  bool _disposed = false;
+
+  /// After this, late notifications no longer touch the controller (which a
+  /// remounted layout may already be using).
   void dispose() => _disposed = true;
 
   void _sync() {
     final open = navigator?.canPop() ?? false;
     // Notifying mid-transition would rebuild during a frame.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_disposed) _panelOpen.value = open;
+      if (!_disposed) _panel.setOpen(open);
     });
   }
 
@@ -46,7 +71,10 @@ Future<T?> showEditorPanel<T>(
   required WidgetBuilder builder,
   bool isScrollControlled = false,
 }) {
-  final navigator = editorPanelNavigatorKey.currentState;
+  final navigator = ProviderScope.containerOf(context)
+      .read(editorPanelProvider)
+      .navigatorKey
+      .currentState;
   if (navigator == null) {
     return showModalBottomSheet<T>(
       context: context,
@@ -69,21 +97,23 @@ Future<T?> showEditorPanel<T>(
 
 /// Space above the timeline in the side layout: the shortcuts, or the open
 /// tool panel on top of them.
-class EditorSidePanel extends StatefulWidget {
+class EditorSidePanel extends ConsumerStatefulWidget {
   const EditorSidePanel({super.key});
 
   @override
-  State<EditorSidePanel> createState() => _EditorSidePanelState();
+  ConsumerState<EditorSidePanel> createState() => _EditorSidePanelState();
 }
 
-class _EditorSidePanelState extends State<EditorSidePanel> {
-  final _observer = _PanelObserver();
+class _EditorSidePanelState extends ConsumerState<EditorSidePanel> {
+  late final EditorPanelController _panel;
+  late final _observer = _PanelObserver(_panel);
 
   @override
   void initState() {
     super.initState();
+    _panel = ref.read(editorPanelProvider);
     // A fresh navigator has no panel open, whatever the last one left.
-    _panelOpen.value = false;
+    _panel.setOpen(false);
   }
 
   @override
@@ -91,22 +121,24 @@ class _EditorSidePanelState extends State<EditorSidePanel> {
     // Unmounting (rotation, leaving) never pops the panel: reset by hand so
     // Back is not left blocked for the next one.
     _observer.dispose();
-    _panelOpen.value = false;
+    _panel.setOpen(false);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    // Keeps the controller for as long as this layout is on screen.
+    final panel = ref.watch(editorPanelProvider);
     return ValueListenableBuilder<bool>(
-      valueListenable: _panelOpen,
+      valueListenable: panel.open,
       builder: (context, open, _) => PopScope(
         // Back closes the open panel before leaving the editor.
         canPop: !open,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) editorPanelNavigatorKey.currentState?.maybePop();
+          if (!didPop) panel.navigatorKey.currentState?.maybePop();
         },
         child: Navigator(
-          key: editorPanelNavigatorKey,
+          key: panel.navigatorKey,
           observers: [_observer],
           onGenerateRoute: (_) => PageRouteBuilder<void>(
             pageBuilder: (context, _, _) => const _Shortcuts(),

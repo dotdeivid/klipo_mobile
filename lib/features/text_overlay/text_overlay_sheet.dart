@@ -1,5 +1,7 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/cache/cache_providers.dart';
 import '../../editor/application/overlay_text_layout.dart';
 import '../../editor/domain/overlay.dart';
 import '../../editor/presentation/widgets/category_tab.dart';
@@ -217,7 +219,7 @@ class _TextOverlaySheetState extends State<_TextOverlaySheet> {
 
 /// The text as it will look, over a neutral backdrop, drawn with the same
 /// layout as the preview and the export.
-class _Preview extends StatelessWidget {
+class _Preview extends ConsumerWidget {
   const _Preview({required this.content});
 
   final TextContent content;
@@ -225,14 +227,15 @@ class _Preview extends StatelessWidget {
   static const _height = 84.0;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final layouts = OverlayTextLayouts.of(ref.watch(cacheScopeProvider));
     final shown = content.text.trim().isEmpty
         ? content.copyWith(text: 'Texto')
         : content;
     // The sheet's box is about one fifth of a phone screen: font sizes are
     // relative to it like they are to the canvas.
     final fontSize = (shown.sizeFraction * _height * 4).clamp(10.0, 56.0);
-    final size = OverlayTextLayout.measure(shown, fontSize);
+    final size = layouts.measure(shown, fontSize);
     return Container(
       height: _height,
       width: double.infinity,
@@ -245,7 +248,7 @@ class _Preview extends StatelessWidget {
         fit: BoxFit.scaleDown,
         child: CustomPaint(
           size: size,
-          painter: OverlayTextPainter(shown, fontSize),
+          painter: OverlayTextPainter(shown, fontSize, layouts),
         ),
       ),
     );

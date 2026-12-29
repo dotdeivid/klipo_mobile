@@ -52,6 +52,12 @@ class NativeGalleryRepository implements GalleryRepository {
     required int limit,
   }) => _api.listItems(folderId, offset, limit);
 
+  /// Drops the cached thumbnails (memory pressure); pending requests go on.
+  void clearCache() {
+    _cache.clear();
+    _cachedBytes = 0;
+  }
+
   @override
   Future<Uint8List?> thumbnail(String uri) {
     if (_cache.containsKey(uri)) {

@@ -34,8 +34,19 @@ interface VideoEngine {
      */
     suspend fun extractFrame(uri: String, timeUs: Long): String
 
-    /** Deletes the saved frames whose URI is not in [usedUris] (see [FrameStore.deleteUnused]). */
+    /**
+     * Deletes the saved frames, and the files of every directory added with
+     * [registerPrivateDirectory], whose URI is not in [usedUris] (see
+     * [FrameStore.deleteUnused]).
+     */
     suspend fun deleteUnusedFrames(usedUris: List<String>)
+
+    /**
+     * Makes [directory] part of what [deleteUnusedFrames] cleans: the private
+     * files a feature keeps for saved projects live as long as a project
+     * references them. Registering the same directory again changes nothing.
+     */
+    fun registerPrivateDirectory(directory: java.io.File)
 
     /**
      * Exports [clips], with [audios] mixed in from the start, to an MP4 file
@@ -62,7 +73,16 @@ interface VideoEngine {
      * output [pixelRatio], for each [ExportQuality] in order: the export's own rule, averaged by clip duration.
      * Off the main thread. Throws [EngineException] if a source cannot be read.
      */
+    /**
+     * The batch of [startExport] calls is over: what they shared (such as the overlays' decoded bitmaps, kept across
+     * the targets of one batch) can be freed once the last job lets go of it.
+     */
+    fun endExportBatch() {}
+
     suspend fun estimateBitrates(clips: List<EngineClip>, pixelRatio: Double, frameRate: Int): List<Int>
+
+    /** Drops in-memory caches that can be rebuilt (the system is short of memory); never what a running export holds. */
+    fun trimMemory() {}
 
     /** Frees native resources (decoders, open files). */
     fun release()

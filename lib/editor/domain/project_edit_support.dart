@@ -14,18 +14,33 @@ extension ProjectEditSupport on Project {
   Project replaceItem(String clipId, Clip Function(Clip clip) edit) {
     final slot = locateItem(clipId);
     if (slot == null) return this;
-    final edited = replaceItemIn(slot.track, slot.index, edit);
-    if (edited == null) return this;
-    return slot.isAudio
-        ? copyWith(audios: keepAudiosVisible(edited))
-        : copyWith(clips: edited);
+    if (slot.isAudio) {
+      final edited = replaceItemIn(audios, slot.index, edit);
+      return edited == null
+          ? this
+          : copyWith(audios: keepAudiosVisible(edited));
+    }
+    final edited = replaceItemIn(clips, slot.index, edit);
+    return edited == null ? this : copyWith(clips: edited);
+  }
+
+  /// Applies [edit] to the video clip or picture [clipId]; an audio has no
+  /// picture to edit, so nothing changes for it.
+  Project replaceVisual(
+    String clipId,
+    VisualClip Function(VisualClip clip) edit,
+  ) {
+    final index = indexOfClip(clipId);
+    if (index < 0) return this;
+    final edited = replaceItemIn(clips, index, edit);
+    return edited == null ? this : copyWith(clips: edited);
   }
 }
 
 /// [audios] with the first one moved right if an edit that shortened it
 /// (speed, trim, split) left less of it after 0 than
 /// [AudioEdits.minStartUs] allows; the audios it then reaches move along.
-List<Clip> keepAudiosVisible(List<Clip> audios) {
+List<AudioClip> keepAudiosVisible(List<AudioClip> audios) {
   if (audios.isEmpty) return audios;
   final first = audios.first;
   final minStartUs = AudioEdits.minStartUs(first.durationUs);
@@ -38,21 +53,28 @@ List<Clip> keepAudiosVisible(List<Clip> audios) {
 }
 
 /// [track] with the item at [index] edited, or null when nothing changes.
-List<Clip>? replaceItemIn(
-  List<Clip> track,
+///
+/// [edit] keeps the kind of the clip it gets (a copy of it), so [track] keeps
+/// its type.
+List<T>? replaceItemIn<T extends Clip>(
+  List<T> track,
   int index,
-  Clip Function(Clip clip) edit,
+  Clip Function(T clip) edit,
 ) {
-  final edited = edit(track[index]);
+  final edited = edit(track[index]) as T;
   if (edited == track[index]) return null;
   return [...track.take(index), edited, ...track.skip(index + 1)];
 }
 
 /// [audios] (sorted, not overlapping) with [piece] inserted at its
-/// [Clip.timelineStartUs]. With [relocate], a piece starting inside the
+/// [AudioClip.timelineStartUs]. With [relocate], a piece starting inside the
 /// previous audio goes to that audio's end. Audios the piece overlaps move
 /// right just past it, in cascade; the first one it does not touch stops it.
-List<Clip> placeAudio(List<Clip> audios, Clip piece, {required bool relocate}) {
+List<AudioClip> placeAudio(
+  List<AudioClip> audios,
+  AudioClip piece, {
+  required bool relocate,
+}) {
   var startUs = piece.timelineStartUs;
   final before = audios.where((a) => a.timelineStartUs < startUs).toList();
   if (relocate && before.isNotEmpty) {

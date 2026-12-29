@@ -2,7 +2,8 @@
 // lyrics searched on lrclib.net ("Animación" button), and text for a chosen
 // audio: its lyrics or a plain text (uses the text_overlay module's sheet).
 //
-// The core only knows the `KlipoFeature` contributions (lib/core/features/).
+// The core only knows the `KlipoFeature` contributions (lib/core/features/),
+// here also the overlay kind that saves, draws and exports lyrics.
 // To remove this module: delete this folder and its entry in lib/main.dart.
 // To turn it off without deleting it: --dart-define=KLIPO_DISABLED_FEATURES=<id>.
 
@@ -13,14 +14,16 @@ import '../../core/features/klipo_feature.dart';
 import '../../editor/application/editor_controller.dart';
 import '../../editor/application/playback_controller.dart';
 import '../../editor/domain/clip.dart';
-import '../../editor/domain/overlay.dart';
 import '../../editor/presentation/editor_actions.dart';
 import '../../editor/presentation/widgets/editor_panel.dart';
 import '../text_overlay/text_overlay.dart';
 import 'animation_panel.dart';
+import 'domain/lyrics_content.dart';
+import 'lyrics_overlay_kind.dart';
 
 final lyricsFeature = KlipoFeature(
   id: 'lyrics',
+  overlayKinds: [lyricsOverlayKind],
   editorTools: [
     EditorTool(
       id: 'animation',
@@ -35,7 +38,9 @@ final lyricsFeature = KlipoFeature(
       label: 'Texto',
       placements: const {EditorContext.audio: 35},
       onPressed: (context, ref, tool) {
-        if (tool.clip case final audio?) addTextToAudio(context, ref, audio);
+        if (tool.clip case final AudioClip audio?) {
+          addTextToAudio(context, ref, audio);
+        }
       },
     ),
   ],
@@ -69,7 +74,7 @@ Future<void> addAnimation(BuildContext context, WidgetRef ref) async {
 Future<void> addTextToAudio(
   BuildContext context,
   WidgetRef ref,
-  Clip audio,
+  AudioClip audio,
 ) async {
   await ref.read(playbackProvider.notifier).pause();
   if (!context.mounted) return;
@@ -127,7 +132,7 @@ enum _AudioText { lyrics, text }
 Future<LyricsChoice?> _chooseLyrics(
   BuildContext context,
   WidgetRef ref, {
-  Clip? audio,
+  AudioClip? audio,
 }) async {
   return showEditorPanel<LyricsChoice>(
     context,

@@ -6,14 +6,8 @@ import android.graphics.BitmapFactory
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.C
-import androidx.media3.common.Effect
 import androidx.media3.common.util.GlUtil
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.effect.ColorLut
-import androidx.media3.effect.GlShaderProgram
-import androidx.media3.effect.RgbMatrix
-import androidx.media3.effect.SingleColorLut
-import com.klipo.klipo_mobile.engine.EngineClip
 import io.flutter.FlutterInjector
 import java.util.concurrent.ConcurrentHashMap
 
@@ -21,12 +15,14 @@ import java.util.concurrent.ConcurrentHashMap
  * The color filters of the app: N x N^2 LUT images bundled as Flutter assets
  * (see tool/build_filters.dart). Each image is decoded once and kept, since
  * the same filter is used by several clips, by the preview and by the export;
- * every effect gets its own [SingleColorLut] over the shared bitmap, whose
- * GL texture the pipeline releases with the effect.
+ * every fused color pass makes its own GL texture from the shared bitmap.
  */
 internal object FilterLuts {
     private const val TAG = "FilterLuts"
     private val bitmaps = ConcurrentHashMap<String, Bitmap>()
+
+    /** Drops the decoded bitmaps (memory pressure); each is decoded again on its next use. */
+    fun clear() = bitmaps.clear()
 
     /** The bitmap of the Flutter asset [asset], or null when it cannot be read. */
     fun bitmap(context: Context, asset: String): Bitmap? {
@@ -48,61 +44,37 @@ internal object FilterLuts {
     }
 }
 
-/** The video effect for the color filter of [this] clip; null without one or when its LUT cannot be read. */
-@OptIn(UnstableApi::class)
-internal fun EngineClip.lutEffect(context: Context): Effect? {
-    val bitmap = FilterLuts.bitmap(context, lutAsset ?: return null) ?: return null
-    return try {
-        SingleColorLut.createFromBitmap(bitmap)
-    } catch (e: IllegalArgumentException) {
-        Log.w("FilterLuts", "Invalid LUT $lutAsset", e)
-        null
-    }
-}
-
 /**
- * A color filter that can change while the player runs: every frame it
- * draws the LUT that [asset] names at that moment (null for none), so
- * choosing another filter needs no new composition. Textures are made on the
- * GL thread when the choice changes. HDR frames, which LUTs do not support,
- * pass through untouched.
+ * The GL texture of the filter LUT the fused color pass uses, made on the GL thread when the
+ * asset changes and deleted by [clear]. A bitmap that is not an N x N^2 LUT counts as no filter.
  */
 @OptIn(UnstableApi::class)
-internal class LiveColorLut(
-    private val context: Context,
-    private val asset: () -> String?,
-) : ColorLut {
+internal class LutTexture(private val context: Context) {
     private var textureId = C.INDEX_UNSET
-    private var length = IDENTITY_LENGTH
-    /** The asset the texture holds; "" for the identity. */
     private var loaded: String? = null
 
-    override fun getLutTextureId(presentationTimeUs: Long): Int {
-        val wanted = asset() ?: ""
-        if (wanted != loaded || textureId == C.INDEX_UNSET) {
-            val bitmap = if (wanted.isEmpty()) identity else FilterLuts.bitmap(context, wanted) ?: identity
-            if (textureId != C.INDEX_UNSET) GlUtil.deleteTexture(textureId)
-            textureId = GlUtil.createTexture(bitmap)
-            length = bitmap.width
-            loaded = wanted
-        }
+    /** Edge length N of the loaded LUT. */
+    var length = 0
+        private set
+
+    /** The texture of [asset], loading it if it is not the one held. */
+    fun textureFor(asset: String?): Int {
+        if (asset == loaded && textureId != C.INDEX_UNSET) return textureId
+        clear()
+        val bitmap = asset?.let { FilterLuts.bitmap(context, it) }?.takeIf { it.width * it.width == it.height }
+            ?: identity
+        textureId = GlUtil.createTexture(bitmap)
+        length = bitmap.width
+        loaded = asset
         return textureId
     }
 
-    override fun getLength(presentationTimeUs: Long): Int = length
-
-    override fun release() {
+    fun clear() {
         if (textureId != C.INDEX_UNSET) GlUtil.deleteTexture(textureId)
         textureId = C.INDEX_UNSET
         loaded = null
+        length = 0
     }
-
-    override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
-        if (useHdr) {
-            RgbMatrix { _, _ -> GlUtil.create4x4IdentityMatrix() }.toGlShaderProgram(context, true)
-        } else {
-            super.toGlShaderProgram(context, false)
-        }
 
     private companion object {
         const val IDENTITY_LENGTH = 25

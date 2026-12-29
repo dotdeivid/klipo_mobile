@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/failure_messages.dart';
+import '../../core/cache/cache_providers.dart';
 import '../../core/features/feature_registry.dart';
 import '../../export/presentation/export_dialog.dart';
 import '../../settings/application/editor_layout_controller.dart';
@@ -60,6 +61,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
         ..showSnackBar(editorSnackBar(failureMessage(failure)));
     });
 
+    // Keeps the layout caches for as long as the editor is open.
+    ref.watch(cacheScopeProvider);
     final size = MediaQuery.sizeOf(context);
     // A tablet held sideways: room for the tools beside the video.
     final wide = size.shortestSide >= 600 && size.width > size.height;
@@ -164,11 +167,9 @@ Future<bool> _confirmContentCut(BuildContext context) async =>
     await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text(
-          'Hay fragmentos de recursos fuera de la línea de tiempo',
-        ),
+        title: const Text('Recursos fuera del timeline'),
         content: const Text(
-          'Los elementos fuera de la línea de tiempo no '
+          'Los elementos fuera del timeline no '
           'saldrán en el resultado final al exportar.',
         ),
         actions: [

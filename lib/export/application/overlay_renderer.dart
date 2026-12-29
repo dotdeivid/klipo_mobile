@@ -4,10 +4,9 @@ import 'dart:ui' show Size;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../editor/application/lyrics_layout.dart';
-import '../../editor/application/lyrics_scene.dart';
 import '../../editor/application/overlay_text_layout.dart';
 import '../../editor/domain/overlay.dart';
+import 'overlay_png_cache.dart';
 
 /// Draws a text [Overlay] at scale 1 on a canvas of [canvasPx] pixels, as a
 /// transparent PNG written to the app cache, and returns its path. The text
@@ -17,6 +16,7 @@ import '../../editor/domain/overlay.dart';
 typedef OverlayRenderer = Future<String> Function(
   Overlay overlay,
   Size canvasPx,
+  OverlayPngCache png,
 );
 
 /// The Flutter renderer. It is part of the core, not of a feature: a
@@ -24,19 +24,15 @@ typedef OverlayRenderer = Future<String> Function(
 /// the export still draws them. Tests override it.
 final overlayRendererProvider = Provider<OverlayRenderer>(
   (ref) =>
-      (overlay, canvasPx) => renderOverlayPng(overlay, canvasPx),
+      (overlay, canvasPx, png) => renderOverlayPng(overlay, canvasPx, png),
 );
-
-/// Width the layout of each rendered PNG has before any downscale; the file
-/// itself may be smaller (see [overlayPngScale]).
-final _layoutWidths = <String, int>{};
-var _pruned = false;
 
 /// Width in pixels of the text at [path] at scale 1, which is the PNG's own
 /// width unless it was downscaled to fit [maxOverlayPngSide]; the overlay is
 /// sized from it, so a capped PNG still ends up the size the preview shows.
-Future<int> pngWidth(String path) async {
-  final layoutWidth = _layoutWidths[path];
+/// The layout width of the PNGs rendered into [png] is remembered there.
+Future<int> pngWidth(String path, OverlayPngCache png) async {
+  final layoutWidth = png.layoutWidthOf(path);
   if (layoutWidth != null) return layoutWidth;
   final file = await File(path).open();
   try {
@@ -59,7 +55,8 @@ Future<int> pngWidth(String path) async {
 /// depends on what is drawn, so repeated exports reuse it.
 Future<String> renderOverlayPng(
   Overlay overlay,
-  Size canvasPx, {
+  Size canvasPx,
+  OverlayPngCache png, {
   Directory? directory,
 }) async {
   final content = overlay.content;
@@ -81,72 +78,29 @@ Future<String> renderOverlayPng(
   layout.paint(canvas);
   layout.dispose();
   final key = Object.hash(content, canvasPx.width, canvasPx.height);
-  final path = await _writePng(
+  final path = await writeOverlayPng(
     recorder.endRecording(),
     width,
     height,
     'text_${key.toUnsigned(32)}',
     directory,
+    png,
   );
-  _layoutWidths[path] = layoutWidth;
+  png.rememberLayoutWidth(path, layoutWidth);
   return path;
 }
 
-/// Draws piece [piece] of lyrics [content] (see [LyricsPiece]) at
-/// [fontSize] onto a transparent bitmap of its own size and writes it as a
-/// PNG; returns its path. The caller picks [fontSize] so the pieces of one
-/// overlay share the scale of its box.
-typedef LyricsPieceRenderer = Future<String> Function(
-  LyricsContent content,
-  int piece,
-  double fontSize,
-);
-
-/// The Flutter lyrics renderer; tests override it.
-final lyricsRendererProvider = Provider<LyricsPieceRenderer>(
-  (ref) =>
-      (content, piece, fontSize) =>
-          renderLyricsPiecePng(content, piece, fontSize),
-);
-
-/// The real [LyricsPieceRenderer], writing to [directory] (by default the
-/// same cache folder as texts).
-Future<String> renderLyricsPiecePng(
-  LyricsContent content,
-  int piece,
-  double fontSize, {
-  Directory? directory,
-}) async {
-  final layout = LyricsLayout.of(content);
-  final scale = fontSize / LyricsLayout.referenceFontSize;
-  final size = layout.pieceSize(piece) * scale;
-  final recorder = ui.PictureRecorder();
-  final canvas = ui.Canvas(recorder)..scale(scale);
-  layout.paintPiece(canvas, piece);
-  // The piece goes in the name as is: hashing it with the rest can collide.
-  final key = Object.hash(content, fontSize).toUnsigned(32);
-  final name = switch (piece) {
-    LyricsPiece.waiting => 'waiting',
-    LyricsPiece.cursor => 'cursor',
-    _ => '$piece',
-  };
-  return _writePng(
-    recorder.endRecording(),
-    size.width.ceil(),
-    size.height.ceil(),
-    'lyrics_${key}_$name',
-    directory,
-  );
-}
-
 /// Encodes [picture] as a [width] x [height] PNG named [name] in [directory]
-/// (by default the cache folder) and returns its path.
-Future<String> _writePng(
+/// (by default the cache folder) and returns its path. Features that render
+/// their own overlay pieces for the export write them with it. The first
+/// write into [png] cleans the folder of stale files.
+Future<String> writeOverlayPng(
   ui.Picture picture,
   int width,
   int height,
   String name,
   Directory? directory,
+  OverlayPngCache png,
 ) async {
   final image = await picture.toImage(width, height);
   final data = await image.toByteData(format: ui.ImageByteFormat.png);
@@ -156,10 +110,7 @@ Future<String> _writePng(
   final folder =
       directory ?? Directory('${Directory.systemTemp.path}/klipo_overlays');
   await folder.create(recursive: true);
-  if (!_pruned) {
-    _pruned = true;
-    await _pruneOld(folder);
-  }
+  if (png.takePrune()) await _pruneOld(folder);
   final file = File('${folder.path}/$name.png');
   await file.writeAsBytes(data.buffer.asUint8List(), flush: true);
   return file.path;

@@ -5,6 +5,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/cache/cache_providers.dart';
 import '../../core/features/klipo_feature.dart';
 import '../../editor/application/editor_controller.dart';
 import '../../editor/application/overlay_geometry.dart';
@@ -23,7 +24,14 @@ final overlayPreviewLayer = PreviewLayer(
       ref.read(playbackPositionProvider),
     );
     for (final overlay in shown.reversed) {
-      if (!overlayBoxOf(overlay, canvas).contains(point, slop: 12)) continue;
+      if (!overlayBoxOf(
+        overlay,
+        canvas,
+        ref.read(cacheScopeProvider),
+        kinds: ref.read(featureRegistryProvider).overlayKinds,
+      ).contains(point, slop: 12)) {
+        continue;
+      }
       if (editor.selectedClipId != overlay.id) {
         ref.read(editorProvider.notifier).toggleSelection(overlay.id);
       }

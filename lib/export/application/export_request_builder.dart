@@ -3,7 +3,8 @@ import 'dart:ui' show Size;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../editor/application/lyrics_layout.dart';
+import '../../core/cache/cache_scope.dart';
+import '../../core/features/feature_registry.dart';
 import '../../editor/application/playback_plan.dart';
 import '../../editor/domain/overlay.dart';
 import '../../editor/domain/project.dart';
@@ -11,7 +12,7 @@ import '../../engine/engine_providers.dart';
 import '../domain/export_options.dart';
 import '../domain/export_resolution.dart' hide nativeShortSide;
 import '../domain/export_resolution.dart' as export_size show nativeShortSide;
-import 'lyrics_export.dart';
+import 'overlay_png_cache.dart';
 import 'overlay_renderer.dart';
 
 /// Everything the engine needs to start an export, worked out from a project.
@@ -183,47 +184,58 @@ class ExportRequestBuilder {
             overlayReferenceShortSidePx / aspect,
           );
     final render = _ref.read(overlayRendererProvider);
-    final renderLyrics = _ref.read(lyricsRendererProvider);
+    final kinds = _ref.read(featureRegistryProvider).overlayKinds;
+    // Layouts and PNG widths live for this pass only.
+    final caches = CacheScope();
+    final png = OverlayPngCache.of(caches);
     final messages = <OverlayMessage>[];
-    for (final overlay in visible) {
-      final placement = overlay.placement;
-      var source = '';
-      final double baseWidth;
-      LyricsSceneMessage? lyrics;
-      switch (overlay.content) {
-        case ImageContent(:final sourceUri, :final baseWidthFraction):
-          source = sourceUri;
-          baseWidth = baseWidthFraction;
-        case TextContent():
-          source = await render(overlay, canvasPx);
-          baseWidth = await pngWidth(source) / canvasPx.width;
-        case final LyricsContent content:
-          final fontSize = content.sizeFraction * canvasPx.height;
-          lyrics = await lyricsSceneMessage(
-            overlay,
-            content,
-            fontSize,
-            renderLyrics,
-            project.audios,
-          );
-          // Lyrics with nothing sung in their range show nothing.
-          if (lyrics == null) continue;
-          baseWidth =
-              LyricsLayout.of(content).sizeAt(fontSize).width / canvasPx.width;
+    try {
+      for (final overlay in visible) {
+        final placement = overlay.placement;
+        var source = '';
+        final double baseWidth;
+        SpriteSceneMessage? scene;
+        switch (overlay.content) {
+          case ImageContent(:final sourceUri, :final baseWidthFraction):
+            source = sourceUri;
+            baseWidth = baseWidthFraction;
+          case TextContent():
+            source = await render(overlay, canvasPx, png);
+            baseWidth = await pngWidth(source, png) / canvasPx.width;
+          case UnknownContent():
+            // Content of a feature that is off is kept in the project, not drawn.
+            continue;
+          case final content:
+            final kind = kinds.of(content);
+            if (kind == null) continue;
+            final export = await kind.exportOf(
+              _ref,
+              overlay: overlay,
+              canvasPx: canvasPx,
+              audios: project.audios,
+              caches: caches,
+            );
+            // Content with nothing to show in its range is left out.
+            if (export == null) continue;
+            scene = export.scene;
+            baseWidth = export.baseWidthFraction;
+        }
+        messages.add(
+          OverlayMessage(
+            isImage: overlay.content is ImageContent,
+            startUs: overlay.startUs,
+            durationUs: overlay.durationUs,
+            centerX: placement.centerX,
+            centerY: placement.centerY,
+            widthFraction: baseWidth * placement.scale,
+            rotationDegrees: placement.rotationDegrees,
+            source: source,
+            scene: scene,
+          ),
+        );
       }
-      messages.add(
-        OverlayMessage(
-          isImage: overlay.content is ImageContent,
-          startUs: overlay.startUs,
-          durationUs: overlay.durationUs,
-          centerX: placement.centerX,
-          centerY: placement.centerY,
-          widthFraction: baseWidth * placement.scale,
-          rotationDegrees: placement.rotationDegrees,
-          source: source,
-          lyrics: lyrics,
-        ),
-      );
+    } finally {
+      caches.dispose();
     }
     return messages;
   }

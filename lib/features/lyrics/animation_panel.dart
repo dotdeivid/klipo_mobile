@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../editor/domain/clip.dart';
-import '../../editor/domain/lyrics.dart';
+import 'domain/lyrics_style.dart';
 import '../../editor/presentation/audio_picker.dart';
 import 'lrclib_client.dart';
 import 'lyrics_search_field.dart';
@@ -10,7 +10,11 @@ import 'lyrics_style_preview.dart';
 
 /// What the animation panel adds: lyrics in [style] of [match], in sync
 /// with [audio].
-typedef LyricsChoice = ({LyricsStyle style, LyricsMatch match, Clip audio});
+typedef LyricsChoice = ({
+  LyricsStyle style,
+  LyricsMatch match,
+  AudioClip audio,
+});
 
 /// The "Animación" panel, laid out like the filters and effects: "Ninguno"
 /// and one tile per lyrics style with its animated preview. It is offered
@@ -30,7 +34,7 @@ class AnimationPanel extends ConsumerStatefulWidget {
 
   /// The audio the lyrics go with, when it is already on the timeline: the
   /// panel then asks only for the style and the song.
-  final Clip? audio;
+  final AudioClip? audio;
 
   /// The style names stay in English.
   static String labelOf(LyricsStyle style) => switch (style) {
@@ -47,7 +51,7 @@ class AnimationPanel extends ConsumerStatefulWidget {
 class _AnimationPanelState extends ConsumerState<AnimationPanel> {
   LyricsStyle? _style;
   LyricsMatch? _match;
-  late Clip? _audio = widget.audio;
+  late AudioClip? _audio = widget.audio;
 
   /// Assumed until the check says otherwise, so the panel never waits.
   bool _online = true;

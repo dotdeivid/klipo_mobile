@@ -87,7 +87,7 @@ class VoiceoverSession extends ValueNotifier<VoiceoverState> {
   final VoiceRecorderPort _recorder;
   final VoiceoverPlayback _playback;
   final Iterable<String?> Function() _audioNames;
-  final void Function(Clip clip, int startUs) _onRecorded;
+  final void Function(AudioClip clip, int startUs) _onRecorded;
   final String Function() _newId;
   final Duration Function() _clock;
   final Future<void> Function(Duration) _delay;
@@ -161,7 +161,7 @@ class VoiceoverSession extends ValueNotifier<VoiceoverState> {
         _fail('La grabación quedó vacía. Probá de nuevo.');
         return;
       }
-      final clip = Clip(
+      final clip = AudioClip(
         id: _newId(),
         sourceUri: take.uri,
         sourceDurationUs: take.durationUs,

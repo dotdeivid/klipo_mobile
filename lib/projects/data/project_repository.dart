@@ -4,13 +4,20 @@ import 'dart:io';
 
 import '../../editor/domain/overlay.dart';
 import '../domain/saved_project.dart';
+import 'overlay_content_codec.dart';
 import 'project_codec.dart';
 
 /// Keeps each project as `<id>.json` in one directory.
 class ProjectRepository {
-  ProjectRepository(this._directory);
+  ProjectRepository(
+    this._directory, {
+    OverlayContentCodecs codecs = OverlayContentCodecs.none,
+  }) : _codecs = codecs; // ignore: prefer_initializing_formals
 
   final Future<Directory> Function() _directory;
+
+  /// Reads and writes the overlay kinds features add; any other is kept raw.
+  final OverlayContentCodecs _codecs;
 
   /// Writes and deletes run one after another: two saves of a project never
   /// share its temporary file.
@@ -33,7 +40,9 @@ class ProjectRepository {
       if (entry is! File || !entry.path.endsWith('.json')) continue;
       try {
         final json = jsonDecode(await entry.readAsString());
-        projects.add(ProjectCodec.decode(json as Map<String, Object?>));
+        projects.add(
+          ProjectCodec.decode(json as Map<String, Object?>, codecs: _codecs),
+        );
       } on Object catch (error) {
         developer.log('Skipping ${entry.path}: $error', name: 'klipo');
       }
@@ -48,7 +57,7 @@ class ProjectRepository {
     final file = await _fileOf(saved.id);
     final temp = File('${file.path}.tmp');
     await temp.writeAsString(
-      jsonEncode(ProjectCodec.encode(saved)),
+      jsonEncode(ProjectCodec.encode(saved, codecs: _codecs)),
       flush: true,
     );
     await temp.rename(file.path);
@@ -68,7 +77,10 @@ class ProjectRepository {
       if (entry is! File || !entry.path.endsWith('.json')) continue;
       try {
         final json = jsonDecode(await entry.readAsString());
-        final project = ProjectCodec.decode(json as Map<String, Object?>);
+        final project = ProjectCodec.decode(
+          json as Map<String, Object?>,
+          codecs: _codecs,
+        );
         uris.addAll([
           for (final clip in [
             ...project.project.clips,

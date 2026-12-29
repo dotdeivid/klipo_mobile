@@ -14,15 +14,15 @@ class AudioImporter {
   /// Audio files, or the sound of videos, from the file picker, in the
   /// order returned and named after their files; null when the user
   /// cancels. Fails with `EngineFailureKind.noAudio` when one has no sound.
-  Future<List<Clip>?> pickFiles() async {
+  Future<List<AudioClip>?> pickFiles() async {
     final uris = await _picker.pickAudios();
     if (uris.isEmpty) return null;
     return mapConcurrently(uris, _audioOf);
   }
 
-  Future<Clip> _audioOf(String uri) async {
+  Future<AudioClip> _audioOf(String uri) async {
     final source = await _probe.probeAudio(uri);
-    return Clip(
+    return AudioClip(
       id: newClipId(),
       sourceUri: source.uri,
       sourceDurationUs: source.durationUs,

@@ -14,7 +14,7 @@ import com.klipo.klipo_mobile.engine.EngineClip
  * Builds the preview [Composition]: the clips in one sequence, each fitted by
  * [presentation], and the audios in a second one. Pure: it touches no player.
  * [clipGain] and [audioGain] are read while playing, so volume changes apply live,
- * and so are the fades [clipFade] returns: every clip gets a fade effect, so a
+ * and so are the fades [clipFade] returns: the color effect of every clip reads them, so a
  * fade added later needs no new composition.
  */
 @OptIn(UnstableApi::class)
@@ -28,8 +28,7 @@ internal fun buildPreviewComposition(
     clipFade: (Int) -> FadeSource,
     clipZoom: (Int) -> FadeSource,
     clipBlur: (Int) -> FadeSource,
-    lutEffect: (Int) -> Effect? = { null },
-    adjustEffects: (Int) -> List<Effect> = { emptyList() },
+    colorEffect: (Int) -> Effect? = { null },
 ): Composition {
     val items = clips.mapIndexed { index, clip ->
         clip.editedItem(declareDuration = true)
@@ -41,14 +40,14 @@ internal fun buildPreviewComposition(
                             clipGain(index)
                         },
                     ),
-                    // The filter and the adjustments (on top of it) go first: they color the
-                    // clip's own frames, not the canvas around them.
-                    listOfNotNull(lutEffect(index)) + adjustEffects(index) + listOfNotNull(
+                    // The color (filter, adjustments, vignette and fades in one pass) goes first:
+                    // it colors the clip's own frames, not the canvas around them.
+                    listOfNotNull(
+                        colorEffect(index),
                         presentation,
                         // Always present, idle until a transition gives them a span.
                         ZoomTransition(clipZoom(index), starts[index]),
                         BlurTransition(clipBlur(index), starts[index]),
-                        FadeToBlack(clipFade(index), starts[index]),
                     ),
                 ),
             )
