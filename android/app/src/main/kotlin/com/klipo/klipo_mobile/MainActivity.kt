@@ -25,7 +25,6 @@ import com.klipo.klipo_mobile.bridge.ProjectStorageBridge
 import com.klipo.klipo_mobile.bridge.ThumbnailApi
 import com.klipo.klipo_mobile.bridge.ThumbnailBridge
 import com.klipo.klipo_mobile.bridge.VideoPickerApi
-import com.klipo.klipo_mobile.export.ExportCoordinator
 import com.klipo.klipo_mobile.gallery.GalleryApi
 import com.klipo.klipo_mobile.gallery.GalleryBridge
 import com.klipo.klipo_mobile.picker.MediaPermission
@@ -53,22 +52,25 @@ class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
-        val engine = EngineHolder.get(this)
+        val engine = klipo.engine
+        val coordinator = klipo.exportCoordinator
         val bridge = EngineBridge(
             context = applicationContext,
-            engine = engine,
+            inspector = engine,
+            previews = engine,
+            coordinator = coordinator,
             textures = flutterEngine.renderer,
             events = EngineEventsApi(messenger),
             onExportStarting = ::askForNotifications,
         )
         engineBridge = bridge
-        ExportCoordinator.events = bridge
+        coordinator.events = bridge
         EngineApi.setUp(messenger, bridge)
         MediaProbeApi.setUp(messenger, MediaProbeBridge(engine))
         val thumbnails = ThumbnailBridge(engine)
         thumbnailBridge = thumbnails
         ThumbnailApi.setUp(messenger, thumbnails)
-        FrameStoreApi.setUp(messenger, FrameStoreBridge(engine))
+        FrameStoreApi.setUp(messenger, FrameStoreBridge(engine, engine))
         ProjectStorageApi.setUp(messenger, ProjectStorageBridge(applicationContext))
         VideoPickerApi.setUp(messenger, PickerBridge(mediaPicker))
         MediaPermissionApi.setUp(messenger, MediaPermissionBridge(mediaPermission))
@@ -111,14 +113,6 @@ class MainActivity : FlutterFragmentActivity() {
         val permission = Manifest.permission.POST_NOTIFICATIONS
         if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return
         notificationPermission.launch(permission)
-    }
-
-    // Frees the engine's rebuildable in-memory caches when the system is short of memory.
-    // (Flutter's own caches are cleared from Dart on the same signal.)
-    @Suppress("DEPRECATION")
-    override fun onTrimMemory(level: Int) {
-        super.onTrimMemory(level)
-        if (level >= TRIM_MEMORY_RUNNING_LOW) EngineHolder.get(this).trimMemory()
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
