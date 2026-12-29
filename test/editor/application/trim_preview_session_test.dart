@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:klipo_mobile/editor/application/trim_controller.dart';
+import 'package:klipo_mobile/editor/application/trim_rules.dart';
 import 'package:klipo_mobile/editor/application/trim_preview_session.dart';
 import 'package:klipo_mobile/editor/domain/clip.dart';
 import 'package:klipo_mobile/editor/domain/project.dart';
@@ -24,8 +24,8 @@ void main() {
       (TrimEdge.end, 9000000, 8999000), // dragged outward past the old end
       (TrimEdge.start, 500000, 500000), // dragged outward past the old start
     ]) {
-      final trim = TrimController.begin(project, 'a', edge)!;
-      final begun = session.begin(trim, 0);
+      final trim = TrimRules.begin(project, 'a', edge)!;
+      final begun = session.begin(trim, TimelineUs(0));
       final expanded = begun.plan.items.single;
       expect(expanded.startUs, 0, reason: edge.name);
       expect(expanded.endUs, 10000000, reason: edge.name);
@@ -34,7 +34,7 @@ void main() {
         isFalse,
         reason: '${edge.name}: the expanded item plays at 1x',
       );
-      final draft = TrimController.draftAt(trim, edgeUs);
+      final draft = TrimRules.draftAt(trim, SourceUs(edgeUs));
       expect(
         session.edgeLocation(trim, draft).offsetUs,
         offsetUs,
