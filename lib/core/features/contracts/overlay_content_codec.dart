@@ -1,7 +1,7 @@
 // The private function fields back the erased [encode] and [decode].
 // ignore_for_file: prefer_initializing_formals
 
-import '../../editor/domain/overlay.dart';
+import '../../../../editor/domain/overlay.dart';
 
 /// JSON form of one kind of [OverlayContent] a feature adds (text and
 /// pictures are built into [OverlayCodec]). [type] is the persisted `type`

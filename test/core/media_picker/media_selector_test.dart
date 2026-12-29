@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:klipo_mobile/core/features/feature_registry.dart';
-import 'package:klipo_mobile/core/features/klipo_feature.dart';
+import 'package:klipo_mobile/core/features/ui/feature_registry.dart';
+import 'package:klipo_mobile/core/features/ui/klipo_feature.dart';
 import 'package:klipo_mobile/core/media_picker/media_access.dart';
 import 'package:klipo_mobile/core/media_picker/media_selector.dart';
 import 'package:klipo_mobile/core/media_picker/media_selector_provider.dart';

@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../engine/generated/app_api.g.dart';
+import '../../engine/native_media_access.dart';
 import '../../settings/application/theme_mode_controller.dart';
 
 /// How much of the device's photos and videos the app may read.
@@ -13,25 +13,6 @@ abstract interface class MediaAccessPort {
 
   /// Shows the system dialog and returns the result.
   Future<MediaAccess> request();
-}
-
-class NativeMediaAccess implements MediaAccessPort {
-  NativeMediaAccess([MediaPermissionApi? api])
-    : _api = api ?? MediaPermissionApi();
-
-  final MediaPermissionApi _api;
-
-  @override
-  Future<MediaAccess> status() async => _map(await _api.status());
-
-  @override
-  Future<MediaAccess> request() async => _map(await _api.request());
-
-  static MediaAccess _map(MediaAccessMessage message) => switch (message) {
-    MediaAccessMessage.full => MediaAccess.full,
-    MediaAccessMessage.partial => MediaAccess.partial,
-    MediaAccessMessage.denied => MediaAccess.denied,
-  };
 }
 
 const _askedKey = 'mediaPermissionAsked';
