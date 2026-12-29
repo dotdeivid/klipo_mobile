@@ -80,11 +80,14 @@ android {
 
 // In CI a release is never packaged with the (public) debug key. Checks the task
 // graph, not the requested names: `assemble` or `build` also package the release.
+// R8 check builds (-PreleaseIdSuffix) are allowed: their own id can never replace
+// the store release.
 gradle.taskGraph.whenReady {
     val packagesRelease = allTasks.any {
         (it.name.startsWith("package") || it.name.startsWith("bundle")) && it.name.endsWith("Release")
     }
-    if (System.getenv("CI") == "true" && !keystorePropertiesFile.exists() && packagesRelease) {
+    val r8Check = providers.gradleProperty("releaseIdSuffix").isPresent
+    if (System.getenv("CI") == "true" && !keystorePropertiesFile.exists() && packagesRelease && !r8Check) {
         throw GradleException("android/key.properties not found: CI release builds must not use the debug key")
     }
 }
