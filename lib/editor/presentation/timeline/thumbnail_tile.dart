@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../application/thumbnail_loader.dart';
+import '../../../app/klipo_colors.dart';
 
 /// One frame of the strip. Loads on mount and cancels when scrolled away.
 class ThumbnailTile extends ConsumerStatefulWidget {
@@ -90,11 +91,7 @@ class _ThumbnailTileState extends ConsumerState<ThumbnailTile> {
   Widget build(BuildContext context) {
     final bytes = _bytes;
     if (bytes == null) {
-      return ColoredBox(
-        color: Theme.of(context).brightness == Brightness.dark
-            ? const Color(0xFF3C3F44)
-            : const Color(0xFFC9CBCF),
-      );
+      return ColoredBox(color: KlipoColors.of(context).thumbnailPlaceholder);
     }
     return Image.memory(
       bytes,
