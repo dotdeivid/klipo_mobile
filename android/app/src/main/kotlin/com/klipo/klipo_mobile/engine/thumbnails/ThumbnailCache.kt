@@ -23,15 +23,28 @@ class ThumbnailCache(
     /** Drops the in-memory level; thumbnails are read again from disk. */
     fun clearMemory() = memory.evictAll()
 
+    /** The in-memory level only: never touches the disk, so it is safe where disk IO must be avoided. */
+    fun getFromMemory(key: String): ByteArray? = memory.get(key)
+
     fun get(key: String): ByteArray? {
         memory.get(key)?.let { return it }
-        val file = fileFor(key)
-        val bytes = synchronized(diskLock) {
-            if (file.exists()) runCatching { file.readBytes() }.onFailure { Log.w(TAG, "Cannot read a cached thumbnail", it) }.getOrNull() else null
-        } ?: return null
-        file.setLastModified(System.currentTimeMillis())
+        val base = baseName(key)
+        // Entries written before the extension followed the format are PNGs named .jpg: still read as they are.
+        for (extension in EXTENSIONS) {
+            val file = File(directory, base + extension)
+            val bytes = synchronized(diskLock) {
+                if (file.exists()) runCatching { file.readBytes() }.onFailure { Log.w(TAG, "Cannot read a cached thumbnail", it) }.getOrNull() else null
+            } ?: continue
+            file.setLastModified(System.currentTimeMillis())
+            memory.put(key, bytes)
+            return bytes
+        }
+        return null
+    }
+
+    /** Memory only: lets a concurrent request for the same frame find it without a decode. */
+    fun putMemory(key: String, bytes: ByteArray) {
         memory.put(key, bytes)
-        return bytes
     }
 
     fun put(key: String, bytes: ByteArray) {
@@ -39,9 +52,10 @@ class ThumbnailCache(
         synchronized(diskLock) {
             runCatching {
                 directory.mkdirs()
-                val temp = File(directory, "${fileFor(key).name}.tmp")
+                val target = File(directory, baseName(key) + thumbnailExtension(bytes))
+                val temp = File(directory, "${target.name}.tmp")
                 temp.writeBytes(bytes)
-                temp.renameTo(fileFor(key))
+                temp.renameTo(target)
             }.onFailure { Log.w(TAG, "Cannot write a cached thumbnail", it) }
             if (++writesSinceTrim >= TRIM_EVERY_WRITES) {
                 writesSinceTrim = 0
@@ -63,13 +77,24 @@ class ThumbnailCache(
         }
     }
 
-    private fun fileFor(key: String): File {
+    // The SHA-1 of a key is worked out once: the same few keys are asked again on every scroll.
+    private val names = LruCache<String, String>(NAME_CACHE_ENTRIES)
+
+    private fun baseName(key: String): String = names.get(key) ?: run {
         val digest = MessageDigest.getInstance("SHA-1").digest(key.toByteArray())
-        return File(directory, digest.joinToString("") { "%02x".format(it) } + ".jpg")
+        digest.joinToString("") { "%02x".format(it) }.also { names.put(key, it) }
     }
 
     private companion object {
         const val TAG = "ThumbnailCache"
+        const val NAME_CACHE_ENTRIES = 512
+        val EXTENSIONS = arrayOf(".png", ".jpg")
         const val TRIM_EVERY_WRITES = 50
     }
+}
+
+/** File extension for encoded thumbnail [bytes]: ".png" when they start with the PNG signature, else ".jpg". */
+internal fun thumbnailExtension(bytes: ByteArray): String {
+    val png = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte())
+    return if (bytes.size >= png.size && png.indices.all { bytes[it] == png[it] }) ".png" else ".jpg"
 }
