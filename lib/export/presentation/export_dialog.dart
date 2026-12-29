@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/failure_messages.dart';
-import '../../core/features/feature_registry.dart';
+import '../../core/features/ui/feature_registry.dart';
 import '../../editor/application/editor_controller.dart';
 import '../../settings/application/theme_mode_controller.dart'
     show settingsStoreProvider;

@@ -1,22 +1,24 @@
+import 'package:klipo_mobile/editor/domain/media_time.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/editor/domain/canvas_format.dart';
 import 'package:klipo_mobile/editor/domain/project.dart';
-import 'package:klipo_mobile/engine/engine_ports.dart'
-    show ClipMessage, MediaInfoMessage;
+import 'package:klipo_mobile/editor/application/playback_item.dart';
+import 'package:klipo_mobile/editor/domain/clip_transform.dart';
+import 'package:klipo_mobile/engine/engine_models.dart' show MediaInfo;
 import 'package:klipo_mobile/export/domain/export_resolution.dart';
 
 import '../../helpers/clip_faker.dart';
 
 void main() {
-  MediaInfoMessage info(
+  MediaInfo info(
     String uri,
     int w,
     int h, {
     int rotation = 0,
     bool isImage = false,
-  }) => MediaInfoMessage(
+  }) => MediaInfo(
     uri: uri,
-    durationUs: 1000000,
+    durationUs: SourceUs(1000000),
     width: w,
     height: h,
     rotationDegrees: rotation,
@@ -65,30 +67,19 @@ void main() {
   });
 
   test('exportOutputFor works out the frame the engine writes', () {
-    ClipMessage clip(String uri, {bool isImage = false, double scale = 1}) =>
-        ClipMessage(
-          sourceUri: uri,
-          sourceDurationUs: 1000000,
-          startUs: 0,
-          endUs: 1000000,
-          volume: 1,
-          scale: scale,
-          rotationDegrees: 0,
-          offsetX: 0,
-          offsetY: 0,
-          isImage: isImage,
-          fadeInUs: 0,
-          fadeOutUs: 0,
-          zoomInUs: 0,
-          zoomOutUs: 0,
-          blurInUs: 0,
-          blurOutUs: 0,
-          speed: 1,
-          durationUs: 1000000,
-          maxSpeed: 1,
-          speedSteps: const [],
-          timelineStartUs: 0,
-        );
+    VisualPlaybackItem clip(
+      String uri, {
+      bool isImage = false,
+      double scale = 1,
+    }) => VisualPlaybackItem(
+      sourceUri: uri,
+      sourceDurationUs: SourceUs(1000000),
+      startUs: SourceUs(0),
+      endUs: SourceUs(1000000),
+      timelineStartUs: TimelineUs(0),
+      isImage: isImage,
+      transform: ClipTransform(scale: scale),
+    );
     final infos = {
       'land': info('land', 1920, 1080),
       'phone': info('phone', 1920, 1080, rotation: 90),
@@ -98,7 +89,10 @@ void main() {
     // (clips, canvas w, canvas h, target short side) -> (w, h, pixel ratio);
     // 0 x 0 writes the video as is.
     final cases =
-        <String, (List<ClipMessage>, int, int, int?, (int, int, double))>{
+        <
+          String,
+          (List<VisualPlaybackItem>, int, int, int?, (int, int, double))
+        >{
           'a plain video at its size is written as is': (
             [clip('land')],
             0,
