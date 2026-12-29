@@ -141,7 +141,7 @@ class _ResolutionChooserState extends State<_ResolutionChooser> {
                 'Fotogramas',
                 ExportFrameRate.values,
                 _frameRate,
-                (r) => r.label,
+                _frameRateLabel,
                 (r) {
                   _frameRate = r;
                   _refreshEstimate();
@@ -149,7 +149,7 @@ class _ResolutionChooserState extends State<_ResolutionChooser> {
               ),
               _choices<ExportQuality>('Bitrate', levels, quality, (q) {
                 return bitrates == null
-                    ? q.label
+                    ? _qualityLabel(q)
                     : _mbps(bitrates[q.index]) +
                           (q == ExportQuality.recommended ? ' · original' : '');
               }, (q) => _quality = q),
@@ -228,3 +228,14 @@ class _ResolutionChooserState extends State<_ResolutionChooser> {
     );
   }
 }
+
+String _frameRateLabel(ExportFrameRate rate) => switch (rate) {
+  ExportFrameRate.fps30 => '30 fps',
+  ExportFrameRate.fps60 => '60 fps · original',
+};
+
+String _qualityLabel(ExportQuality quality) => switch (quality) {
+  ExportQuality.low => 'Baja',
+  ExportQuality.recommended => 'Original',
+  ExportQuality.high => 'Alta',
+};
