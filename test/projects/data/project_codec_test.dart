@@ -96,6 +96,22 @@ void main() {
           'color': 0xFFFFFFFF,
           'background': 0xFF000000,
         },
+        // A text saved without a weight is regular; any other is kept.
+        {
+          'id': 'w',
+          'startUs': 0,
+          'durationUs': 1000000,
+          'centerX': 0.5,
+          'centerY': 0.75,
+          'scale': 1.0,
+          'rotationDegrees': 0.0,
+          'type': 'text',
+          'text': 'Bold',
+          'font': 'montserrat',
+          'weight': 'black',
+          'sizeFraction': 0.1,
+          'color': 0xFF000000,
+        },
         {
           'id': 'i',
           'startUs': 500000,

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:klipo_mobile/editor/domain/overlay.dart';
 import 'package:klipo_mobile/features/lyrics/domain/lyrics_content.dart';
 import 'package:klipo_mobile/features/lyrics/domain/lyrics_style.dart';
 import 'package:klipo_mobile/features/lyrics/lyrics_overlay_kind.dart';
@@ -20,17 +21,34 @@ void main() {
       'lrc': '[00:01.00]<00:01.00>Hola <00:01.50>mundo',
       'style': 'wheel',
       'font': 'poppins',
+      'weight': 'black',
       'sizeFraction': 0.05,
       'color': 0xFFFFFFFF,
+      'background': 0xB3000000,
       'songOffsetUs': 2000000,
       'audioId': 'm',
     };
     final overlay = OverlayCodec.decode(json, codecs: codecs);
     final content = overlay.content as LyricsContent;
-    expect((content.style, content.audioId), (LyricsStyle.wheel, 'm'));
+    expect(
+      (content.style, content.weight, content.audioId),
+      (LyricsStyle.wheel, OverlayWeight.black, 'm'),
+    );
     expect(OverlayCodec.encode(overlay, codecs: codecs), json);
     // Without the feature the same data is kept as it is.
     final kept = OverlayCodec.decode(json);
     expect(OverlayCodec.encode(kept), json);
+    // Lyrics saved before the weight existed take their style's.
+    final older = Map.of(json)..remove('weight');
+    for (final (style, weight) in [
+      ('wheel', OverlayWeight.bold),
+      ('block', OverlayWeight.black),
+    ]) {
+      final decoded = OverlayCodec.decode({
+        ...older,
+        'style': style,
+      }, codecs: codecs).content;
+      expect((decoded as LyricsContent).weight, weight, reason: style);
+    }
   });
 }

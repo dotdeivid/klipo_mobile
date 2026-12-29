@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/cache/cache_providers.dart';
+import '../../editor/domain/overlay.dart';
 import '../../overlays/sprite_scene.dart';
 import 'application/lyrics_caches.dart';
 import 'application/lyrics_frame_painter.dart';
@@ -12,15 +13,20 @@ import 'domain/lyrics_content.dart';
 import 'domain/lyrics_style.dart';
 
 /// A short sample of lyrics in [style], looping on a dark square: the same
-/// scene and painter the editor uses, fitted to the space it gets.
+/// scene and painter the editor uses, fitted to the space it gets. In
+/// [font] and [weight] when given, else the style's own.
 class LyricsStylePreview extends ConsumerStatefulWidget {
   const LyricsStylePreview({
     required this.style,
+    this.font,
+    this.weight,
     this.animate = true,
     super.key,
   });
 
   final LyricsStyle style;
+  final OverlayFont? font;
+  final OverlayWeight? weight;
 
   /// Plays the sample; when false it rests on a frame with text, so only
   /// the tiles that matter keep a ticker running.
@@ -46,11 +52,17 @@ class LyricsStylePreview extends ConsumerStatefulWidget {
   };
   static const loopUs = 4500000;
 
-  /// Content in [style] with its usual font (see [LyricsContent.fontFor]).
-  static LyricsContent sample(LyricsStyle style) => LyricsContent(
+  /// Content in [style] with [font] and [weight], or its usual ones (see
+  /// [LyricsContent.fontFor]).
+  static LyricsContent sample(
+    LyricsStyle style, {
+    OverlayFont? font,
+    OverlayWeight? weight,
+  }) => LyricsContent(
     lrc: sampleLrc,
     style: style,
-    font: LyricsContent.fontFor(style),
+    font: font ?? LyricsContent.fontFor(style),
+    weight: weight,
   );
 
   @override
@@ -59,7 +71,12 @@ class LyricsStylePreview extends ConsumerStatefulWidget {
 
 class _LyricsStylePreviewState extends ConsumerState<LyricsStylePreview>
     with SingleTickerProviderStateMixin {
-  late final LyricsContent _content = LyricsStylePreview.sample(widget.style);
+  // A new font or weight is a new preview (see its key where it is built).
+  late final LyricsContent _content = LyricsStylePreview.sample(
+    widget.style,
+    font: widget.font,
+    weight: widget.weight,
+  );
   late final LyricsCaches _caches = LyricsCaches.of(
     ref.read(cacheScopeProvider),
   );

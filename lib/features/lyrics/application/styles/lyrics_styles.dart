@@ -20,9 +20,20 @@ SpriteScene lyricsSceneOf(
   int? fragmentStartUs,
 ) {
   final startUs = _sceneStart(content.lines, fragmentStartUs);
-  final key = (content.lrc, content.style, content.font, startUs);
+  final key = (
+    content.lrc,
+    content.style,
+    content.font,
+    content.weight,
+    startUs,
+  );
   return caches.sceneFor(key, () => _build(caches.layoutOf(content), startUs));
 }
+
+/// The scene of [layout] from [fragmentStartUs], built anew: for a layout
+/// of its own, not the shared one (see [lyricsSceneOf]).
+SpriteScene lyricsSceneFor(LyricsLayout layout, int? fragmentStartUs) =>
+    _build(layout, _sceneStart(layout.content.lines, fragmentStartUs));
 
 /// The start that builds the same scene as [fragmentStartUs]: inside a
 /// sung line, that line's start (the scene only depends on the line);
