@@ -3,12 +3,14 @@ import 'clip_fades.dart';
 import 'clip_speed.dart';
 import 'clip_transform.dart';
 import 'clip_transition.dart';
+import 'media_time.dart';
 import 'speed_curve.dart';
 
 export 'clip_adjust.dart';
 export 'clip_fades.dart';
 export 'clip_speed.dart';
 export 'clip_transition.dart';
+export 'media_time.dart';
 
 part 'audio_clip.dart';
 part 'visual_clip.dart';
@@ -38,13 +40,13 @@ sealed class Clip {
     required this.sourceDurationUs,
     required this.startUs,
     required this.endUs,
-    this.limitStartUs = 0,
-    int? limitEndUs,
+    this.limitStartUs = SourceUs.zero,
+    SourceUs? limitEndUs,
     this.volume = 1,
     this.fades = ClipFades.none,
     this.speed = ClipSpeed.none,
   }) : limitEndUs = limitEndUs ?? sourceDurationUs {
-    if (limitStartUs < 0 ||
+    if (limitStartUs.isNegative ||
         startUs < limitStartUs ||
         startUs >= endUs ||
         endUs > this.limitEndUs ||
@@ -64,32 +66,29 @@ sealed class Clip {
 
   final String id;
   final String sourceUri;
-  final int sourceDurationUs;
-  final int startUs;
-  final int endUs;
-  final int limitStartUs;
-  final int limitEndUs;
+  final SourceUs sourceDurationUs;
+  final SourceUs startUs;
+  final SourceUs endUs;
+  final SourceUs limitStartUs;
+  final SourceUs limitEndUs;
   final double volume;
   final ClipFades fades;
   final ClipSpeed speed;
 
-  /// Whether this is a still picture (only a [VisualClip] can be one).
-  bool get isImage;
-
   /// Length of the range of the source.
-  int get sourceSpanUs => endUs - startUs;
+  SourceUs get sourceSpanUs => endUs - startUs;
 
   /// Length on the timeline, after the [speed].
-  int get durationUs => curve.durationUs;
+  TimelineUs get durationUs => curve.duration;
 
   /// How the speed varies along the clip.
   late final SpeedCurve curve = speed.curveFor(sourceSpanUs);
 
   /// Source time, from [startUs], covered by [timelineUs] of this clip.
-  int sourceOffset(int timelineUs) => curve.sourceAt(timelineUs);
+  SourceUs sourceOffset(TimelineUs timeline) => curve.sourceAt(timeline);
 
   /// Timeline time, from the clip's start, taken by [sourceUs] of this clip.
-  int timelineOffset(int sourceUs) => curve.timelineAt(sourceUs);
+  TimelineUs timelineOffset(SourceUs source) => curve.timelineAt(source);
 
   /// Fastest the clip plays anywhere.
   double get fastestSpeed => curve.maxSpeed;
@@ -97,16 +96,16 @@ sealed class Clip {
   /// Source seconds per timeline second on average: [speed] unless ramps
   /// change it. Used to draw source time on the timeline.
   double get averageSpeed =>
-      curve.hasRamps ? sourceSpanUs / durationUs : speed.base;
+      curve.hasRamps ? sourceSpanUs.us / durationUs.us : speed.base;
 
   /// The same kind of clip with the given fields changed; each subtype adds
   /// the fields only it has and narrows the result to its own type.
   Clip copyWith({
     String? id,
-    int? startUs,
-    int? endUs,
-    int? limitStartUs,
-    int? limitEndUs,
+    SourceUs? startUs,
+    SourceUs? endUs,
+    SourceUs? limitStartUs,
+    SourceUs? limitEndUs,
     double? volume,
     ClipFades? fades,
     ClipSpeed? speed,
@@ -116,14 +115,14 @@ sealed class Clip {
   /// shorter clip shortens its ramps and fades in the same proportion. For
   /// the subtypes' `copyWith`.
   ({ClipSpeed speed, ClipFades fades}) fittedTo(
-    int start,
-    int end, {
+    SourceUs start,
+    SourceUs end, {
     ClipSpeed? speed,
     ClipFades? fades,
   }) {
     final newSpeed = (speed ?? this.speed).fitTo(end - start);
     final newFades = (fades ?? this.fades).fitTo(
-      newSpeed.curveFor(end - start).durationUs,
+      newSpeed.curveFor(end - start).duration,
     );
     return (speed: newSpeed, fades: newFades);
   }
@@ -160,14 +159,18 @@ sealed class Clip {
       '$runtimeType($id, $startUs..$endUs of $sourceDurationUs)';
 }
 
+/// A clip's end is not a frame: the last one shown is this far before it.
+/// Used wherever a point "at the end" of a clip must still be a frame of it.
+const lastFrameMargin = SourceUs(1000);
+
 /// Loudest a clip can be made: twice its original volume.
 const maxClipVolume = 2.0;
 
 /// Longest a picture can be stretched.
-const maxImageDurationUs = 3600 * 1000000;
+const maxImageDuration = SourceUs(3600 * 1000000);
 
 /// How long a picture lasts when added.
-const defaultImageDurationUs = 3 * 1000000;
+const defaultImageDuration = SourceUs(3 * 1000000);
 
 int _idCounter = 0;
 
