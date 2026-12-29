@@ -1,7 +1,8 @@
 import '../domain/history.dart';
+import '../domain/media_time.dart';
 import '../domain/project.dart';
 import '../domain/project_edits.dart';
-import 'trim_controller.dart';
+import 'trim_rules.dart';
 
 /// What the editor has selected: a video clip, an audio or an overlay.
 sealed class EditorSelection {
@@ -29,26 +30,33 @@ class OverlaySelection extends EditorSelection {
   const OverlaySelection(super.id);
 }
 
-class EditorState {
-  const EditorState({
-    required this.history,
-    this.draft,
-    this.selection,
-    this.trim,
-    this.focusUs,
-  });
+/// The editor's state: the project's [history] and the [selection], either
+/// at rest ([EditorIdle]) or while a trim handle is dragged ([EditorTrimming]),
+/// where the edited project is a draft not yet in the history. A draft exists
+/// exactly while a trim does, so the two can never disagree.
+sealed class EditorState {
+  const EditorState._({required this.history, this.selection});
+
+  /// At rest. [focusUs] is the timeline position the playhead should move to
+  /// after this edit, if any.
+  const factory EditorState({
+    required History<Project> history,
+    EditorSelection? selection,
+    TimelineUs? focusUs,
+  }) = EditorIdle;
 
   final History<Project> history;
-
-  /// Project shown while a trim is in progress, not yet in [history].
-  final Project? draft;
   final EditorSelection? selection;
-  final TrimSession? trim;
+
+  /// The project being edited: the draft while trimming, else the history's
+  /// present.
+  Project get project;
+
+  /// The trim in progress, or null.
+  TrimSession? get trim => null;
 
   /// Timeline position the playhead should move to after this edit, if any.
-  final int? focusUs;
-
-  Project get project => draft ?? history.present;
+  TimelineUs? get focusUs => null;
 
   bool get canUndo => trim == null && history.canUndo;
 
@@ -76,4 +84,36 @@ class EditorState {
       trim == null &&
       selection != null &&
       (audioSelected || overlaySelected || project.clips.length > 1);
+}
+
+/// Nothing is being dragged: the project is the history's present.
+class EditorIdle extends EditorState {
+  const EditorIdle({required super.history, super.selection, this.focusUs})
+    : super._();
+
+  @override
+  final TimelineUs? focusUs;
+
+  @override
+  Project get project => history.present;
+}
+
+/// A trim handle is being dragged: [project] is the [draft] it produces, which
+/// the history only gets when the drag ends.
+class EditorTrimming extends EditorState {
+  const EditorTrimming({
+    required super.history,
+    required this.trim,
+    required this.draft,
+    super.selection,
+  }) : super._();
+
+  @override
+  final TrimSession trim;
+
+  /// Project shown while the trim is in progress, not yet in [history].
+  final Project draft;
+
+  @override
+  Project get project => draft;
 }

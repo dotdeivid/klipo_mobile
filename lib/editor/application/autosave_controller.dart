@@ -44,8 +44,16 @@ class AutosaveController {
   Future<void> saveIfChanged() async {
     final id = _projectId;
     final project = present();
-    if (id == null || project.clips.isEmpty) return;
-    if (identical(project, _savedProject)) return;
+    if (id == null || identical(project, _savedProject)) return;
+    // Rule: save whenever the project differs from the saved one, whatever
+    // it holds (audio-only and overlay-only projects count). The one thing
+    // never written is a new project nobody has put anything in yet.
+    final untouchedNew =
+        _savedProject == null &&
+        project.clips.isEmpty &&
+        project.audios.isEmpty &&
+        project.overlays.isEmpty;
+    if (untouchedNew) return;
     await save(id, project);
     // Another project may have been opened while writing.
     if (_projectId == id) _savedProject = project;

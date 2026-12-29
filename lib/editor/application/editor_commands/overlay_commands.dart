@@ -12,8 +12,8 @@ class OverlayCommands extends EditCommands {
   /// step. Null while a trim is in progress.
   String? addOverlay(
     OverlayContent content, {
-    required int startUs,
-    int? durationUs,
+    required TimelineUs startUs,
+    TimelineUs? durationUs,
     OverlayPlacement placement = const OverlayPlacement(),
   }) {
     if (state.trim != null) return null;
@@ -40,6 +40,6 @@ class OverlayCommands extends EditCommands {
 
   /// Moves overlay [id] to start at [startUs] (see
   /// [OverlayEdits.moveOverlay]); it stays selected. One history step.
-  void moveOverlay(String id, int startUs) =>
+  void moveOverlay(String id, TimelineUs startUs) =>
       commitKeepingSelection(state.project.moveOverlay(id, startUs));
 }
