@@ -26,7 +26,7 @@ abstract final class ClipCodec {
     ...ClipFilterCodec.encode(clip.filter),
     ...ClipAdjustCodec.encode(clip.adjust),
     ...ClipTransitionCodec.encode(clip.transition),
-    if (clip.timelineStartUs > 0) 'timelineStartUs': clip.timelineStartUs,
+    if (clip.timelineStartUs != 0) 'timelineStartUs': clip.timelineStartUs,
     'transform': ClipTransformCodec.encode(clip.transform),
   };
 

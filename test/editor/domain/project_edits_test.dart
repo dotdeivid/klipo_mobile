@@ -249,9 +249,25 @@ void main() {
         project.moveAudio('a', 6000000),
         [('b', 3000000), ('a', 6000000), ('c', 9000000)],
       ),
-      'move is clamped to 0 and past the end is free': (
-        project.moveAudio('b', -5).moveAudio('c', 20000000),
-        [('b', 0), ('a', 3000000), ('c', 20000000)],
+      'move past the end is free': (
+        project.moveAudio('c', 20000000),
+        [('a', 0), ('b', 3000000), ('c', 20000000)],
+      ),
+      'move before 0 hangs off the start, pushing what it reaches': (
+        project.moveAudio('b', -1000000),
+        [('b', -1000000), ('a', 2000000), ('c', 8000000)],
+      ),
+      'move before 0 keeps 0.5 s after 0': (
+        project.moveAudio('b', -5000000),
+        [('b', -2500000), ('a', 500000), ('c', 8000000)],
+      ),
+      'shortening a hanging audio keeps 0.5 s after 0': (
+        project.moveAudio('a', -2000000).trimEnd('a', 1500000),
+        [('a', -1000000), ('b', 3000000), ('c', 8000000)],
+      ),
+      'trimming the start of a hanging audio trims from what shows at 0': (
+        project.moveAudio('a', -2000000).trimStart('a', 2500000),
+        [('a', 500000), ('b', 3000000), ('c', 8000000)],
       ),
       'move inside the previous piece goes to its end': (
         project.moveAudio('c', 4000000),
@@ -298,6 +314,11 @@ void main() {
       expect(row(edited), expected, reason: name);
       expect(edited.clips, project.clips, reason: '$name: video intact');
     }
+
+    // Slid back right, a hanging audio plays all of its media again.
+    final back = project.moveAudio('a', -2000000).moveAudio('a', 0);
+    expect(row(back), row(project), reason: 'hanging part recovered');
+    expect(back.audios.first.durationUs, 3000000);
 
     // Trims stop at the neighbours: b ends where c starts.
     final blocked = project.moveAudio('c', 6000000);

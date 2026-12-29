@@ -63,6 +63,27 @@ void main() {
       );
     }
 
+    // A row that lets pieces hang before 0 follows the finger down to its
+    // minimum, and snaps there too.
+    for (final (finger, points, start) in [
+      (500000, <int>[], -500000),
+      (-5000000, <int>[], -1500000),
+      (500000, [-1400000], -1400000),
+    ]) {
+      expect(
+        RowMoveGesture.startAt(
+          fingerUs: finger,
+          grabUs: 1000000,
+          durationUs: 2000000,
+          snapPointsUs: points,
+          radiusUs: 1000000,
+          minStartUs: -1500000,
+        ).startUs,
+        start,
+        reason: 'hanging: finger $finger, points $points',
+      );
+    }
+
     // Feedback fires once per lock: (point, expected) in sequence.
     final g = RowMoveGesture();
     final locks = [

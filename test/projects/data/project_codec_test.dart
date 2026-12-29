@@ -30,7 +30,7 @@ void main() {
       },
     };
     final json = <String, Object?>{
-      'version': 9,
+      'version': 10,
       'id': 'p',
       'updatedAt': '2026-01-02T03:04:05.000Z',
       'canvas': 'portrait9x16',
@@ -62,7 +62,8 @@ void main() {
       'audios': [
         clip(
           id: 'song',
-          extra: {'name': 'song.mp3', 'timelineStartUs': 2000000},
+          // Slid before the start: what hangs before 0 is kept.
+          extra: {'name': 'song.mp3', 'timelineStartUs': -2000000},
         ),
       ],
       'overlays': [
@@ -103,7 +104,7 @@ void main() {
       ..['version'] = 8;
     expect(ProjectCodec.encode(ProjectCodec.decode(old)), json);
     expect(
-      () => ProjectCodec.decode({...json, 'version': 10}),
+      () => ProjectCodec.decode({...json, 'version': 11}),
       throwsFormatException,
     );
 

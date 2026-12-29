@@ -1,3 +1,4 @@
+import '../domain/audio_edits.dart';
 import '../domain/clip.dart';
 import '../domain/clip_transform.dart';
 import '../domain/project.dart';
@@ -60,20 +61,17 @@ class PlaybackPlan {
     final videoEndUs = clips.fold(0, (sum, clip) => sum + clip.durationUs);
     final audioItems = <PlaybackItem>[
       for (final item in _itemsOf(
-        audios,
+        // An audio slid before the start plays only what is after 0.
+        [
+          for (final audio in audios)
+            if (audio.timelineStartUs + audio.durationUs > 0)
+              audioFromZero(audio),
+        ],
         merge: merge,
         volumeOf: _ownVolume,
         placed: true,
       ))
-        if (item.timelineStartUs < videoEndUs)
-          item.timelineStartUs + item.durationUs <= videoEndUs
-              ? item
-              // Cut at the video's end, which keeps nothing of a fade out.
-              : item.cutAt(
-                  item.startUs +
-                      item.sourceOffset(videoEndUs - item.timelineStartUs),
-                  fadeOutUs: 0,
-                ),
+        ?_withinVideo(item, videoEndUs),
     ];
     return PlaybackPlan(items, audioItems);
   }
@@ -97,6 +95,18 @@ class PlaybackPlan {
       );
 
   static double _ownVolume(Clip clip) => clip.volume;
+
+  /// Audio [item] cut at [videoEndUs], which keeps nothing of a fade out;
+  /// null when it starts after it.
+  static PlaybackItem? _withinVideo(PlaybackItem item, int videoEndUs) {
+    final startUs = item.timelineStartUs;
+    if (startUs >= videoEndUs) return null;
+    if (startUs + item.durationUs <= videoEndUs) return item;
+    return item.cutAt(
+      item.startUs + item.sourceOffset(videoEndUs - startUs),
+      fadeOutUs: 0,
+    );
+  }
 
   static bool _sameRange(PlaybackItem a, PlaybackItem b) =>
       a.sourceUri == b.sourceUri &&

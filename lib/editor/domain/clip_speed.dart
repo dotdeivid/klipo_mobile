@@ -97,6 +97,25 @@ class ClipSpeed {
     );
   }
 
+  /// The speed of what is left of a range of [sourceSpanUs] once its first
+  /// [offsetUs] of timeline are cut off: it goes on from the speed the cut
+  /// falls on. A cut inside the ramp in leaves the rest of the ramp, started
+  /// at that speed, so the remaining length does not change.
+  ClipSpeed tailFrom(int offsetUs, int sourceSpanUs) {
+    final curve = curveFor(sourceSpanUs);
+    final cutSpeed = curve.speedAt(offsetUs);
+    final inRampIn = curve.rampInUs > 0 && offsetUs < curve.rampInUs;
+    final inRampOut =
+        curve.rampOutUs > 0 && offsetUs > curve.durationUs - curve.rampOutUs;
+    return copyWith(
+      base: inRampOut ? cutSpeed : curve.bodySpeed,
+      rampInUs: inRampIn ? curve.rampInUs - offsetUs : 0,
+      rampInSpeed: curve.rampInSpeed,
+      rampInStartSpeed: inRampIn ? cutSpeed : 1,
+      rampOutUs: inRampOut ? curve.durationUs - offsetUs : curve.rampOutUs,
+    );
+  }
+
   ClipSpeed copyWith({
     double? base,
     int? rampInUs,

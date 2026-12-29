@@ -83,8 +83,9 @@ class TrimGesture {
       final startUs = audio
           ? project.audioStartUs(audioIndex)
           : project.clipStartUs(project.indexOfClip(clipId));
-      leftPx = startUs * pxPerUs;
-      rightPx = leftPx + clip.durationUs * pxPerUs;
+      rightPx = (startUs + clip.durationUs) * pxPerUs;
+      // An audio slid before 0 shows its start handle at 0.
+      leftPx = math.max(0, startUs) * pxPerUs;
     }
     // The rows are close: vertically, the slop must not reach the other row.
     const rowSlopPx = TimelineMetrics.handleRowSlopPx;

@@ -252,13 +252,15 @@ class TimelineLayout {
     for (final clip in track) {
       // Clips are back to back; audios sit at their own start, with gaps.
       final clipStartUs = timed ? clip.timelineStartUs : runningUs;
+      // An audio slid before the start shows only what plays, from 0.
+      final hiddenUs = math.max(0, -clipStartUs);
       final span = clip.id == trim?.clipId
-          ? _trimmedSpan(clip, clipStartUs * pxPerUs, fromPx, toPx, withTiles)
+          ? _trimmedSpan(clip, clipStartUs, fromPx, toPx, withTiles)
           : _span(
               clip,
-              clip.startUs,
+              clip.startUs + clip.sourceOffset(hiddenUs),
               clip.endUs,
-              clipStartUs * pxPerUs,
+              (clipStartUs + hiddenUs) * pxPerUs,
               fromPx,
               toPx,
               withTiles: withTiles,
@@ -274,13 +276,18 @@ class TimelineLayout {
   /// The dragged clip: its edited range plus, when trimming inward, the
   /// media being removed, drawn where it was.
   ClipSpan _trimmedSpan(
-    Clip base,
-    double baseLeftPx,
+    Clip clip,
+    int clipStartUs,
     double fromPx,
     double toPx,
     bool withTiles,
   ) {
-    final edited = _draft.findClip(base.id)!;
+    final edited = _draft.findClip(clip.id)!;
+    // An audio slid before 0 shows only what is after 0; its start is
+    // trimmed from there (see audioFromZero).
+    final hiddenUs = math.max(0, -clipStartUs);
+    final base = audioFromZero(clip);
+    final baseLeftPx = (clipStartUs + hiddenUs) * pxPerUs;
     switch (trim!.edge) {
       case TrimEdge.start:
         // The right edge stays; the left edge follows the handle.
@@ -303,7 +310,7 @@ class TimelineLayout {
         final toUs = math.max(base.endUs, edited.endUs);
         return _span(
           edited,
-          edited.startUs,
+          edited.startUs + edited.sourceOffset(hiddenUs),
           toUs,
           baseLeftPx,
           fromPx,

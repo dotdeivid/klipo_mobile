@@ -36,7 +36,9 @@ export 'clip_transition.dart';
 /// zooming or blurring (see [ProjectQueries.effectiveFadesAt] and
 /// [ProjectQueries.transitionSpansAt]); the last clip never has one.
 /// [timelineStartUs] is where an audio starts on the timeline; audios sit
-/// anywhere on their row. Video clips play back to back, so it stays 0.
+/// anywhere on their row, even partly before 0 (that part is not played;
+/// edits keep some of it after 0, see [AudioEdits.minStartUs]). Video clips
+/// play back to back, so it stays 0.
 /// Immutable: editing operations always return new instances.
 class Clip {
   Clip({
@@ -60,7 +62,6 @@ class Clip {
     this.timelineStartUs = 0,
   }) : limitEndUs = limitEndUs ?? sourceDurationUs {
     if (limitStartUs < 0 ||
-        timelineStartUs < 0 ||
         startUs < limitStartUs ||
         startUs >= endUs ||
         endUs > this.limitEndUs ||
