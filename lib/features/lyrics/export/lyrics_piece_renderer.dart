@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/hash/stable_hash.dart';
 import '../../../export/application/overlay_png_cache.dart';
 import '../../../export/application/overlay_renderer.dart' show writeOverlayPng;
 import '../application/lyrics_layout.dart';
@@ -41,7 +42,12 @@ Future<String> renderLyricsPiecePng(
   final canvas = ui.Canvas(recorder)..scale(scale);
   layout.paintPiece(canvas, piece);
   // The piece goes in the name as is: hashing it with the rest can collide.
-  final key = Object.hash(layout.content, fontSize).toUnsigned(32);
+  final content = layout.content;
+  final key = stableHash(
+    '${content.lrc}|${content.style.name}|${content.font.name}|'
+    '${content.sizeFraction}|${content.color}|${content.songOffsetUs}|'
+    '${content.audioId}|$fontSize',
+  );
   final name = switch (piece) {
     LyricsPiece.waiting => 'waiting',
     LyricsPiece.cursor => 'cursor',
