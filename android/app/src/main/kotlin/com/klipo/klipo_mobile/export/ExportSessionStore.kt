@@ -1,5 +1,6 @@
 package com.klipo.klipo_mobile.export
 
+import com.klipo.klipo_mobile.engine.EngineErrorCode
 import com.klipo.klipo_mobile.engine.EngineException
 import com.klipo.klipo_mobile.engine.ExportWarning
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,12 +25,25 @@ data class ExportSessionState(
     val index: Int = 0,
     val percent: Int = 0,
     val outcomes: Map<Int, TargetOutcome> = emptyMap(),
+    /** Set when the rest of the batch must be skipped (cancelled or timed out). */
+    val aborted: Boolean = false,
 ) {
     val running: Boolean get() = request != null
+
+    val total: Int get() = request?.targets?.size ?: 0
+
+    /** Whether the output at [index] already ended. */
+    val targetEnded: Boolean get() = index in outcomes
+
+    val savedCount: Int get() = outcomes.values.count { it is TargetOutcome.Saved }
+
+    /** Outputs that failed; a cancellation is not a failure. */
+    val failedCount: Int
+        get() = outcomes.values.count { it is TargetOutcome.Failed && it.error.code != EngineErrorCode.CANCELLED }
 }
 
 /**
- * Holds the state of the export session, safe to update from any thread. The UI reads [state] when it
+ * Holds the state of the export session (the single source of the batch state), safe to update from any thread. The UI reads [state] when it
  * (re)attaches, so it learns the real outcome of every output that ended while it was away.
  */
 class ExportSessionStore {
@@ -55,6 +69,16 @@ class ExportSessionStore {
     /** Records how the output at [index] ended; the first outcome of an index stands. */
     fun record(index: Int, outcome: TargetOutcome) =
         flow.update { if (index in it.outcomes) it else it.copy(outcomes = it.outcomes + (index to outcome)) }
+
+    /** Applies [event] with the [BatchReducer] rules; the step tells what the caller must report. */
+    internal fun apply(event: BatchEvent): BatchStep {
+        var step = BatchStep(flow.value, accepted = false)
+        flow.update { current ->
+            step = BatchReducer.reduce(current, event)
+            step.state
+        }
+        return step
+    }
 
     /** Ends the session; the outcomes stay until the next one starts. */
     fun finish() = flow.update { it.copy(request = null) }
