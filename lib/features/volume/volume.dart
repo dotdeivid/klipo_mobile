@@ -6,7 +6,8 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/features/klipo_feature.dart';
+import '../../editor/domain/clip.dart';
+import '../../core/features/ui/klipo_feature.dart';
 import 'volume_sheet.dart';
 
 final volumeFeature = KlipoFeature(
@@ -22,7 +23,7 @@ final volumeFeature = KlipoFeature(
       label: 'Volumen',
       placements: const {EditorContext.video: 40, EditorContext.audio: 40},
       // Pictures have no sound.
-      visible: (c) => c.clip?.isImage != true,
+      visible: (c) => !isStillImage(c.clip),
       onPressed: (context, ref, c) =>
           showVolumeSheet(context, ref, c.selectedId!),
     ),
