@@ -1,8 +1,5 @@
-import 'dart:math' as math;
-
 import 'audio_edits.dart';
 import 'clip.dart';
-import 'overlay_edits.dart';
 import 'project.dart';
 import 'project_edit_support.dart';
 
@@ -16,10 +13,7 @@ extension ClipTrimEdits on Project {
   /// 0 is trimmed from what shows at 0 (see [audioFromZero]): what hung
   /// before is dropped.
   ///
-  /// For an overlay, [startUs] is a timeline position (see
-  /// [OverlayEdits.trimOverlayStart]).
-  Project trimStart(String clipId, int startUs) {
-    if (isOverlay(clipId)) return trimOverlayStart(clipId, startUs);
+  Project trimStart(String clipId, SourceUs startUs) {
     final slot = locateItem(clipId);
     if (slot == null) return this;
     final audioIndex = slot.isAudio ? slot.index : -1;
@@ -27,15 +21,12 @@ extension ClipTrimEdits on Project {
       final clip = item is AudioClip && audioIndex == 0
           ? audioFromZero(item)
           : item;
-      final maxStartUs = clip.endUs - _minSpanUs(clip);
+      final maxStartUs = clip.endUs - _minSpan(clip);
       var minStartUs = clip.limitStartUs;
       if (clip is AudioClip) {
         // Source time recoverable before the piece bumps into its neighbour.
-        final roomUs = clip.timelineStartUs - _audioFloorUs(audioIndex);
-        minStartUs = math.max(
-          minStartUs,
-          clip.startUs - clip.sourceOffset(roomUs),
-        );
+        final room = clip.timelineStartUs - _audioFloor(audioIndex);
+        minStartUs = minStartUs.max(clip.startUs - clip.sourceOffset(room));
       }
       if (maxStartUs < minStartUs) return item;
       final trimmed = clip.copyWith(
@@ -52,20 +43,17 @@ extension ClipTrimEdits on Project {
 
   /// Moves the end of a clip or audio to [endUs] of its source, up to
   /// [Clip.limitEndUs]. An audio never grows past the next audio's start.
-  /// For an overlay, [endUs] is a timeline position.
-  Project trimEnd(String clipId, int endUs) {
-    if (isOverlay(clipId)) return trimOverlayEnd(clipId, endUs);
+  Project trimEnd(String clipId, SourceUs endUs) {
     final slot = locateItem(clipId);
     if (slot == null) return this;
     final audioIndex = slot.isAudio ? slot.index : -1;
     return replaceItem(clipId, (clip) {
-      final minEndUs = clip.startUs + _minSpanUs(clip);
+      final minEndUs = clip.startUs + _minSpan(clip);
       var maxEndUs = clip.limitEndUs;
-      final ceilingUs = audioIndex < 0 ? null : _audioCeilingUs(audioIndex);
-      if (clip is AudioClip && ceilingUs != null) {
-        maxEndUs = math.min(
-          maxEndUs,
-          clip.startUs + clip.sourceOffset(ceilingUs - clip.timelineStartUs),
+      final ceiling = audioIndex < 0 ? null : _audioCeiling(audioIndex);
+      if (clip is AudioClip && ceiling != null) {
+        maxEndUs = maxEndUs.min(
+          clip.startUs + clip.sourceOffset(ceiling - clip.timelineStartUs),
         );
       }
       if (minEndUs > maxEndUs) return clip;
@@ -76,21 +64,24 @@ extension ClipTrimEdits on Project {
   /// Timeline limits of audio [index] while it is trimmed: it may not start
   /// before the previous audio's end (or 0), nor end after the next one's
   /// start (null when it is the last).
-  ({int floorUs, int? ceilingUs}) audioTrimLimits(int index) =>
-      (floorUs: _audioFloorUs(index), ceilingUs: _audioCeilingUs(index));
+  ({TimelineUs floorUs, TimelineUs? ceilingUs}) audioTrimLimits(int index) =>
+      (floorUs: _audioFloor(index), ceilingUs: _audioCeiling(index));
 
-  int _audioFloorUs(int index) => index == 0
-      ? 0
+  TimelineUs _audioFloor(int index) => index == 0
+      ? TimelineUs.zero
       : audios[index - 1].timelineStartUs + audios[index - 1].durationUs;
 
-  int? _audioCeilingUs(int index) =>
+  TimelineUs? _audioCeiling(int index) =>
       index == audios.length - 1 ? null : audios[index + 1].timelineStartUs;
 
   /// Cuts the clip under [positionUs] in two clips of the same source. The
   /// left part keeps the clip's id. Each part can later be trimmed back only
   /// up to the cut, never into the other part's media. Does nothing on a cut, at the ends, or
   /// when a part would be shorter than [minClipDurationUs].
-  Project splitAt(int positionUs, {String Function() newId = newClipId}) {
+  Project splitAt(
+    TimelineUs positionUs, {
+    String Function() newId = newClipId,
+  }) {
     final location = locate(positionUs);
     final cut = location == null
         ? null
@@ -123,7 +114,10 @@ extension ClipTrimEdits on Project {
 
   /// Like [splitAt], for the audio under [positionUs]. The second part
   /// starts on the timeline where the first ends.
-  Project splitAudioAt(int positionUs, {String Function() newId = newClipId}) {
+  Project splitAudioAt(
+    TimelineUs positionUs, {
+    String Function() newId = newClipId,
+  }) {
     final location = locateAudio(positionUs);
     if (location == null) return this;
     final audio = audios[location.clipIndex];
@@ -154,17 +148,16 @@ extension ClipTrimEdits on Project {
 
 /// Shortest range of its source [clip] may keep: [minClipDurationUs] both
 /// on the timeline and in the source, so any later speed keeps it playable.
-int _minSpanUs(Clip clip) => math.max(
-  minClipDurationUs,
+SourceUs _minSpan(Clip clip) => minClipSource.max(
   clip.fastestSpeed == 1
-      ? minClipDurationUs
-      : (minClipDurationUs * clip.fastestSpeed).round(),
+      ? minClipSource
+      : SourceUs((minClipDurationUs * clip.fastestSpeed).round()),
 );
 
 /// How a clip splits in two at a cut: the source time of the cut and the
 /// fades and speed of each part.
 typedef _Cut = ({
-  int cutUs,
+  SourceUs cutUs,
   ClipFades firstFades,
   ClipSpeed firstSpeed,
   ClipFades secondFades,
@@ -174,12 +167,13 @@ typedef _Cut = ({
 /// The cut of [clip] at [location], or null when it does not apply (see
 /// [ProjectEdits.splitAt]).
 _Cut? _cutOf(Clip clip, ClipLocation location) {
-  final offsetUs = location.offsetUs;
-  final cutUs = clip.startUs + clip.sourceOffset(offsetUs);
-  if (offsetUs < minClipDurationUs ||
-      clip.durationUs - offsetUs < minClipDurationUs ||
-      cutUs - clip.startUs < minClipDurationUs ||
-      clip.endUs - cutUs < minClipDurationUs) {
+  final offset = location.offsetUs;
+  final offsetUs = offset.us;
+  var cutUs = clip.startUs + clip.sourceOffset(offset);
+  if (offset < minClipTimeline ||
+      clip.durationUs - offset < minClipTimeline ||
+      cutUs - clip.startUs < minClipSource ||
+      clip.endUs - cutUs < minClipSource) {
     return null;
   }
   // Both parts follow the clip's speed curve: the first ends at the speed
@@ -189,20 +183,50 @@ _Cut? _cutOf(Clip clip, ClipLocation location) {
   final curve = clip.curve;
   final cutSpeed = curve.speedAt(offsetUs);
   final inRampIn = curve.rampInUs > 0 && offsetUs < curve.rampInUs;
-  final outStartUs = clip.durationUs - curve.rampOutUs;
+  final outStartUs = clip.durationUs.us - curve.rampOutUs;
   final inRampOut = curve.rampOutUs > 0 && offsetUs > outStartUs;
+  final firstSpeed = clip.speed.copyWith(
+    rampInUs: inRampIn ? offsetUs : curve.rampInUs,
+    rampInSpeed: inRampIn ? cutSpeed : curve.rampInSpeed,
+    rampOutUs: inRampOut ? offsetUs - outStartUs : 0,
+    rampOutSpeed: inRampOut ? cutSpeed : 1,
+  );
+  final secondSpeed = clip.speed.tailFrom(offset, clip.endUs - clip.startUs);
+  // Each part's duration is rounded on its own, so the halves may not add up
+  // to the clip's. Move the cut a few source microseconds (imperceptible) to
+  // the nearest point where the parts last exactly [offsetUs] and the rest;
+  // if none exists, the sum stays within 1 us.
+  final wantSecond = clip.durationUs - offset;
+  bool exact(SourceUs cut) =>
+      cut - clip.startUs >= minClipSource &&
+      clip.endUs - cut >= minClipSource &&
+      _durationOf(firstSpeed, cut - clip.startUs) == offset &&
+      _durationOf(secondSpeed, clip.endUs - cut) == wantSecond;
+  final reach = clip.fastestSpeed.ceil() + 1;
+  search:
+  for (var shift = 0; shift <= reach; shift++) {
+    for (final candidate in [
+      cutUs + SourceUs(shift),
+      cutUs - SourceUs(shift),
+    ]) {
+      if (exact(candidate)) {
+        cutUs = candidate;
+        break search;
+      }
+    }
+  }
   // A picture's pieces can still be stretched freely. The fade in stays at
   // the start and the fade out at the end.
   return (
     cutUs: cutUs,
     firstFades: clip.fades.copyWith(outUs: 0),
-    firstSpeed: clip.speed.copyWith(
-      rampInUs: inRampIn ? offsetUs : curve.rampInUs,
-      rampInSpeed: inRampIn ? cutSpeed : curve.rampInSpeed,
-      rampOutUs: inRampOut ? offsetUs - outStartUs : 0,
-      rampOutSpeed: inRampOut ? cutSpeed : 1,
-    ),
+    firstSpeed: firstSpeed,
     secondFades: clip.fades.copyWith(inUs: 0),
-    secondSpeed: clip.speed.tailFrom(offsetUs, clip.endUs - clip.startUs),
+    secondSpeed: secondSpeed,
   );
 }
+
+/// Timeline length of a part of [spanUs] of source at [speed], once its ramps
+/// are fitted to it as a copy does.
+TimelineUs _durationOf(ClipSpeed speed, SourceUs span) =>
+    speed.fitTo(span).curveFor(span).duration;
