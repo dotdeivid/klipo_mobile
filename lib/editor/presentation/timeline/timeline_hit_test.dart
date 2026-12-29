@@ -1,4 +1,4 @@
-import '../../../core/features/klipo_feature.dart' show TimelineRowKind;
+import '../../../core/features/ui/klipo_feature.dart' show TimelineRowKind;
 import '../../domain/project_edits.dart';
 import 'timeline_constants.dart';
 import 'timeline_layout.dart';
@@ -58,11 +58,7 @@ abstract final class TimelineHitTest {
     if (cell != null) {
       final index = x < 0
           ? -1
-          : layout.overlayIndexAt(
-              cell.images,
-              cell.lane,
-              (x / layout.pxPerUs).round(),
-            );
+          : layout.overlayIndexAt(cell.images, cell.lane, layout.timeAtX(x));
       final emptyRow =
           (cell.images ? layout.imageLaneCount : layout.textLaneCount) == 0;
       if (index >= 0) return TapSelect(project.overlays[index].id);
@@ -77,7 +73,7 @@ abstract final class TimelineHitTest {
         y >= TimelineMetrics.stripTop &&
         y <= TimelineMetrics.stripTop + TimelineMetrics.stripHeight;
     final onAudios = layout.onAudioRow(y);
-    final positionUs = (x / layout.pxPerUs).round();
+    final positionUs = layout.timeAtX(x);
     final location = x < 0 || (onStrip && x >= layout.totalWidthPx)
         ? null
         : onStrip

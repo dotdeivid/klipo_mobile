@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../application/audio_levels.dart';
+import '../../domain/media_time.dart';
 
 /// The loudness of an audio drawn as bars rising from the bottom, for source
 /// [fromUs] onwards at [pxPerUs]. Only [visibleFromPx]..[visibleToPx]
@@ -21,7 +22,7 @@ class AudioWaveform extends ConsumerWidget {
   });
 
   final String uri;
-  final int fromUs;
+  final SourceUs fromUs;
   final double pxPerUs;
   final double visibleFromPx;
   final double visibleToPx;
@@ -35,7 +36,7 @@ class AudioWaveform extends ConsumerWidget {
       size: Size.infinite,
       painter: _WaveformPainter(
         levels: levels,
-        fromUs: fromUs,
+        fromUs: fromUs.us,
         pxPerUs: pxPerUs,
         visibleFromPx: visibleFromPx,
         visibleToPx: visibleToPx,
