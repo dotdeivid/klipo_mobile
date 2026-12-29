@@ -6,6 +6,9 @@ import '../../editor/application/playback_controller.dart';
 import '../../editor/domain/clip.dart';
 import '../../editor/domain/project_edits.dart';
 import '../../editor/presentation/widgets/editor_panel.dart';
+import '../../editor/presentation/widgets/live_preview_draft.dart';
+import '../../editor/presentation/widgets/sheet_scaffold.dart';
+import '../../app/spacing.dart';
 
 /// Lets the user adjust the colors of clip [clipId], or of every clip when
 /// null: five sliders, seen live while dragged and committed (one undo step)
@@ -71,19 +74,23 @@ class _AdjustSheet extends ConsumerStatefulWidget {
   ConsumerState<_AdjustSheet> createState() => _AdjustSheetState();
 }
 
-class _AdjustSheetState extends ConsumerState<_AdjustSheet> {
-  /// Shown while a slider is dragged; committed when the finger lifts.
-  ClipAdjust? _dragging;
-
+class _AdjustSheetState extends ConsumerState<_AdjustSheet>
+    with LivePreviewDraft<_AdjustSheet, ClipAdjust> {
   late final PlaybackController _playback = ref.read(playbackProvider.notifier);
 
   @override
-  void dispose() {
-    // Unmounted mid-drag (swipe-dismiss, rotation): the preview was never
-    // committed, so go back to what the project has.
-    if (_dragging != null) _playback.restoreAdjust();
-    super.dispose();
+  void preview(ClipAdjust adjust) {
+    final project = ref.read(editorProvider).project;
+    final clipId = widget.clipId;
+    _playback.previewProject(
+      clipId == null
+          ? project.setAdjustOfAll(adjust)
+          : project.setAdjust(clipId, adjust),
+    );
   }
+
+  @override
+  void restore() => _playback.restorePreview();
 
   @override
   Widget build(BuildContext context) {
@@ -94,62 +101,42 @@ class _AdjustSheetState extends ConsumerState<_AdjustSheet> {
         : {project.findVisual(clipId)?.adjust ?? ClipAdjust.neutral};
     // With every clip, the shared adjustments; clips that differ show none.
     final stored = adjusts.length == 1 ? adjusts.first : ClipAdjust.neutral;
-    final shown = _dragging ?? stored;
+    final shown = draft ?? stored;
     final editor = ref.read(editorProvider.notifier);
 
-    return SafeArea(
-      child: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Text(
-                    clipId == null ? 'Ajustes de todos los clips' : 'Ajustar',
-                    style: Theme.of(context).textTheme.titleMedium,
+    return SheetScaffold(
+      scrollable: true,
+      padding: Spacing.sheetCompact,
+      title: clipId == null ? 'Ajustes de todos los clips' : 'Ajustar',
+      trailing: clipId != null && project.clips.length > 1
+          ? TextButton(
+              onPressed: () => editor.clips.setAdjust(null, stored),
+              child: const Text('Aplicar a todos'),
+            )
+          : null,
+      children: [
+        for (final slot in _slots)
+          _AdjustSlider(
+            slot: slot,
+            value: slot.read(shown),
+            // Seen while dragging; committed when released.
+            onChanged: (value) => update(slot.write(shown, value)),
+            onChangeEnd: (value) => commit(
+              () => editor.clips.setAdjust(clipId, slot.write(shown, value)),
+            ),
+          ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            onPressed: shown.isNeutral
+                ? null
+                : () => commit(
+                    () => editor.clips.setAdjust(clipId, ClipAdjust.neutral),
                   ),
-                  const Spacer(),
-                  if (clipId != null && project.clips.length > 1)
-                    TextButton(
-                      onPressed: () => editor.setAdjust(null, stored),
-                      child: const Text('Aplicar a todos'),
-                    ),
-                ],
-              ),
-              for (final slot in _slots)
-                _AdjustSlider(
-                  slot: slot,
-                  value: slot.read(shown),
-                  onChanged: (value) {
-                    final next = slot.write(shown, value);
-                    setState(() => _dragging = next);
-                    // Seen while dragging; committed when released.
-                    _playback.previewAdjust(clipId, next);
-                  },
-                  onChangeEnd: (value) {
-                    editor.setAdjust(clipId, slot.write(shown, value));
-                    setState(() => _dragging = null);
-                  },
-                ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: shown.isNeutral
-                      ? null
-                      : () {
-                          editor.setAdjust(clipId, ClipAdjust.neutral);
-                          setState(() => _dragging = null);
-                        },
-                  child: const Text('Restablecer'),
-                ),
-              ),
-            ],
+            child: const Text('Restablecer'),
           ),
         ),
-      ),
+      ],
     );
   }
 }
