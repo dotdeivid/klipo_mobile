@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show Rect;
 
 import '../../editor/application/lyrics_frame.dart';
 import '../../editor/application/lyrics_layout.dart';
@@ -21,8 +22,33 @@ Future<List<LyricsLineMessage>> lyricsLineMessages(
   List<Clip> audios,
 ) async {
   final layout = LyricsLayout.of(content);
-  final toTimeline = LyricsClock.of(overlay, content, audios).timelineAt;
+  final clock = LyricsClock.of(overlay, content, audios);
+  final toTimeline = clock.timelineAt;
   final messages = <LyricsLineMessage>[];
+  // The waiting dots, from the overlay's start to the first sung line.
+  final firstUs = LyricsAnimation.firstSungAfter(
+    content.lines,
+    clock.songAt(overlay.startUs),
+  );
+  if (firstUs != null) {
+    final endUs = math.min(overlay.endUs, toTimeline(firstUs));
+    if (endUs > overlay.startUs) {
+      messages.add(
+        LyricsLineMessage(
+          png: await render(content, LyricsFrame.waitingIndex, fontSize),
+          startUs: overlay.startUs,
+          endUs: endUs,
+          units: [
+            LyricsUnitMessage(
+              startUs: overlay.startUs,
+              fadeUs: 0,
+              rects: _flatten(layout.unitRects(LyricsFrame.waitingIndex)[0]),
+            ),
+          ],
+        ),
+      );
+    }
+  }
   for (var i = 0; i < content.lines.length; i++) {
     final line = content.lines[i];
     if (line.text.isEmpty) continue;
@@ -44,14 +70,7 @@ Future<List<LyricsLineMessage>> lyricsLineMessages(
             LyricsUnitMessage(
               startUs: toTimeline(reveals[u].startUs),
               fadeUs: reveals[u].fadeUs,
-              rects: [
-                for (final rect in rects[u]) ...[
-                  rect.left,
-                  rect.top,
-                  rect.right,
-                  rect.bottom,
-                ],
-              ],
+              rects: _flatten(rects[u]),
             ),
         ],
       ),
@@ -59,3 +78,8 @@ Future<List<LyricsLineMessage>> lyricsLineMessages(
   }
   return messages;
 }
+
+/// Left, top, right, bottom of each of [rects], in a row.
+List<double> _flatten(List<Rect> rects) => [
+  for (final rect in rects) ...[rect.left, rect.top, rect.right, rect.bottom],
+];

@@ -168,7 +168,7 @@ Future<bool> _confirmContentCut(BuildContext context) async =>
           'Hay fragmentos de recursos fuera de la línea de tiempo',
         ),
         content: const Text(
-          'Los audios, textos o imágenes que pasan el final del video no '
+          'Los elementos fuera de la línea de tiempo no '
           'saldrán en el resultado final al exportar.',
         ),
         actions: [

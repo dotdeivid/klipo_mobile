@@ -27,7 +27,10 @@ void main() {
         1050000,
         frame(0, word, [0.5, 0, 0]),
       ),
-      'otherwise over 0.15 s': (1575000, frame(0, word, [1, 1, 0.5])),
+      'otherwise by its length: "tres" over 0.16 s': (
+        1580000,
+        frame(0, word, [1, 1, 0.5]),
+      ),
       'settled until the line ends': (2900000, frame(0, word, [1, 1, 1])),
       'a line without word times is revealed whole': (
         3075000,
@@ -39,6 +42,24 @@ void main() {
         in cases.entries) {
       expect(LyricsAnimation.at(content, songUs), expected, reason: name);
     }
+    expect(
+      [
+        for (final songUs in [400000, 900000, 1000000, 3500000])
+          LyricsAnimation.at(content, songUs, fragmentStartUs: 500000),
+      ],
+      [
+        null,
+        const LyricsFrame.waiting(),
+        frame(0, word, [0, 0, 0]),
+        frame(1, whole, [1]),
+      ],
+      reason: 'dots from the fragment start until the first line only',
+    );
+    expect(
+      LyricsAnimation.at(content, 6000000, fragmentStartUs: 5500000),
+      isNull,
+      reason: 'no dots when no line is sung after the fragment start',
+    );
     expect(
       LyricsAnimation.at(content, 2900000)!.settled,
       isTrue,
