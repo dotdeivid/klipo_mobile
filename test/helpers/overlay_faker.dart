@@ -1,3 +1,4 @@
+import 'package:klipo_mobile/editor/domain/media_time.dart';
 import 'package:klipo_mobile/editor/domain/overlay.dart';
 
 int _overlayCount = 0;
@@ -14,8 +15,8 @@ Overlay fakeOverlay({
   return Overlay(
     id: id ?? 'overlay-$n',
     content: content ?? TextContent(text: 'Hello $n'),
-    startUs: startUs,
-    durationUs: durationUs,
+    startUs: TimelineUs(startUs),
+    durationUs: TimelineUs(durationUs),
     placement: placement,
   );
 }
@@ -28,8 +29,8 @@ class FakeSyncedContent extends OverlayContent {
   final int songOffsetUs;
 
   @override
-  FakeSyncedContent advancedBy(int deltaUs) =>
-      FakeSyncedContent(songOffsetUs + deltaUs);
+  FakeSyncedContent advancedBy(TimelineUs delta) =>
+      FakeSyncedContent(songOffsetUs + delta.us);
 
   @override
   bool operator ==(Object other) =>

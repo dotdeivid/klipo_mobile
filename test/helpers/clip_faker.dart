@@ -16,9 +16,11 @@ VisualClip fakeClip({
   return VisualClip(
     id: id ?? 'clip-$n',
     sourceUri: sourceUri ?? 'content://media/video/$n',
-    sourceDurationUs: isImage ? maxImageDurationUs : sourceDurationUs,
-    startUs: startUs,
-    endUs: endUs ?? (isImage ? defaultImageDurationUs : sourceDurationUs),
+    sourceDurationUs: isImage ? maxImageDuration : SourceUs(sourceDurationUs),
+    startUs: SourceUs(startUs),
+    endUs: endUs != null
+        ? SourceUs(endUs)
+        : (isImage ? defaultImageDuration : SourceUs(sourceDurationUs)),
     isImage: isImage,
   );
 }
@@ -38,10 +40,10 @@ AudioClip fakeAudio({
   return AudioClip(
     id: id ?? 'audio-$n',
     sourceUri: sourceUri ?? 'content://media/audio/$n',
-    sourceDurationUs: sourceDurationUs,
-    startUs: startUs,
-    endUs: endUs ?? sourceDurationUs,
+    sourceDurationUs: SourceUs(sourceDurationUs),
+    startUs: SourceUs(startUs),
+    endUs: SourceUs(endUs ?? sourceDurationUs),
     name: name,
-    timelineStartUs: timelineStartUs,
+    timelineStartUs: TimelineUs(timelineStartUs),
   );
 }
