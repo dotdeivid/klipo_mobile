@@ -1,3 +1,4 @@
+import 'audio_edits.dart';
 import 'clip.dart';
 import 'project.dart';
 import 'project_queries.dart';
@@ -15,8 +16,25 @@ extension ProjectEditSupport on Project {
     if (slot == null) return this;
     final edited = replaceItemIn(slot.track, slot.index, edit);
     if (edited == null) return this;
-    return slot.isAudio ? copyWith(audios: edited) : copyWith(clips: edited);
+    return slot.isAudio
+        ? copyWith(audios: keepAudiosVisible(edited))
+        : copyWith(clips: edited);
   }
+}
+
+/// [audios] with the first one moved right if an edit that shortened it
+/// (speed, trim, split) left less of it after 0 than
+/// [AudioEdits.minStartUs] allows; the audios it then reaches move along.
+List<Clip> keepAudiosVisible(List<Clip> audios) {
+  if (audios.isEmpty) return audios;
+  final first = audios.first;
+  final minStartUs = AudioEdits.minStartUs(first.durationUs);
+  if (first.timelineStartUs >= minStartUs) return audios;
+  return placeAudio(
+    audios.skip(1).toList(),
+    first.copyWith(timelineStartUs: minStartUs),
+    relocate: false,
+  );
 }
 
 /// [track] with the item at [index] edited, or null when nothing changes.

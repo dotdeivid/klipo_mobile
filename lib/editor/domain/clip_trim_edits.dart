@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'audio_edits.dart';
 import 'clip.dart';
 import 'overlay_edits.dart';
 import 'project.dart';
@@ -11,7 +12,9 @@ extension ClipTrimEdits on Project {
   /// recovers trimmed media down to the clip's [Clip.limitStartUs].
   ///
   /// An audio keeps its right end in place: its timeline start moves with the
-  /// trim, never before the previous audio's end nor 0.
+  /// trim, never before the previous audio's end nor 0. An audio slid before
+  /// 0 is trimmed from what shows at 0 (see [audioFromZero]): what hung
+  /// before is dropped.
   ///
   /// For an overlay, [startUs] is a timeline position (see
   /// [OverlayEdits.trimOverlayStart]).
@@ -20,7 +23,8 @@ extension ClipTrimEdits on Project {
     final slot = locateItem(clipId);
     if (slot == null) return this;
     final audioIndex = slot.isAudio ? slot.index : -1;
-    return replaceItem(clipId, (clip) {
+    return replaceItem(clipId, (item) {
+      final clip = audioIndex == 0 ? audioFromZero(item) : item;
       final maxStartUs = clip.endUs - _minSpanUs(clip);
       var minStartUs = clip.limitStartUs;
       if (audioIndex >= 0) {
@@ -31,7 +35,7 @@ extension ClipTrimEdits on Project {
           clip.startUs - clip.sourceOffset(roomUs),
         );
       }
-      if (maxStartUs < minStartUs) return clip;
+      if (maxStartUs < minStartUs) return item;
       final trimmed = clip.copyWith(
         startUs: startUs.clamp(minStartUs, maxStartUs),
       );
@@ -97,7 +101,7 @@ extension ClipTrimEdits on Project {
       newId,
       timed: true,
     );
-    return split == null ? this : copyWith(audios: split);
+    return split == null ? this : copyWith(audios: keepAudiosVisible(split));
   }
 }
 
@@ -161,13 +165,7 @@ List<Clip>? _splitTrack(
       startUs: cutUs,
       limitStartUs: clip.isImage ? null : cutUs,
       fades: clip.fades.copyWith(inUs: 0),
-      speed: clip.speed.copyWith(
-        base: inRampOut ? cutSpeed : curve.bodySpeed,
-        rampInUs: inRampIn ? curve.rampInUs - offsetUs : 0,
-        rampInSpeed: curve.rampInSpeed,
-        rampInStartSpeed: inRampIn ? cutSpeed : 1,
-        rampOutUs: inRampOut ? clip.durationUs - offsetUs : curve.rampOutUs,
-      ),
+      speed: clip.speed.tailFrom(offsetUs, clip.endUs - clip.startUs),
       timelineStartUs: timed ? clip.timelineStartUs + offsetUs : null,
     ),
     ...track.skip(location.clipIndex + 1),

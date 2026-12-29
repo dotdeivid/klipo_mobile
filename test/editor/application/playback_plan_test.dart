@@ -118,7 +118,7 @@ void main() {
     );
   });
 
-  test('audios play from the start and are cut at the video end', () {
+  test('audios are cut to the video: before 0 and at its end', () {
     // Video: 10 s. Audios: m 6 s, n 6 s (passes the end), o 3 s (after it).
     final project = Project([fakeClip(id: 'v')]).appendAudios([
       fakeClip(id: 'm', sourceUri: 'content://m', sourceDurationUs: 6000000),
@@ -133,6 +133,22 @@ void main() {
         ('content://m', 0, 6000000),
         ('content://n', 0, 4000000),
       ]);
+    }
+    // m slid 2 s before the start plays from 0, from 2 s of its file.
+    final hanging = project.moveAudio('m', -2000000);
+    for (final plan in [
+      PlaybackPlan.of(hanging),
+      PlaybackPlan.forExport(hanging),
+    ]) {
+      expect(
+        plan.audioItems.map(
+          (i) => (i.sourceUri, i.timelineStartUs, i.startUs, i.endUs),
+        ),
+        [
+          ('content://m', 0, 2000000, 6000000),
+          ('content://n', 6000000, 0, 4000000),
+        ],
+      );
     }
     final base = PlaybackPlan.of(project);
     expect(

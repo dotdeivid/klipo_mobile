@@ -30,7 +30,10 @@ class RowMoveFlow {
     required this.rowEdges,
     required this.place,
     required this.commit,
+    this.minStartUs = _fromZero,
   });
+
+  static int _fromZero(int durationUs) => 0;
 
   final RowMoveGesture gesture = RowMoveGesture();
 
@@ -57,6 +60,10 @@ class RowMoveFlow {
 
   /// Applies the drop to the project.
   final void Function(String id, int startUs) commit;
+
+  /// Earliest start of a piece of a given length: 0 unless the row lets
+  /// pieces hang before the start.
+  final int Function(int durationUs) minStartUs;
 }
 
 /// The gesture state machines of the timeline: long-press reorder, audio and
@@ -103,6 +110,7 @@ class TimelineGestureCoordinator {
       },
       commit: (id, startUs) =>
           ref.read(editorProvider.notifier).moveAudio(id, startUs),
+      minStartUs: AudioEdits.minStartUs,
     );
     overlayMove = RowMoveFlow(
       locate: (layout, local, x, fingerUs) {
@@ -370,6 +378,7 @@ class TimelineGestureCoordinator {
         rowEdgesUs: flow.rowEdges(layout.project, id),
       ),
       radiusUs: (TimelineMetrics.rowSnapPx / pxPerUs).round(),
+      minStartUs: flow.minStartUs(gesture.durationUs),
     );
     if (gesture.lockOnto(snapped.snappedToUs)) HapticFeedback.selectionClick();
     final placed = flow.place(layout.project, id, snapped.startUs);
@@ -423,7 +432,9 @@ class TimelineGestureCoordinator {
     final clipId = selectedId()!;
     final project = layout().project;
     final overlay = project.findOverlay(clipId);
-    final clip = overlay == null ? project.findClip(clipId) : null;
+    // An audio slid before 0 is trimmed from what shows at 0.
+    final found = overlay == null ? project.findClip(clipId) : null;
+    final clip = found == null ? null : audioFromZero(found);
     if (overlay == null && clip == null) {
       scroll.gesture = TimelineGesture.none;
       return;
