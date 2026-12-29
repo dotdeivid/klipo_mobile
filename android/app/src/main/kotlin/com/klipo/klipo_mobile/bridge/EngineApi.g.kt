@@ -217,141 +217,6 @@ enum class ExportQualityMessage(val raw: Int) {
   }
 }
 
-/** How much of the device's photos and videos the app may read. */
-enum class MediaAccessMessage(val raw: Int) {
-  /** All of them. */
-  FULL(0),
-  /** Only the ones the user chose (Android 14 partial access). */
-  PARTIAL(1),
-  DENIED(2);
-
-  companion object {
-    private val pigeonValues = values()
-
-    fun ofRaw(raw: Int): MediaAccessMessage? {
-      return pigeonValues.getOrNull(raw)
-    }
-  }
-}
-
-/**
- * Technical description of a source video or picture. Times are in
- * microseconds.
- *
- * Generated class from Pigeon that represents data sent in messages.
- */
-data class MediaInfoMessage (
-  val uri: String,
-  /** 0 for a picture, which lasts as long as the clip made from it. */
-  val durationUs: Long,
-  val width: Long,
-  val height: Long,
-  val rotationDegrees: Long,
-  val hasAudio: Boolean,
-  /** A still picture (photo); its size is already upright. */
-  val isImage: Boolean
-)
- {
-  companion object {
-    fun fromList(pigeonVar_list: List<Any?>): MediaInfoMessage {
-      val uri = pigeonVar_list[0] as String
-      val durationUs = pigeonVar_list[1] as Long
-      val width = pigeonVar_list[2] as Long
-      val height = pigeonVar_list[3] as Long
-      val rotationDegrees = pigeonVar_list[4] as Long
-      val hasAudio = pigeonVar_list[5] as Boolean
-      val isImage = pigeonVar_list[6] as Boolean
-      return MediaInfoMessage(uri, durationUs, width, height, rotationDegrees, hasAudio, isImage)
-    }
-  }
-  fun toList(): List<Any?> {
-    return listOf(
-      uri,
-      durationUs,
-      width,
-      height,
-      rotationDegrees,
-      hasAudio,
-      isImage,
-    )
-  }
-  override fun equals(other: Any?): Boolean {
-    if (other == null || other.javaClass != javaClass) {
-      return false
-    }
-    if (this === other) {
-      return true
-    }
-    val other = other as MediaInfoMessage
-    return EngineApiPigeonUtils.deepEquals(this.uri, other.uri) && EngineApiPigeonUtils.deepEquals(this.durationUs, other.durationUs) && EngineApiPigeonUtils.deepEquals(this.width, other.width) && EngineApiPigeonUtils.deepEquals(this.height, other.height) && EngineApiPigeonUtils.deepEquals(this.rotationDegrees, other.rotationDegrees) && EngineApiPigeonUtils.deepEquals(this.hasAudio, other.hasAudio) && EngineApiPigeonUtils.deepEquals(this.isImage, other.isImage)
-  }
-
-  override fun hashCode(): Int {
-    var result = javaClass.hashCode()
-    result = 31 * result + EngineApiPigeonUtils.deepHash(this.uri)
-    result = 31 * result + EngineApiPigeonUtils.deepHash(this.durationUs)
-    result = 31 * result + EngineApiPigeonUtils.deepHash(this.width)
-    result = 31 * result + EngineApiPigeonUtils.deepHash(this.height)
-    result = 31 * result + EngineApiPigeonUtils.deepHash(this.rotationDegrees)
-    result = 31 * result + EngineApiPigeonUtils.deepHash(this.hasAudio)
-    result = 31 * result + EngineApiPigeonUtils.deepHash(this.isImage)
-    return result
-  }
-  override fun toString(): String {
-    return "MediaInfoMessage(uri=$uri, durationUs=$durationUs, width=$width, height=$height, rotationDegrees=$rotationDegrees, hasAudio=$hasAudio, isImage=$isImage)"
-  }
-}
-
-/**
- * The sound of a file: an audio file or the soundtrack of a video.
- *
- * Generated class from Pigeon that represents data sent in messages.
- */
-data class AudioSourceMessage (
-  val uri: String,
-  /** File name without its extension, to show to the user. */
-  val name: String,
-  val durationUs: Long
-)
- {
-  companion object {
-    fun fromList(pigeonVar_list: List<Any?>): AudioSourceMessage {
-      val uri = pigeonVar_list[0] as String
-      val name = pigeonVar_list[1] as String
-      val durationUs = pigeonVar_list[2] as Long
-      return AudioSourceMessage(uri, name, durationUs)
-    }
-  }
-  fun toList(): List<Any?> {
-    return listOf(
-      uri,
-      name,
-      durationUs,
-    )
-  }
-  override fun equals(other: Any?): Boolean {
-    if (other == null || other.javaClass != javaClass) {
-      return false
-    }
-    if (this === other) {
-      return true
-    }
-    val other = other as AudioSourceMessage
-    return EngineApiPigeonUtils.deepEquals(this.uri, other.uri) && EngineApiPigeonUtils.deepEquals(this.name, other.name) && EngineApiPigeonUtils.deepEquals(this.durationUs, other.durationUs)
-  }
-
-  override fun hashCode(): Int {
-    var result = javaClass.hashCode()
-    result = 31 * result + EngineApiPigeonUtils.deepHash(this.uri)
-    result = 31 * result + EngineApiPigeonUtils.deepHash(this.name)
-    result = 31 * result + EngineApiPigeonUtils.deepHash(this.durationUs)
-    return result
-  }
-  override fun toString(): String {
-    return "AudioSourceMessage(uri=$uri, name=$name, durationUs=$durationUs)"
-  }
-}
-
 /**
  * A piece of a stepped speed curve: from [startUs] of source time (from the
  * start of the clip) the clip plays at [speed], until the next step.
@@ -639,7 +504,7 @@ data class OverlayMessage (
   /**
    * False: [source] is the path of a transparent PNG rendered by Flutter (a
    * text). True: [source] is the content URI of a picture to decode. With
-   * [lyrics] (animated lyrics) [source] is unused.
+   * [scene] (an animated overlay) [source] is unused.
    */
   val isImage: Boolean,
   val startUs: Long,
@@ -653,8 +518,8 @@ data class OverlayMessage (
   val widthFraction: Double,
   val rotationDegrees: Double,
   val source: String,
-  /** The scene of animated lyrics; null for any other overlay. */
-  val lyrics: LyricsSceneMessage? = null
+  /** The scene of an animated overlay; null for any other. */
+  val scene: SpriteSceneMessage? = null
 )
  {
   companion object {
@@ -667,8 +532,8 @@ data class OverlayMessage (
       val widthFraction = pigeonVar_list[5] as Double
       val rotationDegrees = pigeonVar_list[6] as Double
       val source = pigeonVar_list[7] as String
-      val lyrics = pigeonVar_list[8] as LyricsSceneMessage?
-      return OverlayMessage(isImage, startUs, durationUs, centerX, centerY, widthFraction, rotationDegrees, source, lyrics)
+      val scene = pigeonVar_list[8] as SpriteSceneMessage?
+      return OverlayMessage(isImage, startUs, durationUs, centerX, centerY, widthFraction, rotationDegrees, source, scene)
     }
   }
   fun toList(): List<Any?> {
@@ -681,7 +546,7 @@ data class OverlayMessage (
       widthFraction,
       rotationDegrees,
       source,
-      lyrics,
+      scene,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -692,7 +557,7 @@ data class OverlayMessage (
       return true
     }
     val other = other as OverlayMessage
-    return EngineApiPigeonUtils.deepEquals(this.isImage, other.isImage) && EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.durationUs, other.durationUs) && EngineApiPigeonUtils.deepEquals(this.centerX, other.centerX) && EngineApiPigeonUtils.deepEquals(this.centerY, other.centerY) && EngineApiPigeonUtils.deepEquals(this.widthFraction, other.widthFraction) && EngineApiPigeonUtils.deepEquals(this.rotationDegrees, other.rotationDegrees) && EngineApiPigeonUtils.deepEquals(this.source, other.source) && EngineApiPigeonUtils.deepEquals(this.lyrics, other.lyrics)
+    return EngineApiPigeonUtils.deepEquals(this.isImage, other.isImage) && EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.durationUs, other.durationUs) && EngineApiPigeonUtils.deepEquals(this.centerX, other.centerX) && EngineApiPigeonUtils.deepEquals(this.centerY, other.centerY) && EngineApiPigeonUtils.deepEquals(this.widthFraction, other.widthFraction) && EngineApiPigeonUtils.deepEquals(this.rotationDegrees, other.rotationDegrees) && EngineApiPigeonUtils.deepEquals(this.source, other.source) && EngineApiPigeonUtils.deepEquals(this.scene, other.scene)
   }
 
   override fun hashCode(): Int {
@@ -705,35 +570,35 @@ data class OverlayMessage (
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.widthFraction)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.rotationDegrees)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.source)
-    result = 31 * result + EngineApiPigeonUtils.deepHash(this.lyrics)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.scene)
     return result
   }
   override fun toString(): String {
-    return "OverlayMessage(isImage=$isImage, startUs=$startUs, durationUs=$durationUs, centerX=$centerX, centerY=$centerY, widthFraction=$widthFraction, rotationDegrees=$rotationDegrees, source=$source, lyrics=$lyrics)"
+    return "OverlayMessage(isImage=$isImage, startUs=$startUs, durationUs=$durationUs, centerX=$centerX, centerY=$centerY, widthFraction=$widthFraction, rotationDegrees=$rotationDegrees, source=$source, scene=$scene)"
   }
 }
 
 /**
- * Animated lyrics drawn into one bitmap of [width] x [height] pixels (the
- * overlay's box): [pieces] are PNGs of laid out lines, drawn by the
+ * An animated overlay drawn into one bitmap of [width] x [height] pixels (the
+ * overlay's box): [pieces] are PNGs of laid out pieces, drawn by the
  * sprites of the shot shown at each time.
  *
  * Generated class from Pigeon that represents data sent in messages.
  */
-data class LyricsSceneMessage (
+data class SpriteSceneMessage (
   val width: Long,
   val height: Long,
   val pieces: List<String>,
-  val shots: List<LyricsShotMessage>
+  val shots: List<SpriteShotMessage>
 )
  {
   companion object {
-    fun fromList(pigeonVar_list: List<Any?>): LyricsSceneMessage {
+    fun fromList(pigeonVar_list: List<Any?>): SpriteSceneMessage {
       val width = pigeonVar_list[0] as Long
       val height = pigeonVar_list[1] as Long
       val pieces = pigeonVar_list[2] as List<String>
-      val shots = pigeonVar_list[3] as List<LyricsShotMessage>
-      return LyricsSceneMessage(width, height, pieces, shots)
+      val shots = pigeonVar_list[3] as List<SpriteShotMessage>
+      return SpriteSceneMessage(width, height, pieces, shots)
     }
   }
   fun toList(): List<Any?> {
@@ -751,7 +616,7 @@ data class LyricsSceneMessage (
     if (this === other) {
       return true
     }
-    val other = other as LyricsSceneMessage
+    val other = other as SpriteSceneMessage
     return EngineApiPigeonUtils.deepEquals(this.width, other.width) && EngineApiPigeonUtils.deepEquals(this.height, other.height) && EngineApiPigeonUtils.deepEquals(this.pieces, other.pieces) && EngineApiPigeonUtils.deepEquals(this.shots, other.shots)
   }
 
@@ -764,7 +629,7 @@ data class LyricsSceneMessage (
     return result
   }
   override fun toString(): String {
-    return "LyricsSceneMessage(width=$width, height=$height, pieces=$pieces, shots=$shots)"
+    return "SpriteSceneMessage(width=$width, height=$height, pieces=$pieces, shots=$shots)"
   }
 }
 
@@ -774,18 +639,18 @@ data class LyricsSceneMessage (
  *
  * Generated class from Pigeon that represents data sent in messages.
  */
-data class LyricsShotMessage (
+data class SpriteShotMessage (
   val startUs: Long,
   val endUs: Long,
-  val sprites: List<LyricsSpriteMessage>
+  val sprites: List<SpriteMessage>
 )
  {
   companion object {
-    fun fromList(pigeonVar_list: List<Any?>): LyricsShotMessage {
+    fun fromList(pigeonVar_list: List<Any?>): SpriteShotMessage {
       val startUs = pigeonVar_list[0] as Long
       val endUs = pigeonVar_list[1] as Long
-      val sprites = pigeonVar_list[2] as List<LyricsSpriteMessage>
-      return LyricsShotMessage(startUs, endUs, sprites)
+      val sprites = pigeonVar_list[2] as List<SpriteMessage>
+      return SpriteShotMessage(startUs, endUs, sprites)
     }
   }
   fun toList(): List<Any?> {
@@ -802,7 +667,7 @@ data class LyricsShotMessage (
     if (this === other) {
       return true
     }
-    val other = other as LyricsShotMessage
+    val other = other as SpriteShotMessage
     return EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.endUs, other.endUs) && EngineApiPigeonUtils.deepEquals(this.sprites, other.sprites)
   }
 
@@ -814,12 +679,12 @@ data class LyricsShotMessage (
     return result
   }
   override fun toString(): String {
-    return "LyricsShotMessage(startUs=$startUs, endUs=$endUs, sprites=$sprites)"
+    return "SpriteShotMessage(startUs=$startUs, endUs=$endUs, sprites=$sprites)"
   }
 }
 
 /**
- * Piece [piece] (an index into [LyricsSceneMessage.pieces]) drawn at its
+ * Piece [piece] (an index into [SpriteSceneMessage.pieces]) drawn at its
  * own pixel size, only through [clip] when not empty (left, top, right,
  * bottom of each rect as fractions of the piece). Its pose at a time comes
  * from [keyTimes] (timeline) and [keys], six values per key: center x and
@@ -831,7 +696,7 @@ data class LyricsShotMessage (
  *
  * Generated class from Pigeon that represents data sent in messages.
  */
-data class LyricsSpriteMessage (
+data class SpriteMessage (
   val piece: Long,
   val clip: List<Double>,
   val keyTimes: List<Long>,
@@ -842,7 +707,7 @@ data class LyricsSpriteMessage (
 )
  {
   companion object {
-    fun fromList(pigeonVar_list: List<Any?>): LyricsSpriteMessage {
+    fun fromList(pigeonVar_list: List<Any?>): SpriteMessage {
       val piece = pigeonVar_list[0] as Long
       val clip = pigeonVar_list[1] as List<Double>
       val keyTimes = pigeonVar_list[2] as List<Long>
@@ -850,7 +715,7 @@ data class LyricsSpriteMessage (
       val blinkPeriodUs = pigeonVar_list[4] as Long
       val blinkOffUs = pigeonVar_list[5] as Long
       val blinkOriginUs = pigeonVar_list[6] as Long
-      return LyricsSpriteMessage(piece, clip, keyTimes, keys, blinkPeriodUs, blinkOffUs, blinkOriginUs)
+      return SpriteMessage(piece, clip, keyTimes, keys, blinkPeriodUs, blinkOffUs, blinkOriginUs)
     }
   }
   fun toList(): List<Any?> {
@@ -871,7 +736,7 @@ data class LyricsSpriteMessage (
     if (this === other) {
       return true
     }
-    val other = other as LyricsSpriteMessage
+    val other = other as SpriteMessage
     return EngineApiPigeonUtils.deepEquals(this.piece, other.piece) && EngineApiPigeonUtils.deepEquals(this.clip, other.clip) && EngineApiPigeonUtils.deepEquals(this.keyTimes, other.keyTimes) && EngineApiPigeonUtils.deepEquals(this.keys, other.keys) && EngineApiPigeonUtils.deepEquals(this.blinkPeriodUs, other.blinkPeriodUs) && EngineApiPigeonUtils.deepEquals(this.blinkOffUs, other.blinkOffUs) && EngineApiPigeonUtils.deepEquals(this.blinkOriginUs, other.blinkOriginUs)
   }
 
@@ -887,7 +752,7 @@ data class LyricsSpriteMessage (
     return result
   }
   override fun toString(): String {
-    return "LyricsSpriteMessage(piece=$piece, clip=$clip, keyTimes=$keyTimes, keys=$keys, blinkPeriodUs=$blinkPeriodUs, blinkOffUs=$blinkOffUs, blinkOriginUs=$blinkOriginUs)"
+    return "SpriteMessage(piece=$piece, clip=$clip, keyTimes=$keyTimes, keys=$keys, blinkPeriodUs=$blinkPeriodUs, blinkOffUs=$blinkOffUs, blinkOriginUs=$blinkOriginUs)"
   }
 }
 
@@ -1171,6 +1036,66 @@ data class ExportTargetMessage (
 }
 
 /**
+ * How one finished output of an export batch ended.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class ExportOutcomeMessage (
+  /** Position of the output in the batch, from 0. */
+  val index: Long,
+  val saved: Boolean,
+  /** What the export changed, when [saved]. */
+  val warnings: List<ExportWarningMessage>,
+  /** Why it ended without a video, when not [saved]; empty otherwise. */
+  val errorCode: String,
+  val errorMessage: String
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): ExportOutcomeMessage {
+      val index = pigeonVar_list[0] as Long
+      val saved = pigeonVar_list[1] as Boolean
+      val warnings = pigeonVar_list[2] as List<ExportWarningMessage>
+      val errorCode = pigeonVar_list[3] as String
+      val errorMessage = pigeonVar_list[4] as String
+      return ExportOutcomeMessage(index, saved, warnings, errorCode, errorMessage)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      index,
+      saved,
+      warnings,
+      errorCode,
+      errorMessage,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as ExportOutcomeMessage
+    return EngineApiPigeonUtils.deepEquals(this.index, other.index) && EngineApiPigeonUtils.deepEquals(this.saved, other.saved) && EngineApiPigeonUtils.deepEquals(this.warnings, other.warnings) && EngineApiPigeonUtils.deepEquals(this.errorCode, other.errorCode) && EngineApiPigeonUtils.deepEquals(this.errorMessage, other.errorMessage)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.index)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.saved)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.warnings)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.errorCode)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.errorMessage)
+    return result
+  }
+  override fun toString(): String {
+    return "ExportOutcomeMessage(index=$index, saved=$saved, warnings=$warnings, errorCode=$errorCode, errorMessage=$errorMessage)"
+  }
+}
+
+/**
  * The export running in the native service, if any.
  *
  * Generated class from Pigeon that represents data sent in messages.
@@ -1180,7 +1105,12 @@ data class ExportStatusMessage (
   val targets: List<ExportTargetMessage>,
   /** Position of the output being exported, from 0. */
   val index: Long,
-  val percent: Long
+  val percent: Long,
+  /**
+   * How the outputs that already ended did, so a recreated UI learns the
+   * failures it missed.
+   */
+  val outcomes: List<ExportOutcomeMessage>
 )
  {
   companion object {
@@ -1188,7 +1118,8 @@ data class ExportStatusMessage (
       val targets = pigeonVar_list[0] as List<ExportTargetMessage>
       val index = pigeonVar_list[1] as Long
       val percent = pigeonVar_list[2] as Long
-      return ExportStatusMessage(targets, index, percent)
+      val outcomes = pigeonVar_list[3] as List<ExportOutcomeMessage>
+      return ExportStatusMessage(targets, index, percent, outcomes)
     }
   }
   fun toList(): List<Any?> {
@@ -1196,6 +1127,7 @@ data class ExportStatusMessage (
       targets,
       index,
       percent,
+      outcomes,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -1206,7 +1138,7 @@ data class ExportStatusMessage (
       return true
     }
     val other = other as ExportStatusMessage
-    return EngineApiPigeonUtils.deepEquals(this.targets, other.targets) && EngineApiPigeonUtils.deepEquals(this.index, other.index) && EngineApiPigeonUtils.deepEquals(this.percent, other.percent)
+    return EngineApiPigeonUtils.deepEquals(this.targets, other.targets) && EngineApiPigeonUtils.deepEquals(this.index, other.index) && EngineApiPigeonUtils.deepEquals(this.percent, other.percent) && EngineApiPigeonUtils.deepEquals(this.outcomes, other.outcomes)
   }
 
   override fun hashCode(): Int {
@@ -1214,55 +1146,11 @@ data class ExportStatusMessage (
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.targets)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.index)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.percent)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.outcomes)
     return result
   }
   override fun toString(): String {
-    return "ExportStatusMessage(targets=$targets, index=$index, percent=$percent)"
-  }
-}
-
-/**
- * Installed app version.
- *
- * Generated class from Pigeon that represents data sent in messages.
- */
-data class AppVersionMessage (
-  val name: String,
-  val build: Long
-)
- {
-  companion object {
-    fun fromList(pigeonVar_list: List<Any?>): AppVersionMessage {
-      val name = pigeonVar_list[0] as String
-      val build = pigeonVar_list[1] as Long
-      return AppVersionMessage(name, build)
-    }
-  }
-  fun toList(): List<Any?> {
-    return listOf(
-      name,
-      build,
-    )
-  }
-  override fun equals(other: Any?): Boolean {
-    if (other == null || other.javaClass != javaClass) {
-      return false
-    }
-    if (this === other) {
-      return true
-    }
-    val other = other as AppVersionMessage
-    return EngineApiPigeonUtils.deepEquals(this.name, other.name) && EngineApiPigeonUtils.deepEquals(this.build, other.build)
-  }
-
-  override fun hashCode(): Int {
-    var result = javaClass.hashCode()
-    result = 31 * result + EngineApiPigeonUtils.deepHash(this.name)
-    result = 31 * result + EngineApiPigeonUtils.deepHash(this.build)
-    return result
-  }
-  override fun toString(): String {
-    return "AppVersionMessage(name=$name, build=$build)"
+    return "ExportStatusMessage(targets=$targets, index=$index, percent=$percent, outcomes=$outcomes)"
   }
 }
 private open class EngineApiPigeonCodec : StandardMessageCodec() {
@@ -1274,88 +1162,73 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
         }
       }
       130.toByte() -> {
-        (readValue(buffer) as Long?)?.let {
-          MediaAccessMessage.ofRaw(it.toInt())
-        }
-      }
-      131.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          MediaInfoMessage.fromList(it)
-        }
-      }
-      132.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          AudioSourceMessage.fromList(it)
-        }
-      }
-      133.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           SpeedStepMessage.fromList(it)
         }
       }
-      134.toByte() -> {
+      131.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           ClipMessage.fromList(it)
         }
       }
-      135.toByte() -> {
+      132.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           AdjustMessage.fromList(it)
         }
       }
-      136.toByte() -> {
+      133.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           OverlayMessage.fromList(it)
         }
       }
+      134.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          SpriteSceneMessage.fromList(it)
+        }
+      }
+      135.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          SpriteShotMessage.fromList(it)
+        }
+      }
+      136.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          SpriteMessage.fromList(it)
+        }
+      }
       137.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          LyricsSceneMessage.fromList(it)
-        }
-      }
-      138.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          LyricsShotMessage.fromList(it)
-        }
-      }
-      139.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          LyricsSpriteMessage.fromList(it)
-        }
-      }
-      140.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           VideoSizeMessage.fromList(it)
         }
       }
-      141.toByte() -> {
+      138.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           PlaybackStateMessage.fromList(it)
         }
       }
-      142.toByte() -> {
+      139.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           ExportWarningMessage.fromList(it)
         }
       }
-      143.toByte() -> {
+      140.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           ExportResultMessage.fromList(it)
         }
       }
-      144.toByte() -> {
+      141.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           ExportTargetMessage.fromList(it)
         }
       }
-      145.toByte() -> {
+      142.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ExportStatusMessage.fromList(it)
+          ExportOutcomeMessage.fromList(it)
         }
       }
-      146.toByte() -> {
+      143.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          AppVersionMessage.fromList(it)
+          ExportStatusMessage.fromList(it)
         }
       }
       else -> super.readValueOfType(type, buffer)
@@ -1367,72 +1240,60 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
         stream.write(129)
         writeValue(stream, value.raw.toLong())
       }
-      is MediaAccessMessage -> {
-        stream.write(130)
-        writeValue(stream, value.raw.toLong())
-      }
-      is MediaInfoMessage -> {
-        stream.write(131)
-        writeValue(stream, value.toList())
-      }
-      is AudioSourceMessage -> {
-        stream.write(132)
-        writeValue(stream, value.toList())
-      }
       is SpeedStepMessage -> {
-        stream.write(133)
+        stream.write(130)
         writeValue(stream, value.toList())
       }
       is ClipMessage -> {
-        stream.write(134)
+        stream.write(131)
         writeValue(stream, value.toList())
       }
       is AdjustMessage -> {
-        stream.write(135)
+        stream.write(132)
         writeValue(stream, value.toList())
       }
       is OverlayMessage -> {
+        stream.write(133)
+        writeValue(stream, value.toList())
+      }
+      is SpriteSceneMessage -> {
+        stream.write(134)
+        writeValue(stream, value.toList())
+      }
+      is SpriteShotMessage -> {
+        stream.write(135)
+        writeValue(stream, value.toList())
+      }
+      is SpriteMessage -> {
         stream.write(136)
         writeValue(stream, value.toList())
       }
-      is LyricsSceneMessage -> {
+      is VideoSizeMessage -> {
         stream.write(137)
         writeValue(stream, value.toList())
       }
-      is LyricsShotMessage -> {
+      is PlaybackStateMessage -> {
         stream.write(138)
         writeValue(stream, value.toList())
       }
-      is LyricsSpriteMessage -> {
+      is ExportWarningMessage -> {
         stream.write(139)
         writeValue(stream, value.toList())
       }
-      is VideoSizeMessage -> {
+      is ExportResultMessage -> {
         stream.write(140)
         writeValue(stream, value.toList())
       }
-      is PlaybackStateMessage -> {
+      is ExportTargetMessage -> {
         stream.write(141)
         writeValue(stream, value.toList())
       }
-      is ExportWarningMessage -> {
+      is ExportOutcomeMessage -> {
         stream.write(142)
         writeValue(stream, value.toList())
       }
-      is ExportResultMessage -> {
-        stream.write(143)
-        writeValue(stream, value.toList())
-      }
-      is ExportTargetMessage -> {
-        stream.write(144)
-        writeValue(stream, value.toList())
-      }
       is ExportStatusMessage -> {
-        stream.write(145)
-        writeValue(stream, value.toList())
-      }
-      is AppVersionMessage -> {
-        stream.write(146)
+        stream.write(143)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -1442,122 +1303,7 @@ private open class EngineApiPigeonCodec : StandardMessageCodec() {
 
 
 /** Generated interface from Pigeon that represents a handler of messages from Flutter. */
-interface VideoPickerApi {
-  /**
-   * Opens the system gallery picker for one video or photo. Returns the
-   * content:// URI, or null when the user cancels.
-   */
-  suspend fun pickMedia(): String?
-  /**
-   * Opens the system gallery picker allowing several videos and photos, in
-   * the order chosen. Returns an empty list when the user cancels.
-   */
-  suspend fun pickManyMedia(): List<String>
-  /**
-   * Opens the system file picker for audio files and videos (for their
-   * sound), allowing several. Returns an empty list when the user cancels.
-   */
-  suspend fun pickAudios(): List<String>
-  /**
-   * Gives back the lasting read access to every picked file not in [uris]:
-   * Android keeps a limited number of them per app.
-   */
-  fun keepReadAccessOnly(uris: List<String>)
-
-  companion object {
-    /** The codec used by VideoPickerApi. */
-    val codec: MessageCodec<Any?> by lazy {
-      EngineApiPigeonCodec()
-    }
-    /** Sets up an instance of `VideoPickerApi` to handle messages through the `binaryMessenger`. */
-    @JvmOverloads
-    fun setUp(binaryMessenger: BinaryMessenger, api: VideoPickerApi?, messageChannelSuffix: String = "") {
-      val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickMedia$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { _, reply ->
-            CoroutineScope(Dispatchers.Main).launch {
-              val wrapped: List<Any?> = try {
-                listOf(api.pickMedia())
-              } catch (exception: Throwable) {
-                EngineApiPigeonUtils.wrapError(exception)
-              }
-              reply.reply(wrapped)
-            }
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickManyMedia$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { _, reply ->
-            CoroutineScope(Dispatchers.Main).launch {
-              val wrapped: List<Any?> = try {
-                listOf(api.pickManyMedia())
-              } catch (exception: Throwable) {
-                EngineApiPigeonUtils.wrapError(exception)
-              }
-              reply.reply(wrapped)
-            }
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickAudios$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { _, reply ->
-            CoroutineScope(Dispatchers.Main).launch {
-              val wrapped: List<Any?> = try {
-                listOf(api.pickAudios())
-              } catch (exception: Throwable) {
-                EngineApiPigeonUtils.wrapError(exception)
-              }
-              reply.reply(wrapped)
-            }
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.VideoPickerApi.keepReadAccessOnly$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { message, reply ->
-            val args = message as List<Any?>
-            val urisArg = args[0] as List<String>
-            val wrapped: List<Any?> = try {
-              api.keepReadAccessOnly(urisArg)
-              listOf(null)
-            } catch (exception: Throwable) {
-              EngineApiPigeonUtils.wrapError(exception)
-            }
-            reply.reply(wrapped)
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-    }
-  }
-}
-/** Generated interface from Pigeon that represents a handler of messages from Flutter. */
 interface EngineApi {
-  suspend fun probe(uri: String): MediaInfoMessage
-  /**
-   * Reads the sound of [uri] (an audio file or a video). Fails with
-   * `no_audio` when it has none.
-   */
-  suspend fun probeAudio(uri: String): AudioSourceMessage
-  /**
-   * Loudness of the sound of [uri]: one byte (0 silent, 255 loudest peak)
-   * per [stepUs] of the source, from its start.
-   */
-  suspend fun audioLevels(uri: String, stepUs: Long): ByteArray
   /**
    * Estimated video bitrate in bits per second of an export of [clips] at
    * [frameRate] (30 or 60) and the output [pixelRatio], for the low,
@@ -1608,14 +1354,6 @@ interface EngineApi {
    */
   fun setTransitionSpans(zoomInsUs: List<Long>, zoomOutsUs: List<Long>, blurInsUs: List<Long>, blurOutsUs: List<Long>)
   /**
-   * Returns a JPEG thumbnail of the frame at [timeUs] of the source video,
-   * with its short edge at least [minShortEdgePx]. When [exact] is false the
-   * nearest key frame is used (much faster).
-   */
-  suspend fun thumbnail(requestId: Long, uri: String, timeUs: Long, minShortEdgePx: Long, exact: Boolean): ByteArray
-  /** Cancels a pending [thumbnail] request; it then fails with `cancelled`. */
-  fun cancelThumbnail(requestId: Long)
-  /**
    * Exports [clips], with [audios] mixed in, to the gallery in one foreground
    * service session that runs every entry of [targets] one after another.
    * Releases the preview decoders; reload the preview with [setClips] when it
@@ -1636,20 +1374,6 @@ interface EngineApi {
   /** Cancels the export; it then fails with `cancelled`. */
   fun cancelExport()
   fun disposePreview()
-  /** Private directory where projects are saved; created if missing. */
-  fun projectsDirectory(): String
-  /**
-   * Saves the frame of video [uri] at [sourceUs] of its source as a
-   * full-resolution, upright JPEG in the app's private `frames` directory and
-   * returns its file:// URI. The frame is the exact one at that time.
-   */
-  suspend fun extractFrame(uri: String, sourceUs: Long): String
-  /**
-   * Deletes the saved frames whose file:// URI is not in [usedUris] (the
-   * ones no project references). Recent frames are kept: they may belong to
-   * a project not saved yet.
-   */
-  suspend fun deleteUnusedFrames(usedUris: List<String>)
 
   companion object {
     /** The codec used by EngineApi. */
@@ -1660,64 +1384,6 @@ interface EngineApi {
     @JvmOverloads
     fun setUp(binaryMessenger: BinaryMessenger, api: EngineApi?, messageChannelSuffix: String = "") {
       val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.probe$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { message, reply ->
-            val args = message as List<Any?>
-            val uriArg = args[0] as String
-            CoroutineScope(Dispatchers.Main).launch {
-              val wrapped: List<Any?> = try {
-                listOf(api.probe(uriArg))
-              } catch (exception: Throwable) {
-                EngineApiPigeonUtils.wrapError(exception)
-              }
-              reply.reply(wrapped)
-            }
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.probeAudio$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { message, reply ->
-            val args = message as List<Any?>
-            val uriArg = args[0] as String
-            CoroutineScope(Dispatchers.Main).launch {
-              val wrapped: List<Any?> = try {
-                listOf(api.probeAudio(uriArg))
-              } catch (exception: Throwable) {
-                EngineApiPigeonUtils.wrapError(exception)
-              }
-              reply.reply(wrapped)
-            }
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.audioLevels$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { message, reply ->
-            val args = message as List<Any?>
-            val uriArg = args[0] as String
-            val stepUsArg = args[1] as Long
-            CoroutineScope(Dispatchers.Main).launch {
-              val wrapped: List<Any?> = try {
-                listOf(api.audioLevels(uriArg, stepUsArg))
-              } catch (exception: Throwable) {
-                EngineApiPigeonUtils.wrapError(exception)
-              }
-              reply.reply(wrapped)
-            }
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
       run {
         val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.estimateBitrates$separatedMessageChannelSuffix", codec)
         if (api != null) {
@@ -1942,47 +1608,6 @@ interface EngineApi {
         }
       }
       run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.thumbnail$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { message, reply ->
-            val args = message as List<Any?>
-            val requestIdArg = args[0] as Long
-            val uriArg = args[1] as String
-            val timeUsArg = args[2] as Long
-            val minShortEdgePxArg = args[3] as Long
-            val exactArg = args[4] as Boolean
-            CoroutineScope(Dispatchers.Main).launch {
-              val wrapped: List<Any?> = try {
-                listOf(api.thumbnail(requestIdArg, uriArg, timeUsArg, minShortEdgePxArg, exactArg))
-              } catch (exception: Throwable) {
-                EngineApiPigeonUtils.wrapError(exception)
-              }
-              reply.reply(wrapped)
-            }
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.cancelThumbnail$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { message, reply ->
-            val args = message as List<Any?>
-            val requestIdArg = args[0] as Long
-            val wrapped: List<Any?> = try {
-              api.cancelThumbnail(requestIdArg)
-              listOf(null)
-            } catch (exception: Throwable) {
-              EngineApiPigeonUtils.wrapError(exception)
-            }
-            reply.reply(wrapped)
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-      run {
         val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.startExport$separatedMessageChannelSuffix", codec)
         if (api != null) {
           channel.setMessageHandler { message, reply ->
@@ -2045,61 +1670,6 @@ interface EngineApi {
               EngineApiPigeonUtils.wrapError(exception)
             }
             reply.reply(wrapped)
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.projectsDirectory$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { _, reply ->
-            val wrapped: List<Any?> = try {
-              listOf(api.projectsDirectory())
-            } catch (exception: Throwable) {
-              EngineApiPigeonUtils.wrapError(exception)
-            }
-            reply.reply(wrapped)
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.extractFrame$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { message, reply ->
-            val args = message as List<Any?>
-            val uriArg = args[0] as String
-            val sourceUsArg = args[1] as Long
-            CoroutineScope(Dispatchers.Main).launch {
-              val wrapped: List<Any?> = try {
-                listOf(api.extractFrame(uriArg, sourceUsArg))
-              } catch (exception: Throwable) {
-                EngineApiPigeonUtils.wrapError(exception)
-              }
-              reply.reply(wrapped)
-            }
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.EngineApi.deleteUnusedFrames$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { message, reply ->
-            val args = message as List<Any?>
-            val usedUrisArg = args[0] as List<String>
-            CoroutineScope(Dispatchers.Main).launch {
-              val wrapped: List<Any?> = try {
-                api.deleteUnusedFrames(usedUrisArg)
-                listOf(null)
-              } catch (exception: Throwable) {
-                EngineApiPigeonUtils.wrapError(exception)
-              }
-              reply.reply(wrapped)
-            }
           }
         } else {
           channel.setMessageHandler(null)
@@ -2227,135 +1797,6 @@ class EngineEventsApi(private val binaryMessenger: BinaryMessenger, private val 
         } else {
           continuation.resumeWithException(EngineApiPigeonUtils.createConnectionError(channelName))
         } 
-      }
-    }
-  }
-}
-/** Generated interface from Pigeon that represents a handler of messages from Flutter. */
-interface AppSettingsApi {
-  /**
-   * Makes Android use the app's light or dark theme for what it draws
-   * before the app starts, such as the splash screen (Android 12+).
-   */
-  fun setDarkTheme(dark: Boolean)
-  /** Version name and build number of the installed app. */
-  fun appVersion(): AppVersionMessage
-  /** Opens [url] in the browser; does nothing when no app can handle it. */
-  fun openUrl(url: String)
-
-  companion object {
-    /** The codec used by AppSettingsApi. */
-    val codec: MessageCodec<Any?> by lazy {
-      EngineApiPigeonCodec()
-    }
-    /** Sets up an instance of `AppSettingsApi` to handle messages through the `binaryMessenger`. */
-    @JvmOverloads
-    fun setUp(binaryMessenger: BinaryMessenger, api: AppSettingsApi?, messageChannelSuffix: String = "") {
-      val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.AppSettingsApi.setDarkTheme$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { message, reply ->
-            val args = message as List<Any?>
-            val darkArg = args[0] as Boolean
-            val wrapped: List<Any?> = try {
-              api.setDarkTheme(darkArg)
-              listOf(null)
-            } catch (exception: Throwable) {
-              EngineApiPigeonUtils.wrapError(exception)
-            }
-            reply.reply(wrapped)
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.AppSettingsApi.appVersion$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { _, reply ->
-            val wrapped: List<Any?> = try {
-              listOf(api.appVersion())
-            } catch (exception: Throwable) {
-              EngineApiPigeonUtils.wrapError(exception)
-            }
-            reply.reply(wrapped)
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.AppSettingsApi.openUrl$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { message, reply ->
-            val args = message as List<Any?>
-            val urlArg = args[0] as String
-            val wrapped: List<Any?> = try {
-              api.openUrl(urlArg)
-              listOf(null)
-            } catch (exception: Throwable) {
-              EngineApiPigeonUtils.wrapError(exception)
-            }
-            reply.reply(wrapped)
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-    }
-  }
-}
-/** Generated interface from Pigeon that represents a handler of messages from Flutter. */
-interface MediaPermissionApi {
-  /** What the app may read now, without asking. */
-  fun status(): MediaAccessMessage
-  /**
-   * Shows the system permission dialog and returns the result. Returns the
-   * current status without a dialog when Android no longer shows it.
-   */
-  suspend fun request(): MediaAccessMessage
-
-  companion object {
-    /** The codec used by MediaPermissionApi. */
-    val codec: MessageCodec<Any?> by lazy {
-      EngineApiPigeonCodec()
-    }
-    /** Sets up an instance of `MediaPermissionApi` to handle messages through the `binaryMessenger`. */
-    @JvmOverloads
-    fun setUp(binaryMessenger: BinaryMessenger, api: MediaPermissionApi?, messageChannelSuffix: String = "") {
-      val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.MediaPermissionApi.status$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { _, reply ->
-            val wrapped: List<Any?> = try {
-              listOf(api.status())
-            } catch (exception: Throwable) {
-              EngineApiPigeonUtils.wrapError(exception)
-            }
-            reply.reply(wrapped)
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.MediaPermissionApi.request$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { _, reply ->
-            CoroutineScope(Dispatchers.Main).launch {
-              val wrapped: List<Any?> = try {
-                listOf(api.request())
-              } catch (exception: Throwable) {
-                EngineApiPigeonUtils.wrapError(exception)
-              }
-              reply.reply(wrapped)
-            }
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
       }
     }
   }

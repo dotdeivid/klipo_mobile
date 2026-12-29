@@ -82,65 +82,21 @@ internal class Media3Preview(
         onGeometry = geometry::emit,
     )
 
-    /** Whether any clip can be shown by the scrubber while dragging. */
-    private var canScrub = true
-
-    /** Index of each clip in the scrubber's playlist, or -1 for pictures. */
-    private var scrubIndices = IntArray(0)
-
-    /** Whether a drag is in progress. */
-    private var scrubbing = false
-
-    /** Who draws the frames while dragging: videos go to the scrubber, pictures to the composition. */
-    private var producer = ScrubProducer.NONE
-
-    private enum class ScrubProducer { NONE, SCRUBBER, COMPOSITION }
-
-    /** Whether the current drag went over a picture. */
-    private var showedPicture = false
-
-    /** Last position asked for while scrubbing, shown exactly afterwards. */
-    private var scrubTarget: Pair<Int, Long>? = null
+    private val router = ScrubSurfaceRouter(
+        surface,
+        scrubber,
+        timeline,
+        geometry,
+        main,
+        currentSlot = { slot },
+        currentOutputSize = { outputSize },
+    )
 
     /** When the last automatic recovery happened, to avoid retry loops. */
     private var lastRecoveryMs = 0L
 
-    /** Gain of each clip's and audio's sound, read live by its processor. */
-    @Volatile
-    private var gains = Gains(FloatArray(0), FloatArray(0), muted = false)
-
-    /** LUT asset of each clip's filter, read live by its effect on every frame. */
-    @Volatile
-    private var filters: Array<String?> = emptyArray()
-
-    /** Color adjustments of each clip, read live by their effects on every frame. */
-    @Volatile
-    private var adjusts: Array<ColorAdjust> = emptyArray()
-
-    /** Fade in and out of each clip, in microseconds, read live by its fade effect and processor. */
-    @Volatile
-    private var fades = Fades(LongArray(0), LongArray(0))
-
-    /** Zoom and blur of each clip's transitions, read live by their effects on every frame. */
-    @Volatile
-    private var spans = Spans(LongArray(0), LongArray(0), LongArray(0), LongArray(0))
-
-    private class Spans(val zoomIns: LongArray, val zoomOuts: LongArray, val blurIns: LongArray, val blurOuts: LongArray) {
-        fun zoomInUs(index: Int) = zoomIns.getOrElse(index) { 0L }
-        fun zoomOutUs(index: Int) = zoomOuts.getOrElse(index) { 0L }
-        fun blurInUs(index: Int) = blurIns.getOrElse(index) { 0L }
-        fun blurOutUs(index: Int) = blurOuts.getOrElse(index) { 0L }
-    }
-
-    private class Fades(val ins: LongArray, val outs: LongArray) {
-        fun inUs(index: Int) = ins.getOrElse(index) { 0L }
-        fun outUs(index: Int) = outs.getOrElse(index) { 0L }
-    }
-
-    private class Gains(val clips: FloatArray, val audios: FloatArray, val muted: Boolean) {
-        fun clip(index: Int) = if (muted) 0f else clips.getOrElse(index) { 1f }
-        fun audio(index: Int) = audios.getOrElse(index) { 1f }
-    }
+    /** What changes live while playing: gains, filters, adjustments, fades and transition spans. */
+    private val live = LiveEffectStore()
 
     init {
         surface.setLifecycleCallback(this)
@@ -160,35 +116,10 @@ internal class Media3Preview(
             size.height,
             Presentation.LAYOUT_SCALE_TO_FIT,
         )
-        gains = Gains(
-            FloatArray(clips.size) { clips[it].volume },
-            FloatArray(audios.size) { audios[it].volume },
-            gains.muted,
-        )
-        filters = Array(clips.size) { clips[it].lutAsset }
-        adjusts = Array(clips.size) { clips[it].adjust }
-        fades = Fades(
-            LongArray(clips.size) { clips[it].fadeInUs },
-            LongArray(clips.size) { clips[it].fadeOutUs },
-        )
-        spans = Spans(
-            LongArray(clips.size) { clips[it].zoomInUs },
-            LongArray(clips.size) { clips[it].zoomOutUs },
-            LongArray(clips.size) { clips[it].blurInUs },
-            LongArray(clips.size) { clips[it].blurOutUs },
-        )
+        live.load(clips, audios)
         val starts = timelineStarts(clips)
         timeline.starts = starts
-        // The scrubber's player cannot draw pictures on a surface: dragging
-        // over a picture shows the composition instead.
-        val videos = clips.indices.filterNot { clips[it].isImage }
-        scrubIndices = IntArray(clips.size) { -1 }.also { indices ->
-            videos.forEachIndexed { scrubIndex, clipIndex -> indices[clipIndex] = scrubIndex }
-        }
-        canScrub = videos.isNotEmpty()
-        scrubber.setClips(videos.map { clips[it] }, size)
-        // The previous composition, and the surface it held, are replaced.
-        if (producer == ScrubProducer.COMPOSITION) producer = ScrubProducer.NONE
+        router.load(clips, size)
         if (size != outputSize) {
             outputSize = size
             surface.setBufferSize(size.width, size.height)
@@ -198,27 +129,28 @@ internal class Media3Preview(
             audios,
             starts,
             presentation,
-            clipGain = { gains.clip(it) },
-            audioGain = { gains.audio(it) },
-            // Read [spans] on every frame, not once: setTransitionSpans replaces it.
-            clipZoom = { index -> FadeSource(clips[index].durationUs, { spans.zoomInUs(index) }, { spans.zoomOutUs(index) }) },
-            clipBlur = { index -> FadeSource(clips[index].durationUs, { spans.blurInUs(index) }, { spans.blurOutUs(index) }) },
-            clipFade = { index -> FadeSource(clips[index].durationUs, { fades.inUs(index) }, { fades.outUs(index) }) },
-            // Every clip gets a live filter, so choosing one never reloads.
-            lutEffect = { index -> LiveColorLut(context) { filters.getOrNull(index) } },
-            // Same for the adjustments: both read the current array on every frame.
-            adjustEffects = { index ->
-                listOf(
-                    RgbAdjust { adjusts.getOrElse(index) { ColorAdjust.NEUTRAL } },
-                    Vignette { adjusts.getOrNull(index)?.vignette ?: 0 },
+            clipGain = { live.clipGain(it) },
+            audioGain = { live.audioGain(it) },
+            // Read [live] on every frame, not once: setTransitionSpans replaces it.
+            clipZoom = { index -> FadeSource(clips[index].durationUs, { live.zoomInUs(index) }, { live.zoomOutUs(index) }) },
+            clipBlur = { index -> FadeSource(clips[index].durationUs, { live.blurInUs(index) }, { live.blurOutUs(index) }) },
+            clipFade = { index -> FadeSource(clips[index].durationUs, { live.fadeInUs(index) }, { live.fadeOutUs(index) }) },
+            // Every clip gets the live color pass, so a filter, an adjustment or a fade never reloads.
+            colorEffect = { index ->
+                FusedColor(
+                    lut = { live.filter(index) },
+                    adjust = { live.adjust(index) },
+                    fade = FadeSource(clips[index].durationUs, { live.fadeInUs(index) }, { live.fadeOutUs(index) }),
+                    timelineStartUs = starts[index],
+                    context = context,
                 )
             },
         )
         this.composition = composition
         start(composition, timeline.globalMs(clipIndex, positionInClipUs))
-        if (scrubbing) {
+        if (router.scrubbing) {
             // A trim drag plays the clip's whole range in the scrubber too.
-            scrubTo(clipIndex, positionInClipUs)
+            router.scrubTo(clipIndex, positionInClipUs)
         } else {
             geometry.emit(PreviewGeometry.canvasGeometry(size))
         }
@@ -238,8 +170,8 @@ internal class Media3Preview(
     }
 
     override fun seekTo(clipIndex: Int, positionInClipUs: Long) {
-        if (scrubbing) {
-            scrubTo(clipIndex, positionInClipUs)
+        if (router.scrubbing) {
+            router.scrubTo(clipIndex, positionInClipUs)
             return
         }
         val positionMs = timeline.globalMs(clipIndex, positionInClipUs)
@@ -250,104 +182,28 @@ internal class Media3Preview(
         }
     }
 
-    override fun setScrubbing(enabled: Boolean) {
-        if (enabled == scrubbing) return
-        val slot = slot
-        if (enabled) {
-            if (slot == null || outputSize == null || !canScrub) return
-            scrubbing = true
-            scrubTarget = null
-            showedPicture = false
-            // The composition already shows the current frame.
-            producer = ScrubProducer.COMPOSITION
-            val (clipIndex, offsetUs) = timeline.locate(slot.positionMs * 1000)
-            scrubTo(clipIndex, offsetUs)
-        } else {
-            scrubbing = false
-            val fromScrubber = producer == ScrubProducer.SCRUBBER
-            if (fromScrubber) scrubber.end()
-            producer = ScrubProducer.NONE
-            val target = scrubTarget
-            scrubTarget = null
-            val size = outputSize ?: return
-            val output = surface.current()
-            val positionMs = target?.let { timeline.globalMs(it.first, it.second) }
-            val current = slot
-            current?.exec {
-                clearRedrawAnchor()
-                if (positionMs != null) player.seekTo(positionMs)
-                attach(output, size)
-                if (fromScrubber) awaitFirstFrame { geometry.emit(PreviewGeometry.canvasGeometry(size)) }
-                emitState()
-            }
-            if (fromScrubber) {
-                // The composition may not draw a new frame when it stays on the
-                // scrubber's last one: restore its shape anyway.
-                main.postDelayed({
-                    if (!scrubbing && slot === current && outputSize == size) geometry.emit(PreviewGeometry.canvasGeometry(size))
-                }, GEOMETRY_FALLBACK_MS)
-            }
-        }
-    }
-
-    /**
-     * Shows [positionInClipUs] of [clipIndex] while dragging, handing the
-     * surface over when the drag crosses between a video and a picture.
-     */
-    private fun scrubTo(clipIndex: Int, positionInClipUs: Long) {
-        scrubTarget = clipIndex to positionInClipUs
-        val slot = slot ?: return
-        val size = outputSize ?: return
-        val scrubIndex = scrubIndices.getOrElse(clipIndex) { -1 }
-        if (scrubIndex < 0) {
-            showedPicture = true
-            if (producer != ScrubProducer.COMPOSITION) {
-                if (producer == ScrubProducer.SCRUBBER) scrubber.end()
-                producer = ScrubProducer.COMPOSITION
-                val output = surface.current()
-                slot.exec {
-                    attach(output, size)
-                    awaitFirstFrame { geometry.emit(PreviewGeometry.canvasGeometry(size)) }
-                }
-            }
-            val positionMs = timeline.globalMs(clipIndex, positionInClipUs)
-            slot.exec { player.seekTo(positionMs) }
-        } else if (producer == ScrubProducer.COMPOSITION && showedPicture) {
-            // Once a drag showed a picture the composition keeps the rest of
-            // it: handed back to the scrubber, the paused composition is left
-            // on the video's first frame when the drag ends.
-            val positionMs = timeline.globalMs(clipIndex, positionInClipUs)
-            slot.exec { player.seekTo(positionMs) }
-        } else if (producer != ScrubProducer.SCRUBBER) {
-            // The surface takes one producer at a time.
-            if (producer == ScrubProducer.COMPOSITION) slot.detachNow()
-            producer = ScrubProducer.SCRUBBER
-            scrubber.begin(surface.current(), scrubIndex, positionInClipUs)
-        } else {
-            scrubber.seekTo(scrubIndex, positionInClipUs)
-        }
-    }
+    override fun setScrubbing(enabled: Boolean) = router.setScrubbing(enabled)
 
     override fun setVolumes(volumes: List<Float>, audioVolumes: List<Float>, muted: Boolean) {
-        gains = Gains(volumes.toFloatArray(), audioVolumes.toFloatArray(), muted)
+        live.setVolumes(volumes, audioVolumes, muted)
     }
 
     override fun setFilters(lutAssets: List<String?>) {
         // Decoded here, so the GL thread only uploads them.
         lutAssets.forEach { asset -> asset?.let { FilterLuts.bitmap(context, it) } }
-        filters = lutAssets.toTypedArray()
-        scrubber.setFilters(scrubIndices.indices.filter { scrubIndices[it] >= 0 }.map { lutAssets.getOrNull(it) })
+        live.setFilters(lutAssets)
+        scrubber.setFilters(router.mapVideos { lutAssets.getOrNull(it) })
         redrawPaused()
     }
 
     override fun setAdjusts(adjusts: List<ColorAdjust>) {
-        this.adjusts = adjusts.toTypedArray()
-        scrubber.setAdjusts(scrubIndices.indices.filter { scrubIndices[it] >= 0 }.map { adjusts.getOrNull(it) ?: ColorAdjust.NEUTRAL })
+        live.setAdjusts(adjusts)
+        scrubber.setAdjusts(router.mapVideos { adjusts.getOrNull(it) ?: ColorAdjust.NEUTRAL })
         redrawPaused()
     }
 
     override fun setFades(fadeInsUs: List<Long>, fadeOutsUs: List<Long>) {
-        fades = Fades(fadeInsUs.toLongArray(), fadeOutsUs.toLongArray())
+        live.setFades(fadeInsUs, fadeOutsUs)
         redrawPaused()
     }
 
@@ -357,7 +213,7 @@ internal class Media3Preview(
         blurInsUs: List<Long>,
         blurOutsUs: List<Long>,
     ) {
-        spans = Spans(zoomInsUs.toLongArray(), zoomOutsUs.toLongArray(), blurInsUs.toLongArray(), blurOutsUs.toLongArray())
+        live.setTransitionSpans(zoomInsUs, zoomOutsUs, blurInsUs, blurOutsUs)
         redrawPaused()
     }
 
@@ -368,7 +224,7 @@ internal class Media3Preview(
      */
     /** Redraws the paused frame so a change to a live value (filter, adjustment, fade) shows. */
     private fun redrawPaused() {
-        if (!playWhenReady && !scrubbing) slot?.exec { redraw() }
+        if (!playWhenReady && !router.scrubbing) slot?.exec { redraw() }
     }
 
     override fun releaseDecoders() {
@@ -391,17 +247,13 @@ internal class Media3Preview(
 
     override fun onSurfaceAvailable() {
         val current = surface.current()
-        if (scrubbing && producer == ScrubProducer.SCRUBBER) {
-            val (clipIndex, offsetUs) = scrubTarget ?: (0 to 0L)
-            scrubber.begin(current, scrubIndices.getOrElse(clipIndex) { 0 }.coerceAtLeast(0), offsetUs)
-            return
-        }
+        if (router.resumeOnSurface()) return
         val size = outputSize ?: return
         slot?.exec { attach(current, size) }
     }
 
     override fun onSurfaceCleanup() {
-        if (scrubbing && producer == ScrubProducer.SCRUBBER) scrubber.end()
+        router.pauseOnSurfaceLoss()
         slot?.detachNow()
     }
 
@@ -412,7 +264,7 @@ internal class Media3Preview(
         val size = outputSize ?: return
         val output = surface.current()
         val playWhenReady = playWhenReady
-        val attach = !scrubbing
+        val attach = !router.scrubbing
         slot = PreviewSlot(context, previous, timeline, slotHost).apply {
             exec {
                 if (attach) attach(output, size)
@@ -453,8 +305,5 @@ internal class Media3Preview(
 
     private companion object {
         const val RECOVERY_WINDOW_MS = 2000L
-
-        /** Wait for the composition's frame after a drag before restoring its shape. */
-        const val GEOMETRY_FALLBACK_MS = 300L
     }
 }

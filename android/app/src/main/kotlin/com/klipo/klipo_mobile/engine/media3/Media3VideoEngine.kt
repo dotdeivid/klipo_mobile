@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 /** [VideoEngine] backed by Jetpack Media3. */
 class Media3VideoEngine(context: Context) : VideoEngine {
@@ -42,8 +43,8 @@ class Media3VideoEngine(context: Context) : VideoEngine {
 
     private val frameStore = FrameStore(File(appContext.filesDir, "frames"))
 
-    // Voice-over recordings (lib/features/voiceover) are cleaned like freeze frames.
-    private val voiceStore = FrameStore(File(appContext.filesDir, "voice"))
+    // Directories features registered; their files are cleaned like freeze frames.
+    private val privateStores = ConcurrentHashMap<String, FrameStore>()
 
     init {
         backgroundScope.launch { thumbnailCache.trimDisk() }
@@ -127,8 +128,12 @@ class Media3VideoEngine(context: Context) : VideoEngine {
         withContext(Dispatchers.IO) {
             val nowMs = System.currentTimeMillis()
             frameStore.deleteUnused(usedUris, nowMs)
-            voiceStore.deleteUnused(usedUris, nowMs)
+            privateStores.values.forEach { it.deleteUnused(usedUris, nowMs) }
         }
+    }
+
+    override fun registerPrivateDirectory(directory: File) {
+        privateStores.putIfAbsent(directory.absolutePath, FrameStore(directory))
     }
 
     override suspend fun startExport(
@@ -143,8 +148,33 @@ class Media3VideoEngine(context: Context) : VideoEngine {
         val sources = withContext(Dispatchers.IO) {
             clips.map { it.sourceUri }.distinct().associateWith { SourceFormat.read(appContext, it) }
         }
-        val overlayEffects = withContext(Dispatchers.IO) { ExportOverlays.load(appContext, overlays) }
+        val overlayEffects = withContext(Dispatchers.IO) { preparedOverlaysFor(overlays).newOverlays() }
         return Media3ExportJob(appContext, clips, audios, frame, options, overlayEffects, sources, outputPath, listener).also { it.start() }
+    }
+
+    /** The overlays of the running batch, decoded once; keyed by the list the batch's targets share. */
+    private var batchOverlays: Pair<List<EngineOverlay>, PreparedOverlays>? = null
+
+    @Synchronized
+    private fun preparedOverlaysFor(overlays: List<EngineOverlay>): PreparedOverlays {
+        batchOverlays?.let { if (it.first === overlays) return it.second }
+        batchOverlays?.second?.close()
+        return ExportOverlays.prepare(appContext, overlays).also { batchOverlays = overlays to it }
+    }
+
+    @Synchronized
+    override fun endExportBatch() {
+        batchOverlays?.second?.close()
+        batchOverlays = null
+    }
+
+    override fun trimMemory() {
+        // Idle extractors and retrievers close once their running extraction ends.
+        frameGrabber.release()
+        thumbnailCache.clearMemory()
+        MediaProber.clearCaches()
+        SourceFormat.clearCache()
+        FilterLuts.clear()
     }
 
     override fun release() {

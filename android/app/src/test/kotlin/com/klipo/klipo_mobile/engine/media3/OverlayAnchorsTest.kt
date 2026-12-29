@@ -1,7 +1,8 @@
 package com.klipo.klipo_mobile.engine.media3
 
-import com.klipo.klipo_mobile.engine.EngineLyricsScene
+import com.klipo.klipo_mobile.engine.EngineSpriteScene
 import com.klipo.klipo_mobile.engine.EngineOverlay
+import com.klipo.klipo_mobile.engine.EngineOverlayContent
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -65,17 +66,25 @@ class OverlayAnchorsTest {
     }
 
     @Test
-    fun drawRuns_keepsProjectOrderBetweenStillAndLyricsOverlays() {
-        fun overlay(id: String, lyrics: Boolean) = EngineOverlay(
-            isImage = false, startUs = 0, durationUs = 1, centerX = 0.5f, centerY = 0.5f, widthFraction = 1f,
-            rotationDegrees = 0f, source = id,
-            lyrics = if (lyrics) EngineLyricsScene(1, 1, emptyList(), emptyList()) else null,
+    fun drawRuns_keepsProjectOrderBetweenStillAndAnimatedOverlays() {
+        fun overlay(id: String, animated: Boolean) = EngineOverlay(
+            content = if (animated) {
+                EngineOverlayContent.AnimatedScene(EngineSpriteScene(1, 1, listOf(id), emptyList()))
+            } else {
+                EngineOverlayContent.StaticTextPng(id)
+            },
+            startUs = 0, durationUs = 1, centerX = 0.5f, centerY = 0.5f, widthFraction = 1f, rotationDegrees = 0f,
         )
+        fun EngineOverlay.id() = when (val c = content) {
+            is EngineOverlayContent.StaticTextPng -> c.path
+            is EngineOverlayContent.AnimatedScene -> c.scene.pieces.first()
+            is EngineOverlayContent.PictureUri -> c.uri
+        }
         val input = listOf(
-            overlay("pic", false), overlay("title", false), overlay("lyr1", true), overlay("lyr2", true), overlay("caption", false),
+            overlay("pic", false), overlay("title", false), overlay("anim1", true), overlay("anim2", true), overlay("caption", false),
         )
-        val runs = ExportOverlays.drawRuns(input).map { run -> run.map { it.source } }
-        assertEquals(listOf(listOf("pic", "title"), listOf("lyr1", "lyr2"), listOf("caption")), runs)
+        val runs = ExportOverlays.drawRuns(input).map { run -> run.map { it.id() } }
+        assertEquals(listOf(listOf("pic", "title"), listOf("anim1", "anim2"), listOf("caption")), runs)
         assertEquals(emptyList<List<EngineOverlay>>(), ExportOverlays.drawRuns(emptyList()))
     }
 }

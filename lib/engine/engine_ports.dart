@@ -3,22 +3,23 @@ import 'dart:typed_data';
 import '../export/domain/export_failure.dart';
 import '../export/domain/export_events.dart';
 import 'generated/engine_api.g.dart';
+import 'generated/media_api.g.dart';
 
 export 'generated/engine_api.g.dart'
     show
         AdjustMessage,
-        AudioSourceMessage,
         ClipMessage,
+        ExportOutcomeMessage,
         ExportQualityMessage,
         ExportStatusMessage,
         ExportTargetMessage,
-        MediaInfoMessage,
-        LyricsSceneMessage,
-        LyricsShotMessage,
-        LyricsSpriteMessage,
+        SpriteSceneMessage,
+        SpriteShotMessage,
+        SpriteMessage,
         OverlayMessage,
         PlaybackStateMessage,
         VideoSizeMessage;
+export 'generated/media_api.g.dart' show AudioSourceMessage, MediaInfoMessage;
 
 /// What the preview controller needs from the native engine.
 abstract interface class PlaybackEngine {

@@ -43,31 +43,24 @@ data class ExportTarget(
 
 /**
  * Hands an export request from the UI to [ExportService] and its events back.
- * Only one export runs at a time. Used from the main thread.
+ * Only one export runs at a time. The state of the session lives in [store].
  */
 object ExportCoordinator {
     /** Where events go; null while no UI listens (they are then dropped). */
-    var events: ExportEvents? = null
+    @Volatile var events: ExportEvents? = null
 
-    private var pending: ExportRequest? = null
-    internal var service: ExportService? = null
-    private var running = false
-    private var active: ExportRequest? = null
+    /** The session state; tests swap it for a fresh one. */
+    @Volatile var store = ExportSessionStore()
 
-    /** Position and progress of the output being exported (read by the UI). */
-    @Volatile var currentIndex = 0
-    @Volatile var currentPercent = 0
+    @Volatile private var pending: ExportRequest? = null
+    @Volatile internal var service: ExportService? = null
 
     /** The request being exported, or null when none runs. */
-    fun activeRequest(): ExportRequest? = if (running) active else null
+    fun activeRequest(): ExportRequest? = store.state.value.request
 
     fun start(context: Context, request: ExportRequest) {
-        if (running) throw EngineException(EngineErrorCode.EXPORT_BUSY, "An export is already running")
         if (request.targets.isEmpty()) return
-        running = true
-        active = request
-        currentIndex = 0
-        currentPercent = 0
+        if (!store.tryStart(request)) throw EngineException(EngineErrorCode.EXPORT_BUSY, "An export is already running")
         pending = request
         ContextCompat.startForegroundService(context, Intent(context, ExportService::class.java))
     }
@@ -76,7 +69,7 @@ object ExportCoordinator {
         val current = service
         if (current != null) {
             current.cancelExport()
-        } else if (running) {
+        } else if (store.state.value.running) {
             // The service has not started yet.
             pending = null
             finish()
@@ -86,8 +79,5 @@ object ExportCoordinator {
 
     internal fun takePending(): ExportRequest? = pending.also { pending = null }
 
-    internal fun finish() {
-        running = false
-        active = null
-    }
+    internal fun finish() = store.finish()
 }

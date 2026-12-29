@@ -1,4 +1,6 @@
-// Bridge contract between Dart and the Kotlin engine.
+// Bridge contract of the preview player and the export (they share the clip
+// messages). The media, storage and app contracts live in media_api.dart and
+// app_api.dart.
 // Regenerate with: dart run pigeon --input pigeons/engine_api.dart
 import 'package:pigeon/pigeon.dart';
 
@@ -13,47 +15,6 @@ import 'package:pigeon/pigeon.dart';
     dartPackageName: 'klipo_mobile',
   ),
 )
-/// Technical description of a source video or picture. Times are in
-/// microseconds.
-class MediaInfoMessage {
-  MediaInfoMessage({
-    required this.uri,
-    required this.durationUs,
-    required this.width,
-    required this.height,
-    required this.rotationDegrees,
-    required this.hasAudio,
-    required this.isImage,
-  });
-
-  String uri;
-
-  /// 0 for a picture, which lasts as long as the clip made from it.
-  int durationUs;
-  int width;
-  int height;
-  int rotationDegrees;
-  bool hasAudio;
-
-  /// A still picture (photo); its size is already upright.
-  bool isImage;
-}
-
-/// The sound of a file: an audio file or the soundtrack of a video.
-class AudioSourceMessage {
-  AudioSourceMessage({
-    required this.uri,
-    required this.name,
-    required this.durationUs,
-  });
-
-  String uri;
-
-  /// File name without its extension, to show to the user.
-  String name;
-  int durationUs;
-}
-
 /// A piece of a stepped speed curve: from [startUs] of source time (from the
 /// start of the clip) the clip plays at [speed], until the next step.
 class SpeedStepMessage {
@@ -187,12 +148,12 @@ class OverlayMessage {
     required this.widthFraction,
     required this.rotationDegrees,
     required this.source,
-    this.lyrics,
+    this.scene,
   });
 
   /// False: [source] is the path of a transparent PNG rendered by Flutter (a
   /// text). True: [source] is the content URI of a picture to decode. With
-  /// [lyrics] (animated lyrics) [source] is unused.
+  /// [scene] (an animated overlay) [source] is unused.
   bool isImage;
   int startUs;
   int durationUs;
@@ -205,15 +166,15 @@ class OverlayMessage {
   double rotationDegrees;
   String source;
 
-  /// The scene of animated lyrics; null for any other overlay.
-  LyricsSceneMessage? lyrics;
+  /// The scene of an animated overlay; null for any other.
+  SpriteSceneMessage? scene;
 }
 
-/// Animated lyrics drawn into one bitmap of [width] x [height] pixels (the
-/// overlay's box): [pieces] are PNGs of laid out lines, drawn by the
+/// An animated overlay drawn into one bitmap of [width] x [height] pixels (the
+/// overlay's box): [pieces] are PNGs of laid out pieces, drawn by the
 /// sprites of the shot shown at each time.
-class LyricsSceneMessage {
-  LyricsSceneMessage({
+class SpriteSceneMessage {
+  SpriteSceneMessage({
     required this.width,
     required this.height,
     required this.pieces,
@@ -223,13 +184,13 @@ class LyricsSceneMessage {
   int width;
   int height;
   List<String> pieces;
-  List<LyricsShotMessage> shots;
+  List<SpriteShotMessage> shots;
 }
 
 /// The sprites shown from [startUs] until [endUs] of the timeline; shots
 /// come in time order and never overlap.
-class LyricsShotMessage {
-  LyricsShotMessage({
+class SpriteShotMessage {
+  SpriteShotMessage({
     required this.startUs,
     required this.endUs,
     required this.sprites,
@@ -237,10 +198,10 @@ class LyricsShotMessage {
 
   int startUs;
   int endUs;
-  List<LyricsSpriteMessage> sprites;
+  List<SpriteMessage> sprites;
 }
 
-/// Piece [piece] (an index into [LyricsSceneMessage.pieces]) drawn at its
+/// Piece [piece] (an index into [SpriteSceneMessage.pieces]) drawn at its
 /// own pixel size, only through [clip] when not empty (left, top, right,
 /// bottom of each rect as fractions of the piece). Its pose at a time comes
 /// from [keyTimes] (timeline) and [keys], six values per key: center x and
@@ -249,8 +210,8 @@ class LyricsShotMessage {
 /// key it has the first pose; after the last, the last. With [blinkPeriodUs]
 /// above 0 it is hidden for the last [blinkOffUs] of every period counted
 /// from [blinkOriginUs] (timeline), where its shot starts in the song.
-class LyricsSpriteMessage {
-  LyricsSpriteMessage({
+class SpriteMessage {
+  SpriteMessage({
     required this.piece,
     required this.clip,
     required this.keyTimes,
@@ -318,28 +279,6 @@ class ExportResultMessage {
   List<ExportWarningMessage> warnings;
 }
 
-@HostApi()
-abstract class VideoPickerApi {
-  /// Opens the system gallery picker for one video or photo. Returns the
-  /// content:// URI, or null when the user cancels.
-  @async
-  String? pickMedia();
-
-  /// Opens the system gallery picker allowing several videos and photos, in
-  /// the order chosen. Returns an empty list when the user cancels.
-  @async
-  List<String> pickManyMedia();
-
-  /// Opens the system file picker for audio files and videos (for their
-  /// sound), allowing several. Returns an empty list when the user cancels.
-  @async
-  List<String> pickAudios();
-
-  /// Gives back the lasting read access to every picked file not in [uris]:
-  /// Android keeps a limited number of them per app.
-  void keepReadAccessOnly(List<String> uris);
-}
-
 /// Video bitrate level of an export, relative to the recommended one.
 enum ExportQualityMessage {
   /// About half of the recommended bitrate.
@@ -388,12 +327,35 @@ class ExportTargetMessage {
   String fileName;
 }
 
+/// How one finished output of an export batch ended.
+class ExportOutcomeMessage {
+  ExportOutcomeMessage({
+    required this.index,
+    required this.saved,
+    required this.warnings,
+    required this.errorCode,
+    required this.errorMessage,
+  });
+
+  /// Position of the output in the batch, from 0.
+  int index;
+  bool saved;
+
+  /// What the export changed, when [saved].
+  List<ExportWarningMessage> warnings;
+
+  /// Why it ended without a video, when not [saved]; empty otherwise.
+  String errorCode;
+  String errorMessage;
+}
+
 /// The export running in the native service, if any.
 class ExportStatusMessage {
   ExportStatusMessage({
     required this.targets,
     required this.index,
     required this.percent,
+    required this.outcomes,
   });
 
   /// Every output of the batch, in export order.
@@ -402,23 +364,14 @@ class ExportStatusMessage {
   /// Position of the output being exported, from 0.
   int index;
   int percent;
+
+  /// How the outputs that already ended did, so a recreated UI learns the
+  /// failures it missed.
+  List<ExportOutcomeMessage> outcomes;
 }
 
 @HostApi()
 abstract class EngineApi {
-  @async
-  MediaInfoMessage probe(String uri);
-
-  /// Reads the sound of [uri] (an audio file or a video). Fails with
-  /// `no_audio` when it has none.
-  @async
-  AudioSourceMessage probeAudio(String uri);
-
-  /// Loudness of the sound of [uri]: one byte (0 silent, 255 loudest peak)
-  /// per [stepUs] of the source, from its start.
-  @async
-  Uint8List audioLevels(String uri, int stepUs);
-
   /// Estimated video bitrate in bits per second of an export of [clips] at
   /// [frameRate] (30 or 60) and the output [pixelRatio], for the low,
   /// recommended and high levels: the export's own rule, averaged by clip
@@ -482,21 +435,6 @@ abstract class EngineApi {
     List<int> blurOutsUs,
   );
 
-  /// Returns a JPEG thumbnail of the frame at [timeUs] of the source video,
-  /// with its short edge at least [minShortEdgePx]. When [exact] is false the
-  /// nearest key frame is used (much faster).
-  @async
-  Uint8List thumbnail(
-    int requestId,
-    String uri,
-    int timeUs,
-    int minShortEdgePx,
-    bool exact,
-  );
-
-  /// Cancels a pending [thumbnail] request; it then fails with `cancelled`.
-  void cancelThumbnail(int requestId);
-
   /// Exports [clips], with [audios] mixed in, to the gallery in one foreground
   /// service session that runs every entry of [targets] one after another.
   /// Releases the preview decoders; reload the preview with [setClips] when it
@@ -524,21 +462,6 @@ abstract class EngineApi {
   void cancelExport();
 
   void disposePreview();
-
-  /// Private directory where projects are saved; created if missing.
-  String projectsDirectory();
-
-  /// Saves the frame of video [uri] at [sourceUs] of its source as a
-  /// full-resolution, upright JPEG in the app's private `frames` directory and
-  /// returns its file:// URI. The frame is the exact one at that time.
-  @async
-  String extractFrame(String uri, int sourceUs);
-
-  /// Deletes the saved frames whose file:// URI is not in [usedUris] (the
-  /// ones no project references). Recent frames are kept: they may belong to
-  /// a project not saved yet.
-  @async
-  void deleteUnusedFrames(List<String> usedUris);
 }
 
 @FlutterApi()
@@ -554,46 +477,4 @@ abstract class EngineEventsApi {
   void onExportCompleted(ExportResultMessage result);
 
   void onExportFailed(String code, String message);
-}
-
-/// Installed app version.
-class AppVersionMessage {
-  AppVersionMessage({required this.name, required this.build});
-
-  String name;
-  int build;
-}
-
-@HostApi()
-abstract class AppSettingsApi {
-  /// Makes Android use the app's light or dark theme for what it draws
-  /// before the app starts, such as the splash screen (Android 12+).
-  void setDarkTheme(bool dark);
-
-  /// Version name and build number of the installed app.
-  AppVersionMessage appVersion();
-
-  /// Opens [url] in the browser; does nothing when no app can handle it.
-  void openUrl(String url);
-}
-
-/// How much of the device's photos and videos the app may read.
-enum MediaAccessMessage {
-  /// All of them.
-  full,
-
-  /// Only the ones the user chose (Android 14 partial access).
-  partial,
-  denied,
-}
-
-@HostApi()
-abstract class MediaPermissionApi {
-  /// What the app may read now, without asking.
-  MediaAccessMessage status();
-
-  /// Shows the system permission dialog and returns the result. Returns the
-  /// current status without a dialog when Android no longer shows it.
-  @async
-  MediaAccessMessage request();
 }

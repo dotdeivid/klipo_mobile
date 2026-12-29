@@ -13,9 +13,17 @@ import com.klipo.klipo_mobile.bridge.AppVersionMessage
 import com.klipo.klipo_mobile.bridge.EngineApi
 import com.klipo.klipo_mobile.bridge.EngineBridge
 import com.klipo.klipo_mobile.bridge.EngineEventsApi
+import com.klipo.klipo_mobile.bridge.FrameStoreApi
+import com.klipo.klipo_mobile.bridge.FrameStoreBridge
 import com.klipo.klipo_mobile.bridge.MediaPermissionApi
 import com.klipo.klipo_mobile.bridge.MediaPermissionBridge
+import com.klipo.klipo_mobile.bridge.MediaProbeApi
+import com.klipo.klipo_mobile.bridge.MediaProbeBridge
 import com.klipo.klipo_mobile.bridge.PickerBridge
+import com.klipo.klipo_mobile.bridge.ProjectStorageApi
+import com.klipo.klipo_mobile.bridge.ProjectStorageBridge
+import com.klipo.klipo_mobile.bridge.ThumbnailApi
+import com.klipo.klipo_mobile.bridge.ThumbnailBridge
 import com.klipo.klipo_mobile.bridge.VideoPickerApi
 import com.klipo.klipo_mobile.export.ExportCoordinator
 import com.klipo.klipo_mobile.gallery.GalleryApi
@@ -39,13 +47,16 @@ class MainActivity : FlutterFragmentActivity() {
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
     private var engineBridge: EngineBridge? = null
+    private var thumbnailBridge: ThumbnailBridge? = null
+    private var galleryBridge: GalleryBridge? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
+        val engine = EngineHolder.get(this)
         val bridge = EngineBridge(
             context = applicationContext,
-            engine = EngineHolder.get(this),
+            engine = engine,
             textures = flutterEngine.renderer,
             events = EngineEventsApi(messenger),
             onExportStarting = ::askForNotifications,
@@ -53,10 +64,16 @@ class MainActivity : FlutterFragmentActivity() {
         engineBridge = bridge
         ExportCoordinator.events = bridge
         EngineApi.setUp(messenger, bridge)
+        MediaProbeApi.setUp(messenger, MediaProbeBridge(engine))
+        val thumbnails = ThumbnailBridge(engine)
+        thumbnailBridge = thumbnails
+        ThumbnailApi.setUp(messenger, thumbnails)
+        FrameStoreApi.setUp(messenger, FrameStoreBridge(engine))
+        ProjectStorageApi.setUp(messenger, ProjectStorageBridge(applicationContext))
         VideoPickerApi.setUp(messenger, PickerBridge(mediaPicker))
         MediaPermissionApi.setUp(messenger, MediaPermissionBridge(mediaPermission))
-        GalleryApi.setUp(messenger, GalleryBridge(applicationContext))
-        val voiceoverBridge = VoiceoverBridge(applicationContext, micPermission)
+        galleryBridge = GalleryBridge(applicationContext).also { GalleryApi.setUp(messenger, it) }
+        val voiceoverBridge = VoiceoverBridge(applicationContext, micPermission, engine::registerPrivateDirectory)
         voiceover = voiceoverBridge
         VoiceoverApi.setUp(messenger, voiceoverBridge)
         AppSettingsApi.setUp(messenger, object : AppSettingsApi {
@@ -96,12 +113,28 @@ class MainActivity : FlutterFragmentActivity() {
         notificationPermission.launch(permission)
     }
 
+    // Frees the engine's rebuildable in-memory caches when the system is short of memory.
+    // (Flutter's own caches are cleared from Dart on the same signal.)
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_RUNNING_LOW) EngineHolder.get(this).trimMemory()
+    }
+
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         EngineApi.setUp(messenger, null)
+        MediaProbeApi.setUp(messenger, null)
+        ThumbnailApi.setUp(messenger, null)
+        FrameStoreApi.setUp(messenger, null)
+        ProjectStorageApi.setUp(messenger, null)
+        thumbnailBridge?.dispose()
+        thumbnailBridge = null
         VideoPickerApi.setUp(messenger, null)
         MediaPermissionApi.setUp(messenger, null)
         GalleryApi.setUp(messenger, null)
+        galleryBridge?.dispose()
+        galleryBridge = null
         VoiceoverApi.setUp(messenger, null)
         voiceover?.dispose()
         voiceover = null

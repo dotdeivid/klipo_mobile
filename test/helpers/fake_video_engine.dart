@@ -1,13 +1,13 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:klipo_mobile/export/domain/export_failure.dart';
-import 'package:klipo_mobile/engine/engine_ports.dart'
-    show MediaInfoMessage, OverlayMessage;
-import 'package:klipo_mobile/engine/video_engine.dart';
+import 'package:klipo_mobile/engine/engine_ports.dart';
 import 'package:klipo_mobile/export/domain/export_events.dart';
 
-/// [VideoEngine] whose export is driven by the test through [emit].
-class FakeVideoEngine extends VideoEngine {
+/// [ExportEngine] and [MediaProbe] whose export is driven by the test through
+/// [emit].
+class FakeVideoEngine implements ExportEngine, MediaProbe {
   final exportRequests =
       <
         ({
@@ -34,6 +34,21 @@ class FakeVideoEngine extends VideoEngine {
         hasAudio: true,
         isImage: false,
       );
+
+  @override
+  Future<AudioSourceMessage> probeAudio(String uri) =>
+      throw UnimplementedError();
+
+  @override
+  Future<Uint8List> audioLevels(String uri, {required int stepUs}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<List<int>> estimateBitrates(
+    List<ClipMessage> clips, {
+    required double pixelRatio,
+    required int frameRate,
+  }) async => const [1000000, 2000000, 3000000];
 
   /// When set, [startExport] fails with it.
   EngineFailure? startFailure;
