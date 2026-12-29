@@ -37,7 +37,10 @@ void main() {
   test('an audio and its overlay are added together, one undo step', () {
     final cases = <String, (int, (int, int))>{
       'the overlay covers the audio': (2000000, (2000000, 4000000)),
-      'cut to the video end': (8000000, (8000000, 2000000)),
+      'past the video end it keeps the audio length': (
+        8000000,
+        (8000000, 4000000),
+      ),
     };
     for (final MapEntry(key: name, value: (atUs, expected)) in cases.entries) {
       final container = ProviderContainer();

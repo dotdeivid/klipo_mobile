@@ -86,11 +86,8 @@ abstract interface class MediaPickerPort {
   /// cancelled.
   Future<List<String>> pickManyMedia();
 
-  /// Opens the file picker for a video, which gives its real name. Null when
-  /// cancelled.
-  Future<String?> pickVideoFile();
-
-  /// Opens the system file picker for audio files. Empty when cancelled.
+  /// Opens the system file picker for audio files and videos (for their
+  /// sound). Empty when cancelled.
   Future<List<String>> pickAudios();
 
   /// Releases the lasting read access to every picked file not in [uris].

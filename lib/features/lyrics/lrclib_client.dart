@@ -57,6 +57,9 @@ class LrclibClient implements LyricsSearch {
   final Future<String> Function() version;
   final HttpClient _client;
 
+  /// Frees the connections; the client is not used afterwards.
+  void close() => _client.close(force: true);
+
   @override
   Future<List<LyricsMatch>> search(String query) async {
     final uri = Uri.https(host, '/api/search', {'q': query});

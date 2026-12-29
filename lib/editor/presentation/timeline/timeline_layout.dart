@@ -227,6 +227,35 @@ class TimelineLayout {
     return endUs * pxPerUs;
   }
 
+  /// Where row [kind]'s strip ends: at the video's end, or further when an
+  /// item of that row passes it; each row on its own. During a trim the
+  /// dragged item counts as edited, so the strip and its "+" make room for
+  /// it.
+  double rowEndPx(TimelineRowKind kind) => math.max(
+    videoEndPx,
+    math.max(_rowEndUs(project, kind), _rowEndUs(_draft, kind)) * pxPerUs,
+  );
+
+  /// Where the video strip ends, including a clip being stretched.
+  double get videoEndPx =>
+      math.max(project.durationUs, _draft.durationUs) * pxPerUs;
+
+  static int _rowEndUs(Project project, TimelineRowKind kind) {
+    switch (kind) {
+      case TimelineRowKind.audio:
+        return project.audiosDurationUs;
+      case TimelineRowKind.text || TimelineRowKind.image:
+        final images = kind == TimelineRowKind.image;
+        var endUs = 0;
+        for (final overlay in project.overlays) {
+          if (isImageOverlay(overlay) == images && overlay.endUs > endUs) {
+            endUs = overlay.endUs;
+          }
+        }
+        return endUs;
+    }
+  }
+
   /// Where the audio row ends; it may pass the video's end.
   double get audiosWidthPx => project.audiosDurationUs * pxPerUs;
 

@@ -827,7 +827,7 @@ data class LyricsShotMessage (
  * to that key instead of moving there linearly (else 0). Before the first
  * key it has the first pose; after the last, the last. With [blinkPeriodUs]
  * above 0 it is hidden for the last [blinkOffUs] of every period counted
- * from its shot's start.
+ * from [blinkOriginUs] (timeline), where its shot starts in the song.
  *
  * Generated class from Pigeon that represents data sent in messages.
  */
@@ -837,7 +837,8 @@ data class LyricsSpriteMessage (
   val keyTimes: List<Long>,
   val keys: List<Double>,
   val blinkPeriodUs: Long,
-  val blinkOffUs: Long
+  val blinkOffUs: Long,
+  val blinkOriginUs: Long
 )
  {
   companion object {
@@ -848,7 +849,8 @@ data class LyricsSpriteMessage (
       val keys = pigeonVar_list[3] as List<Double>
       val blinkPeriodUs = pigeonVar_list[4] as Long
       val blinkOffUs = pigeonVar_list[5] as Long
-      return LyricsSpriteMessage(piece, clip, keyTimes, keys, blinkPeriodUs, blinkOffUs)
+      val blinkOriginUs = pigeonVar_list[6] as Long
+      return LyricsSpriteMessage(piece, clip, keyTimes, keys, blinkPeriodUs, blinkOffUs, blinkOriginUs)
     }
   }
   fun toList(): List<Any?> {
@@ -859,6 +861,7 @@ data class LyricsSpriteMessage (
       keys,
       blinkPeriodUs,
       blinkOffUs,
+      blinkOriginUs,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -869,7 +872,7 @@ data class LyricsSpriteMessage (
       return true
     }
     val other = other as LyricsSpriteMessage
-    return EngineApiPigeonUtils.deepEquals(this.piece, other.piece) && EngineApiPigeonUtils.deepEquals(this.clip, other.clip) && EngineApiPigeonUtils.deepEquals(this.keyTimes, other.keyTimes) && EngineApiPigeonUtils.deepEquals(this.keys, other.keys) && EngineApiPigeonUtils.deepEquals(this.blinkPeriodUs, other.blinkPeriodUs) && EngineApiPigeonUtils.deepEquals(this.blinkOffUs, other.blinkOffUs)
+    return EngineApiPigeonUtils.deepEquals(this.piece, other.piece) && EngineApiPigeonUtils.deepEquals(this.clip, other.clip) && EngineApiPigeonUtils.deepEquals(this.keyTimes, other.keyTimes) && EngineApiPigeonUtils.deepEquals(this.keys, other.keys) && EngineApiPigeonUtils.deepEquals(this.blinkPeriodUs, other.blinkPeriodUs) && EngineApiPigeonUtils.deepEquals(this.blinkOffUs, other.blinkOffUs) && EngineApiPigeonUtils.deepEquals(this.blinkOriginUs, other.blinkOriginUs)
   }
 
   override fun hashCode(): Int {
@@ -880,10 +883,11 @@ data class LyricsSpriteMessage (
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.keys)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.blinkPeriodUs)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.blinkOffUs)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.blinkOriginUs)
     return result
   }
   override fun toString(): String {
-    return "LyricsSpriteMessage(piece=$piece, clip=$clip, keyTimes=$keyTimes, keys=$keys, blinkPeriodUs=$blinkPeriodUs, blinkOffUs=$blinkOffUs)"
+    return "LyricsSpriteMessage(piece=$piece, clip=$clip, keyTimes=$keyTimes, keys=$keys, blinkPeriodUs=$blinkPeriodUs, blinkOffUs=$blinkOffUs, blinkOriginUs=$blinkOriginUs)"
   }
 }
 
@@ -1450,13 +1454,8 @@ interface VideoPickerApi {
    */
   suspend fun pickManyMedia(): List<String>
   /**
-   * Opens the system file picker for one video, which, unlike the gallery
-   * picker, gives its real file name. Null when the user cancels.
-   */
-  suspend fun pickVideoFile(): String?
-  /**
-   * Opens the system file picker for audio files, allowing several.
-   * Returns an empty list when the user cancels.
+   * Opens the system file picker for audio files and videos (for their
+   * sound), allowing several. Returns an empty list when the user cancels.
    */
   suspend fun pickAudios(): List<String>
   /**
@@ -1498,23 +1497,6 @@ interface VideoPickerApi {
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
                 listOf(api.pickManyMedia())
-              } catch (exception: Throwable) {
-                EngineApiPigeonUtils.wrapError(exception)
-              }
-              reply.reply(wrapped)
-            }
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.klipo_mobile.VideoPickerApi.pickVideoFile$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { _, reply ->
-            CoroutineScope(Dispatchers.Main).launch {
-              val wrapped: List<Any?> = try {
-                listOf(api.pickVideoFile())
               } catch (exception: Throwable) {
                 EngineApiPigeonUtils.wrapError(exception)
               }

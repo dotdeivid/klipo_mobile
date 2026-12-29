@@ -248,7 +248,7 @@ class LyricsShotMessage {
 /// to that key instead of moving there linearly (else 0). Before the first
 /// key it has the first pose; after the last, the last. With [blinkPeriodUs]
 /// above 0 it is hidden for the last [blinkOffUs] of every period counted
-/// from its shot's start.
+/// from [blinkOriginUs] (timeline), where its shot starts in the song.
 class LyricsSpriteMessage {
   LyricsSpriteMessage({
     required this.piece,
@@ -257,6 +257,7 @@ class LyricsSpriteMessage {
     required this.keys,
     required this.blinkPeriodUs,
     required this.blinkOffUs,
+    required this.blinkOriginUs,
   });
 
   int piece;
@@ -265,6 +266,7 @@ class LyricsSpriteMessage {
   List<double> keys;
   int blinkPeriodUs;
   int blinkOffUs;
+  int blinkOriginUs;
 }
 
 /// Size of the video as it must be displayed (already rotated).
@@ -328,13 +330,8 @@ abstract class VideoPickerApi {
   @async
   List<String> pickManyMedia();
 
-  /// Opens the system file picker for one video, which, unlike the gallery
-  /// picker, gives its real file name. Null when the user cancels.
-  @async
-  String? pickVideoFile();
-
-  /// Opens the system file picker for audio files, allowing several.
-  /// Returns an empty list when the user cancels.
+  /// Opens the system file picker for audio files and videos (for their
+  /// sound), allowing several. Returns an empty list when the user cancels.
   @async
   List<String> pickAudios();
 

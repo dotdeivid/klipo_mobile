@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'clip.dart';
 import 'clip_trim_edits.dart';
+import 'lyrics_clock.dart';
+import 'overlay.dart';
 import 'project.dart';
 import 'project_edit_support.dart';
 
@@ -10,7 +12,9 @@ import 'project_edit_support.dart';
 extension StructureEdits on Project {
   /// Removes a clip or an audio. The following clips move back, leaving no
   /// gap; the audios stay where they are, leaving a silent gap. The last
-  /// remaining clip cannot be removed; audios always can.
+  /// remaining clip cannot be removed; audios always can. Lyrics that
+  /// followed a removed audio keep their sync: they follow a part split from
+  /// it if one is left, otherwise they keep the song time they were at.
   Project remove(String clipId) {
     final slot = locateItem(clipId);
     if (slot == null) return this;
@@ -20,9 +24,32 @@ extension StructureEdits on Project {
       ...slot.track.skip(slot.index + 1),
     ];
     return slot.isAudio
-        ? copyWith(audios: remaining)
+        ? copyWith(audios: remaining, overlays: _relinkLyrics(clipId))
         // The clip before it now meets another one: its transition goes.
         : copyWith(clips: _withoutTransitionAt(remaining, slot.index - 1));
+  }
+
+  /// [overlays] with the lyrics linked to audio [removedId] moved to a part
+  /// split from it, or unlinked at the song time they had.
+  List<Overlay> _relinkLyrics(String removedId) => [
+    for (final overlay in overlays)
+      if (overlay.content case final LyricsContent lyrics
+          when lyrics.audioId == removedId)
+        overlay.copyWith(content: _relinked(overlay, lyrics, removedId))
+      else
+        overlay,
+  ];
+
+  LyricsContent _relinked(
+    Overlay overlay,
+    LyricsContent lyrics,
+    String removedId,
+  ) {
+    final clock = LyricsClock.of(overlay, lyrics, audios);
+    final part = clock.parts.where((p) => p.id != removedId).firstOrNull;
+    return part != null
+        ? lyrics.copyWith(audioId: part.id)
+        : lyrics.unlinked(clock.songAt(overlay.startUs));
   }
 
   /// Places a copy of clip or audio [clipId] right after it. The audios it

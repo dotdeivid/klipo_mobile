@@ -156,7 +156,7 @@ data class EngineLyricsShot(
  * Piece [piece] drawn at its own size, only through [clip] when not empty (left, top, right, bottom fractions of the
  * piece, four values per rect), posed by [keyTimes] and [keys] (six values per key: center x and y as fractions of the
  * bitmap, scale x and y, opacity, 1 when it jumps to the key instead of moving there linearly). Hidden for the last
- * [blinkOffUs] of every [blinkPeriodUs] from its shot's start, when that period is above 0.
+ * [blinkOffUs] of every [blinkPeriodUs] from [blinkOriginUs], when that period is above 0.
  */
 class EngineLyricsSprite(
     val piece: Int,
@@ -165,6 +165,7 @@ class EngineLyricsSprite(
     val keys: FloatArray,
     val blinkPeriodUs: Long = 0,
     val blinkOffUs: Long = 0,
+    val blinkOriginUs: Long = 0,
 )
 
 data class PlaybackState(

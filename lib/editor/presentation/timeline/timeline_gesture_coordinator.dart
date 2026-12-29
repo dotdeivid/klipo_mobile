@@ -50,8 +50,9 @@ class RowMoveFlow {
   /// targets of [TimelineSnapping].
   final Iterable<int> Function(Project project, String id) rowEdges;
 
-  /// Where the piece is drawn and where it lands for a snapped [startUs].
-  final ({int startUs, int landingUs}) Function(
+  /// Where the piece is drawn, where it lands for a snapped [startUs] and
+  /// how long it is once landed (an audio dropped before 0 is cut).
+  final ({int startUs, int landingUs, int landingDurationUs}) Function(
     Project project,
     String id,
     int startUs,
@@ -103,9 +104,11 @@ class TimelineGestureCoordinator {
       place: (project, id, startUs) {
         final landed = project.moveAudio(id, startUs);
         final landing = landed.audios.where((a) => a.id == id).firstOrNull;
+        final whole = project.audios.firstWhere((a) => a.id == id);
         return (
           startUs: startUs,
           landingUs: landing?.timelineStartUs ?? startUs,
+          landingDurationUs: landing?.durationUs ?? whole.durationUs,
         );
       },
       commit: (id, startUs) =>
@@ -134,7 +137,12 @@ class TimelineGestureCoordinator {
         // Never past the point where the video has ended.
         final latest = math.max(0, project.durationUs - minOverlayDurationUs);
         final start = math.min(startUs, latest);
-        return (startUs: start, landingUs: start);
+        final overlay = project.overlays.firstWhere((o) => o.id == id);
+        return (
+          startUs: start,
+          landingUs: start,
+          landingDurationUs: overlay.durationUs,
+        );
       },
       commit: (id, startUs) =>
           ref.read(editorProvider.notifier).moveOverlay(id, startUs),
@@ -385,6 +393,7 @@ class TimelineGestureCoordinator {
     notify(() {
       gesture.startUs = placed.startUs;
       gesture.landingUs = placed.landingUs;
+      gesture.landingDurationUs = placed.landingDurationUs;
     });
   }
 
@@ -426,8 +435,12 @@ class TimelineGestureCoordinator {
     scroll.beginGesture(TimelineGesture.scroll);
   }
 
+  /// The point the dragged overlay edge is snapped to now, if any.
+  int? _trimSnappedToUs;
+
   void _beginTrim(TrimEdge edge, double focalX) {
     scroll.gesture = TimelineGesture.trim;
+    _trimSnappedToUs = null;
     scroll.stopFollow();
     final clipId = selectedId()!;
     final project = layout().project;
@@ -482,12 +495,40 @@ class TimelineGestureCoordinator {
   }
 
   void _updateTrim(double focalX) {
-    if (ref.read(editorProvider).trim == null) return;
+    final trim = ref.read(editorProvider).trim;
+    if (trim == null) return;
     // Clips keep their positions during the drag, so the handle simply
     // follows the finger.
+    final pxPerUs = layout().pxPerUs;
+    final edgeUs = trimGesture.edgeUsAt(focalX, pxPerUs);
     ref
         .read(editorProvider.notifier)
-        .updateTrim(trimGesture.edgeUsAt(focalX, layout().pxPerUs));
+        .updateTrim(_snapOverlayEdge(trim.base, trim.clipId, edgeUs, pxPerUs));
+  }
+
+  /// [edgeUs] of overlay [id] snapped, like a moved piece, to the video's
+  /// cuts (its end included), the playhead and the edges of the other
+  /// overlays; a light tick marks each lock. Clip edges (source time) are
+  /// left as they are.
+  int _snapOverlayEdge(Project base, String id, int edgeUs, double pxPerUs) {
+    if (!base.isOverlay(id)) return edgeUs;
+    final snapped = RowMoveGesture.startAt(
+      fingerUs: edgeUs,
+      grabUs: 0,
+      durationUs: 0,
+      snapPointsUs: TimelineSnapping.targetsUs(
+        project: base,
+        playheadUs: (scroll.scrollPx.value / pxPerUs).round(),
+        rowEdgesUs: overlayMove.rowEdges(base, id),
+      ),
+      radiusUs: (TimelineMetrics.rowSnapPx / pxPerUs).round(),
+    );
+    if (snapped.snappedToUs != null &&
+        snapped.snappedToUs != _trimSnappedToUs) {
+      HapticFeedback.selectionClick();
+    }
+    _trimSnappedToUs = snapped.snappedToUs;
+    return snapped.startUs;
   }
 
   void _updatePinch(double scale) {

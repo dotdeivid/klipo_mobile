@@ -30,8 +30,8 @@ extension AudioEdits on Project {
       math.min(0, minVisibleAudioUs - durationUs);
 
   /// Moves audio [audioId] to start at [startUs] of the timeline, at the
-  /// earliest [minStartUs]: the part before 0 is not played, and comes back
-  /// if the audio is moved right again. A piece that would start inside the
+  /// earliest [minStartUs]: the part before 0 is cut off (see
+  /// [audioFromZero]); trimming its start back recovers it. A piece that would start inside the
   /// previous audio goes to its end; the audios it overlaps move right just
   /// past it, in cascade, the others stay.
   Project moveAudio(String audioId, int startUs) {
@@ -39,8 +39,10 @@ extension AudioEdits on Project {
     if (index < 0) return this;
     final rest = [...audios.take(index), ...audios.skip(index + 1)];
     final audio = audios[index];
-    final moved = audio.copyWith(
-      timelineStartUs: math.max(minStartUs(audio.durationUs), startUs),
+    final moved = audioFromZero(
+      audio.copyWith(
+        timelineStartUs: math.max(minStartUs(audio.durationUs), startUs),
+      ),
     );
     final placed = placeAudio(rest, moved, relocate: true);
     final edited = copyWith(audios: placed);

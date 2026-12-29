@@ -419,6 +419,7 @@ void paintLyricsFrame(
     canvas.translate(pose.cx * box.width, pose.cy * box.height);
     canvas.scale(pose.sx, pose.sy);
     canvas.translate(-piece.width / 2, -piece.height / 2);
+    var bounds = Offset.zero & piece;
     if (sprite.clip.isNotEmpty) {
       final clip = Path();
       for (final r in sprite.clip) {
@@ -432,10 +433,12 @@ void paintLyricsFrame(
         );
       }
       canvas.clipPath(clip);
+      bounds = bounds.intersect(clip.getBounds());
     }
+    // The fading layer covers only what shows (e.g. one word of a line).
     if (pose.alpha < 1) {
       canvas.saveLayer(
-        Offset.zero & piece,
+        bounds,
         Paint()..color = Color.fromRGBO(0, 0, 0, pose.alpha),
       );
     }

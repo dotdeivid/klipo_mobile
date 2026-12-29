@@ -1,101 +1,236 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// An animation offered in the "Animación" panel.
-class AnimationOption {
-  const AnimationOption({
-    required this.id,
-    required this.label,
-    required this.preview,
-    this.needsInternet = false,
-  });
+import '../../editor/domain/clip.dart';
+import '../../editor/domain/lyrics.dart';
+import '../../editor/presentation/audio_picker.dart';
+import 'lrclib_client.dart';
+import 'lyrics_search_field.dart';
+import 'lyrics_style_preview.dart';
 
-  final String id;
-  final String label;
+/// What the animation panel adds: lyrics in [style] of [match], in sync
+/// with [audio].
+typedef LyricsChoice = ({LyricsStyle style, LyricsMatch match, Clip audio});
 
-  /// What the animation looks like, filling the tile above the label.
-  final WidgetBuilder preview;
+/// The "Animación" panel, laid out like the filters and effects: "Ninguno"
+/// and one tile per lyrics style with its animated preview. It is offered
+/// with nothing selected, since these animations bring their own audio;
+/// animations of a selected item would be tools placed on its selection.
+/// Choosing a style shows, in the same panel, the song search, the button to
+/// pick its audio (unless [audio] is given) and "Listo", which pops with the
+/// [LyricsChoice]. It opens at once and checks the connection meanwhile:
+/// offline, the styles show a crossed wifi and tapping one calls
+/// [onOffline].
+class AnimationPanel extends ConsumerStatefulWidget {
+  const AnimationPanel({required this.onOffline, this.audio, super.key});
 
-  /// Marked with a crossed wifi and disabled while offline.
-  final bool needsInternet;
+  static const tileSide = 84.0;
+
+  final VoidCallback onOffline;
+
+  /// The audio the lyrics go with, when it is already on the timeline: the
+  /// panel then asks only for the style and the song.
+  final Clip? audio;
+
+  /// The style names stay in English.
+  static String labelOf(LyricsStyle style) => switch (style) {
+    LyricsStyle.block => 'Block',
+    LyricsStyle.typewriter => 'Typewriter',
+    LyricsStyle.teleprompter => 'Teleprompter',
+    LyricsStyle.wheel => 'Wheel',
+  };
+
+  @override
+  ConsumerState<AnimationPanel> createState() => _AnimationPanelState();
 }
 
-/// Square 1x1 tiles, one per animation. While [online] is false, those that
-/// need internet show a crossed wifi; tapping one calls [onOffline] instead
-/// of choosing it. Pops with the chosen option.
-class AnimationPanel extends StatelessWidget {
-  const AnimationPanel({
-    required this.options,
-    required this.online,
-    required this.onOffline,
-    super.key,
-  });
+class _AnimationPanelState extends ConsumerState<AnimationPanel> {
+  LyricsStyle? _style;
+  LyricsMatch? _match;
+  late Clip? _audio = widget.audio;
 
-  static const tileSize = 92.0;
+  /// Assumed until the check says otherwise, so the panel never waits.
+  bool _online = true;
 
-  final List<AnimationOption> options;
-  final bool online;
-  final VoidCallback onOffline;
+  @override
+  void initState() {
+    super.initState();
+    ref.read(lyricsSearchProvider).reachable().then((online) {
+      if (mounted && online != _online) setState(() => _online = online);
+    });
+  }
+
+  Future<void> _pickAudio() async {
+    final audios = await pickAudios(context, ref);
+    if (!mounted || audios == null || audios.isEmpty) return;
+    setState(() => _audio = audios.first);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final style = _style;
+    final match = _match;
+    final audio = _audio;
+    // Scrolls so the keyboard never pushes it past the screen.
     return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        child: Wrap(
-          spacing: 12,
-          runSpacing: 12,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          24,
+          0,
+          24,
+          MediaQuery.viewInsetsOf(context).bottom + 16,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final option in options)
-              _tile(context, scheme, option, option.needsInternet && !online),
+            Text('Animación', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                _Tile(
+                  label: 'Ninguno',
+                  selected: style == null,
+                  onTap: () => setState(() => _style = null),
+                  child: Icon(
+                    Icons.block,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                for (final s in LyricsStyle.values)
+                  _Tile(
+                    label: AnimationPanel.labelOf(s),
+                    selected: style == s,
+                    offline: !_online,
+                    onTap: _online
+                        ? () => setState(() => _style = s)
+                        : widget.onOffline,
+                    // Offline, or once a style is chosen (the keyboard
+                    // may be up), only the chosen one plays.
+                    child: LyricsStylePreview(
+                      style: s,
+                      animate: _online && (style == null || style == s),
+                    ),
+                  ),
+              ],
+            ),
+            if (style != null) ...[
+              const SizedBox(height: 16),
+              LyricsSearchField(
+                selected: match,
+                onSelected: (m) => setState(() => _match = m),
+              ),
+              const SizedBox(height: 8),
+              if (widget.audio != null)
+                const SizedBox.shrink()
+              else if (audio == null)
+                OutlinedButton.icon(
+                  onPressed: _pickAudio,
+                  icon: const Icon(Icons.library_music_outlined),
+                  label: const Text('Agregar audio'),
+                )
+              else
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.music_note_outlined),
+                  title: Text(audio.name ?? 'Audio', maxLines: 1),
+                  trailing: IconButton(
+                    tooltip: 'Elegir otro',
+                    icon: const Icon(Icons.close),
+                    onPressed: () => setState(() => _audio = null),
+                  ),
+                ),
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: match == null || audio == null
+                    ? null
+                    : () => Navigator.pop<LyricsChoice>(context, (
+                        style: style,
+                        match: match,
+                        audio: audio,
+                      )),
+                child: const Text('Listo'),
+              ),
+            ],
           ],
         ),
       ),
     );
   }
+}
 
-  Widget _tile(
-    BuildContext context,
-    ColorScheme scheme,
-    AnimationOption option,
-    bool unavailable,
-  ) {
-    final color = unavailable ? scheme.onSurface.withValues(alpha: 0.38) : null;
-    return SizedBox.square(
-      dimension: tileSize,
-      child: Material(
-        color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: unavailable ? onOffline : () => Navigator.pop(context, option),
-          child: Stack(
-            children: [
-              Column(
-                children: [
-                  Expanded(
-                    child: Opacity(
-                      opacity: unavailable ? 0.38 : 1,
-                      child: option.preview(context),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Text(
-                      option.label,
-                      style: TextStyle(fontSize: 12, color: color),
-                    ),
-                  ),
-                ],
-              ),
-              if (option.needsInternet && !online)
-                Positioned(
-                  top: 4,
-                  right: 4,
-                  child: Icon(Icons.wifi_off, size: 14, color: scheme.error),
+/// A square tile with its name below, like the filter tiles: a colored
+/// border when [selected]; a crossed wifi when [offline].
+class _Tile extends StatelessWidget {
+  const _Tile({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    required this.child,
+    this.offline = false,
+  });
+
+  final String label;
+  final bool selected;
+  final bool offline;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme.bodySmall;
+    return GestureDetector(
+      onTap: onTap,
+      child: SizedBox(
+        width: AnimationPanel.tileSide,
+        child: Column(
+          children: [
+            Container(
+              width: AnimationPanel.tileSide,
+              height: AnimationPanel.tileSide,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: selected ? scheme.primary : Colors.transparent,
+                  width: 3,
                 ),
-            ],
-          ),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(9),
+                child: ColoredBox(
+                  color: scheme.surfaceContainerHighest,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Opacity(opacity: offline ? 0.38 : 1, child: child),
+                      if (offline)
+                        Positioned(
+                          top: 4,
+                          right: 4,
+                          child: Icon(
+                            Icons.wifi_off,
+                            size: 14,
+                            color: scheme.error,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: text?.copyWith(
+                fontWeight: selected ? FontWeight.w600 : null,
+              ),
+            ),
+          ],
         ),
       ),
     );

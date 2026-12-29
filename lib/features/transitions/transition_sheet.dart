@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/time/time_format.dart';
+
 import '../../editor/application/editor_controller.dart';
 import '../../editor/application/playback_controller.dart';
 import '../../editor/domain/clip.dart';
@@ -132,7 +134,7 @@ class _TransitionSheetState extends ConsumerState<_TransitionSheet> {
                         min: minTransitionUs.toDouble(),
                         max: limitUs.toDouble(),
                         divisions: (limitUs - minTransitionUs) ~/ _stepUs,
-                        label: _seconds(durationUs),
+                        label: formatSeconds(durationUs),
                         onChanged: (value) {
                           setState(() => _dragging = value.round());
                           _playback.previewProject(
@@ -154,7 +156,7 @@ class _TransitionSheetState extends ConsumerState<_TransitionSheet> {
                     SizedBox(
                       width: 48,
                       child: Text(
-                        _seconds(durationUs),
+                        formatSeconds(durationUs),
                         textAlign: TextAlign.end,
                         style: const TextStyle(
                           fontFeatures: [FontFeature.tabularFigures()],
@@ -175,6 +177,4 @@ class _TransitionSheetState extends ConsumerState<_TransitionSheet> {
   static int _defaultFor(int limitUs) => limitUs < 1000000 ? limitUs : 1000000;
 
   /// "0,5 s".
-  static String _seconds(int us) =>
-      '${(us / 1e6).toStringAsFixed(1).replaceAll('.', ',')} s';
 }

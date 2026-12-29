@@ -212,8 +212,8 @@ class EngineBridge(
     fun dispose() {
         if (ExportCoordinator.events === this) ExportCoordinator.events = null
         disposePreview()
+        // The engine is process-wide (EngineHolder, shared with ExportService): it is not ours to release.
         scope.cancel()
-        engine.release()
     }
 
     private fun cancelledError(requestId: Long) =

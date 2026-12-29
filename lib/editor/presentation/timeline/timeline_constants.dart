@@ -14,7 +14,7 @@ abstract final class TimelineMetrics {
   /// TimelineLayout; an empty one is a placeholder stretched along the
   /// timeline.
   static const firstRowTop = stripTop + stripHeight + rowGapPx;
-  static const overlayLaneHeight = 26.0;
+  static const overlayLaneHeight = audioHeight;
   static const overlayLaneGapPx = 3.0;
 
   /// Height of an overlay row with [lanes] lanes; an empty row is one lane.
@@ -102,8 +102,6 @@ abstract final class TimelineMetrics {
   // Alpha values.
   static const audioLandingAlpha = 0.15;
 
-  /// Background of a row that already holds items.
-  static const rowBackgroundAlpha = 0.4;
   static const rulerDotAlpha = 0.6;
   static const fadeShadeAlpha = 0.45;
   static const cutShadeAlpha = 0.65;

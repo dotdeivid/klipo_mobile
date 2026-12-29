@@ -271,7 +271,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
               ),
             ),
           ),
-        ..._buildPlaceholders(rulerFromPx, rulerToPx),
+        ..._buildPlaceholders(fromPx, toPx),
         ..._buildOverlays(fromPx, toPx),
         for (final span
             in _layout.hasRow(TimelineRowKind.audio)
@@ -289,36 +289,44 @@ class _TimelineViewState extends ConsumerState<TimelineView>
     );
   }
 
-  /// The audio, text and picture rows' backgrounds: strips stretched along
-  /// the whole timeline, also when the row is empty, where they invite to
-  /// add something. Their taps are handled by the timeline.
+  /// The audio, text and picture rows' backgrounds: strips as long as the
+  /// video, or as their own content when it goes further (see
+  /// [TimelineLayout.rowEndPx]), also when the row is empty, where they
+  /// invite to add something. Their taps are handled by the timeline.
   List<Widget> _buildPlaceholders(double fromPx, double toPx) {
-    if (toPx <= fromPx) return const [];
     final project = _layout.project;
-    Widget row(
+    final leftPx = math.max(0.0, fromPx);
+    Widget? row(
       String key,
+      TimelineRowKind kind,
       double top,
       double height,
       IconData icon,
       String label,
       bool empty,
-    ) => Positioned(
-      key: ValueKey(key),
-      left: fromPx,
-      top: top,
-      width: toPx - fromPx,
-      height: height,
-      child: TimelineRowPlaceholder(
-        icon: icon,
-        label: label,
-        empty: empty,
-        showLabel: fromPx <= 0,
-      ),
-    );
+    ) {
+      final rightPx = math.min(toPx, _layout.rowEndPx(kind));
+      if (rightPx <= leftPx) return null;
+      return Positioned(
+        key: ValueKey(key),
+        left: leftPx,
+        top: top,
+        width: rightPx - leftPx,
+        height: height,
+        child: TimelineRowPlaceholder(
+          icon: icon,
+          label: label,
+          empty: empty,
+          showLabel: leftPx <= 0,
+        ),
+      );
+    }
+
     return [
       for (final r in _rows)
-        row(
+        ?row(
           'placeholder-${r.kind.name}',
+          r.kind,
           _layout.rowTop(r.kind),
           _layout.rowHeight(r.kind),
           r.icon,
@@ -400,8 +408,10 @@ class _TimelineViewState extends ConsumerState<TimelineView>
               .withValues(alpha: TimelineMetrics.audioWaveformAlpha),
         ),
       ),
-      // Past the video's end the audio is not played.
+      // Past the video's end the audio is not played; before 0 (only while
+      // it is dragged there) it is dropped on release.
       cutFromPx: _layout.totalWidthPx - span.leftPx,
+      cutBeforePx: span.leftPx < 0 ? -span.leftPx : null,
     );
   }
 
@@ -415,7 +425,6 @@ class _TimelineViewState extends ConsumerState<TimelineView>
       );
       return const [];
     }
-    final audio = project.audios[index];
     final pxPerUs = _layout.pxPerUs;
     final scheme = Theme.of(context).colorScheme;
     final original = _layout.visibleAudios(
@@ -435,7 +444,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
       Positioned(
         left: _gestures.audio.landingUs * pxPerUs,
         top: _layout.audioTop,
-        width: audio.durationUs * pxPerUs,
+        width: _gestures.audio.landingDurationUs * pxPerUs,
         height: TimelineMetrics.audioHeight,
         child: IgnorePointer(
           child: DecoratedBox(
@@ -480,7 +489,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
         Positioned(
           left:
               stripLeftPx +
-              _layout.totalWidthPx +
+              _layout.videoEndPx +
               TimelineMetrics.addButtonGapPx,
           top: TimelineMetrics.stripTop,
           width:
@@ -492,12 +501,32 @@ class _TimelineViewState extends ConsumerState<TimelineView>
           ),
         ),
         ..._buildJunctionButtons(stripLeftPx),
+        // Each row's icon before its start, in line with the mute button.
+        for (final r in _rows)
+          Positioned(
+            left:
+                stripLeftPx -
+                TimelineMetrics.muteButtonGapPx -
+                TimelineMetrics.muteButtonSizePx,
+            top:
+                _layout.rowTop(r.kind) +
+                (TimelineMetrics.audioHeight -
+                        TimelineMetrics.muteButtonSizePx) /
+                    2,
+            width: TimelineMetrics.muteButtonSizePx,
+            height: TimelineMetrics.muteButtonSizePx,
+            child: RowIconButton(
+              icon: r.icon,
+              tooltip: r.addLabel,
+              onPressed: _trimming ? null : () => r.onAdd(context, ref),
+            ),
+          ),
         // Like the video "+": one at the end of every row, past its strip.
         for (final r in _rows)
           Positioned(
             left:
                 stripLeftPx +
-                _layout.scrollWidthPx +
+                _layout.rowEndPx(r.kind) +
                 TimelineMetrics.addButtonGapPx,
             top: _layout.rowTop(r.kind),
             width:

@@ -119,7 +119,8 @@ class GalleryBridge(context: Context) : GalleryApi {
         const val MEDIA_SELECTION =
             "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN " +
                 "(${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}, ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})"
-        const val UNKNOWN_FOLDER = "Sin nombre"
+        /** A folder without a name; the app shows its own label for it. */
+        const val UNKNOWN_FOLDER = ""
         const val JPEG_QUALITY = 80
         const val MAX_PARALLEL_THUMBNAILS = 4
     }

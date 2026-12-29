@@ -24,9 +24,13 @@ void main() {
             (p) => p.addOverlay(text, startUs: 2000000, newId: newId),
             [('a', 1000000, 3000000), ('n0', 2000000, 3000000)],
           ),
-          'add near the end is cut to the video': (
+          'add near the end keeps 3 s': (
             (p) => p.addOverlay(text, startUs: 9500000, newId: newId),
-            [('a', 1000000, 3000000), ('n1', 9500000, 500000)],
+            [('a', 1000000, 3000000), ('n1', 9500000, 3000000)],
+          ),
+          'add past the end keeps 3 s, like over the video': (
+            (p) => p.addOverlay(text, startUs: 20000000, newId: () => 'p'),
+            [('a', 1000000, 3000000), ('p', 20000000, 3000000)],
           ),
           'move clamps to 0 and may overlap': (
             (p) => p.moveOverlay('a', -5),

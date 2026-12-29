@@ -49,14 +49,14 @@ internal fun lyricsFrameAt(scene: EngineLyricsScene, timeUs: Long): List<LyricsS
     if (shotIndex < 0) return null
     val shot = scene.shots[shotIndex]
     return shot.sprites.mapIndexedNotNull { i, sprite ->
-        val pose = poseAt(sprite, timeUs, shot.startUs)
+        val pose = poseAt(sprite, timeUs)
         if (pose[4] <= 0f) null else LyricsSpritePose(shotIndex, i, pose[0], pose[1], pose[2], pose[3], pose[4])
     }
 }
 
 private const val KEY_SIZE = 6
 
-private fun poseAt(sprite: EngineLyricsSprite, timeUs: Long, shotStartUs: Long): FloatArray {
+private fun poseAt(sprite: EngineLyricsSprite, timeUs: Long): FloatArray {
     val times = sprite.keyTimes
     val keys = sprite.keys
     var low = 0
@@ -72,7 +72,7 @@ private fun poseAt(sprite: EngineLyricsSprite, timeUs: Long, shotStartUs: Long):
         for (c in 0 until 5) pose[c] += (keys[low * KEY_SIZE + c] - pose[c]) * t
     }
     if (sprite.blinkPeriodUs > 0 && pose[4] > 0f) {
-        val phase = Math.floorMod(timeUs - shotStartUs, sprite.blinkPeriodUs)
+        val phase = Math.floorMod(timeUs - sprite.blinkOriginUs, sprite.blinkPeriodUs)
         if (phase >= sprite.blinkPeriodUs - sprite.blinkOffUs) pose[4] = 0f
     }
     return pose

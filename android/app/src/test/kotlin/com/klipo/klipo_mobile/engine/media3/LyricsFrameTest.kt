@@ -25,6 +25,7 @@ class LyricsFrameTest {
             keys = key(0.5f, 1f),
             blinkPeriodUs = 1_000_000,
             blinkOffUs = 150_000,
+            blinkOriginUs = 1_000_000,
         )
         val scene = EngineLyricsScene(
             100, 100, listOf("a.png", "b.png"),

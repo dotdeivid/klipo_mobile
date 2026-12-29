@@ -230,6 +230,7 @@ class PlaybackController extends Notifier<PlaybackViewState> {
   void previewProject(Project edited) {
     if (ref.read(editorProvider).trim != null) return;
     final plan = PlaybackPlan.of(edited);
+    _anchorPreview(plan);
     final muted = edited.videoMuted;
     if (!plan.sameRangesAs(_requestedPlan)) {
       _pendingReload = edited;
@@ -247,6 +248,26 @@ class PlaybackController extends Notifier<PlaybackViewState> {
     }
   }
 
+  /// The frame under the playhead in [_PreviewAnchor.base], the editor's
+  /// project the drafts of [previewProject] come from.
+  _PreviewAnchor? _preview;
+
+  /// Anchors the drafts that change the timing ([plan] differs from the
+  /// editor's project in its ranges) to the frame under the playhead; one
+  /// that does not lets the playhead move freely again.
+  void _anchorPreview(PlaybackPlan plan) {
+    final base = ref.read(editorProvider).project;
+    if (plan.sameRangesAs(PlaybackPlan.of(base))) {
+      _preview = null;
+      return;
+    }
+    if (identical(_preview?.base, base)) return;
+    _preview = (
+      base: base,
+      point: base.sourceAt(ref.read(playbackPositionProvider)),
+    );
+  }
+
   /// Plays the editor's project, undoing [previewProject].
   void restorePreview() => previewProject(ref.read(editorProvider).project);
 
@@ -256,11 +277,13 @@ class PlaybackController extends Notifier<PlaybackViewState> {
     if (project == null || !ref.mounted) return;
     _reloadCooldown = Timer(_reloadGap, _flushReload);
     final plan = PlaybackPlan.of(project);
-    // Same clip, same offset into it, within what the new clip lasts.
-    final at = _requestedPlan.locate(ref.read(playbackPositionProvider));
-    final int positionUs = at == null || plan.items.isEmpty
-        ? ref.read(playbackPositionProvider)
-        : plan.timelinePosition(at.clipIndex, at.offsetUs);
+    // The frame that was under the playhead in the editor's project, where
+    // the draft puts it (e.g. sooner once sped up); never the draft's own
+    // position, which only exists while previewing.
+    final point = _preview?.point;
+    final int positionUs =
+        (point == null ? null : project.positionOf(point)) ??
+        ref.read(playbackPositionProvider);
     if (project.videoMuted != _requestedMuted) {
       _setVolumes(_requestedPlan, project.videoMuted);
     }
@@ -436,3 +459,5 @@ final playbackProvider =
     NotifierProvider.autoDispose<PlaybackController, PlaybackViewState>(
       PlaybackController.new,
     );
+
+typedef _PreviewAnchor = ({Project base, SourcePoint? point});

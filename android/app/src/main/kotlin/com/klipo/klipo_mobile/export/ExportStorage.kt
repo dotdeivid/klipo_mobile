@@ -40,20 +40,56 @@ internal object ExportStorage {
         pixelRatio: Double = 1.0,
         qualityScale: Double = 1.0,
     ): Boolean {
-        val videoBytes = clips.sumOf { clip ->
+        val soundUs = soundDurationUs(clips, audios)
+        val needed = neededBytes(videoBytes(context, clips, sourceDurationsUs), soundUs, pixelRatio, copies, qualityScale)
+        return fits(context, needed, copies)
+    }
+
+    /**
+     * Whether every output of a batch fits on the disk at once: the saved outputs add up ([outputs] holds each one's
+     * pixel ratio and quality scale, as in [hasRoomFor]), plus one temporary copy of the biggest when [copies] is above
+     * one. Checked before the first output, so a batch that cannot fit fails at once and not after its first outputs.
+     */
+    fun hasRoomForAll(
+        context: Context,
+        clips: List<EngineClip>,
+        audios: List<EngineClip>,
+        sourceDurationsUs: Map<String, Long>,
+        outputs: List<Pair<Double, Double>>,
+        copies: Int,
+    ): Boolean {
+        if (outputs.isEmpty()) return true
+        val video = videoBytes(context, clips, sourceDurationsUs)
+        val soundUs = soundDurationUs(clips, audios)
+        // Each estimate carries one margin: keep only one for the batch.
+        val sizes = outputs.map { (ratio, quality) -> neededBytes(video, soundUs, ratio, 1, quality) - SAFETY_MARGIN_BYTES }
+        val gallery = sizes.sum() + SAFETY_MARGIN_BYTES
+        val temp = if (copies > 1) sizes.max() + SAFETY_MARGIN_BYTES else 0.0
+        return availableOn(Environment.getExternalStorageDirectory()) >= gallery &&
+            (copies <= 1 || availableOn(context.cacheDir) >= temp)
+    }
+
+    private fun videoBytes(context: Context, clips: List<EngineClip>, sourceDurationsUs: Map<String, Long>): Double =
+        clips.sumOf { clip ->
             if (clip.isImage) return@sumOf PICTURE_BYTES_PER_US * clip.durationUs
             val sourceBytes = sizeOf(context, clip.sourceUri).toDouble()
             val sourceDurationUs = sourceDurationsUs[clip.sourceUri] ?: 0L
             if (sourceDurationUs <= 0) sourceBytes else sourceBytes / sourceDurationUs * clip.durationUs
         }
-        val needed = neededBytes(videoBytes, if (audios.isEmpty()) 0L else clips.sumOf { it.durationUs }, pixelRatio, copies, qualityScale)
+
+    private fun soundDurationUs(clips: List<EngineClip>, audios: List<EngineClip>): Long =
+        if (audios.isEmpty()) 0L else clips.sumOf { it.durationUs }
+
+    private fun fits(context: Context, needed: Double, copies: Int): Boolean {
         val volumes = if (copies > 1) {
             listOf(context.cacheDir, Environment.getExternalStorageDirectory())
         } else {
             listOf(Environment.getExternalStorageDirectory())
         }
-        return volumes.all { StatFs(it.path).availableBytes.toDouble() >= needed }
+        return volumes.all { availableOn(it) >= needed }
     }
+
+    private fun availableOn(directory: java.io.File): Double = StatFs(directory.path).availableBytes.toDouble()
 
     /**
      * Bytes to reserve: video (scaled by [pixelRatio]) plus mixed sound over [soundDurationUs] (0 without sound),

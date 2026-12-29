@@ -360,7 +360,7 @@ class _LengthSlider extends StatelessWidget {
               min: fadeStepUs.toDouble(),
               max: effect.maxUs.toDouble(),
               divisions: (effect.maxUs - fadeStepUs) ~/ fadeStepUs,
-              label: _seconds(effect.valueUs),
+              label: formatSeconds(effect.valueUs),
               onChanged: (value) => effect.onChanged(value.round()),
               onChangeEnd: (value) => effect.onCommit(value.round()),
             ),
@@ -368,7 +368,7 @@ class _LengthSlider extends StatelessWidget {
           SizedBox(
             width: 48,
             child: Text(
-              _seconds(effect.valueUs),
+              formatSeconds(effect.valueUs),
               textAlign: TextAlign.end,
               style: const TextStyle(
                 fontFeatures: [FontFeature.tabularFigures()],
@@ -381,6 +381,4 @@ class _LengthSlider extends StatelessWidget {
   }
 
   /// "0,5 s".
-  static String _seconds(int us) =>
-      '${(us / 1e6).toStringAsFixed(1).replaceAll('.', ',')} s';
 }

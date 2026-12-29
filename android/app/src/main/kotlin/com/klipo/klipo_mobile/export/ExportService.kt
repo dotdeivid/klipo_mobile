@@ -112,12 +112,40 @@ class ExportService : Service() {
     /** Exports every target in turn inside this one foreground session. */
     private suspend fun exportAll(request: ExportRequest) {
         total = request.targets.size
+        if (!hasRoomForBatch(request)) return
         for ((i, target) in request.targets.withIndex()) {
             if (aborted) break
             beginTarget(i, target)
             exportOne(request, target)
         }
         finishBatch()
+    }
+
+    /**
+     * Checks once that every output of the batch fits together. When it does not, the whole batch fails at once: the
+     * first output reports it and the rest are reported as skipped.
+     */
+    private suspend fun hasRoomForBatch(request: ExportRequest): Boolean {
+        val fits = try {
+            withContext(Dispatchers.IO) {
+                val sources = request.clips.filterNot { it.isImage }.map { it.sourceUri }.distinct()
+                val durations = sources.associateWith { engine.probe(it).durationUs }
+                val outputs = request.targets.map { (it.frame?.pixelRatio ?: 1.0) to it.options.quality.factor }
+                // Android 10 writes through a temporary copy (see ExportOutput).
+                val copies = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) 1 else 2
+                ExportStorage.hasRoomForAll(this@ExportService, request.clips, request.audios, durations, outputs, copies)
+            }
+        } catch (e: EngineException) {
+            // Unreadable source: the per-output export reports it with its own error.
+            Log.w(TAG, "Cannot estimate the batch size", e)
+            true
+        }
+        if (fits) return true
+        beginTarget(0, request.targets.first())
+        aborted = true
+        fail(EngineException(EngineErrorCode.NO_SPACE, "Not enough free space"))
+        finishBatch()
+        return false
     }
 
     private fun beginTarget(i: Int, target: ExportTarget) {

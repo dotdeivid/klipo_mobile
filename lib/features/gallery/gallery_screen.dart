@@ -215,8 +215,10 @@ class _AlbumTile extends StatelessWidget {
   }
 }
 
-/// Spanish names for the standard Android folders; others keep their own.
+/// Spanish names for the standard Android folders and for one without a
+/// name (empty); others keep their own.
 String albumName(String folder) => switch (folder) {
+  '' => 'Sin nombre',
   'Camera' => 'Cámara',
   'Screenshots' => 'Capturas de pantalla',
   'Videocaptures' || 'Screen recordings' => 'Capturas de video',

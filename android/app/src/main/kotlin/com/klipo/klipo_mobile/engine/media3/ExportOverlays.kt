@@ -27,22 +27,47 @@ internal object ExportOverlays {
      * Off the main thread.
      */
     fun load(context: Context, overlays: List<EngineOverlay>): List<BitmapOverlay> {
-        // Animated lyrics change their bitmap over time: each has its own overlay, drawn over the lanes (lyrics are
-        // text, and texts already sit over pictures).
-        val (lyrics, still) = overlays.partition { it.lyrics != null }
-        return lanesOf(context, still) + lyrics.map { LyricsBitmapOverlay(it) }
+        // Animated lyrics change their bitmap over time: each has its own overlay. The project's draw order is kept:
+        // contiguous runs of still overlays become lanes, and every lyrics overlay sits between them where it was.
+        val built = ArrayList<BitmapOverlay>()
+        try {
+            for (run in drawRuns(overlays)) {
+                if (run.first().lyrics != null) run.mapTo(built) { LyricsBitmapOverlay(it) } else built += lanesOf(context, run)
+            }
+        } catch (e: Throwable) {
+            // The lanes already built own decoded bitmaps no GL side will ever release.
+            built.forEach { (it as? LaneBitmapOverlay)?.recycleNow() }
+            throw e
+        }
+        return built
+    }
+
+    /** [overlays] split into contiguous runs of the same kind: animated lyrics or still ones, order preserved. */
+    internal fun drawRuns(overlays: List<EngineOverlay>): List<List<EngineOverlay>> {
+        val runs = ArrayList<MutableList<EngineOverlay>>()
+        for (overlay in overlays) {
+            val last = runs.lastOrNull()
+            if (last != null && (last.first().lyrics != null) == (overlay.lyrics != null)) last += overlay else runs += mutableListOf(overlay)
+        }
+        return runs
     }
 
     private fun lanesOf(context: Context, overlays: List<EngineOverlay>): List<BitmapOverlay> {
         val lanes = assignOverlayLanes(overlays.map { TimeSpan(it.startUs, it.startUs + it.durationUs) })
-        val items = overlays.map { overlay ->
-            val bitmap = if (overlay.isImage) {
-                Pictures.decode(context, overlay.source, MAX_PICTURE_LONG_SIDE)
-            } else {
-                BitmapFactory.decodeFile(overlay.source)
-                    ?: throw EngineException(EngineErrorCode.EXPORT_FAILED, "Cannot read the rendered overlay ${overlay.source}")
+        val items = ArrayList<LaneItem>(overlays.size)
+        try {
+            overlays.mapTo(items) { overlay ->
+                val bitmap = if (overlay.isImage) {
+                    Pictures.decode(context, overlay.source, MAX_PICTURE_LONG_SIDE)
+                } else {
+                    BitmapFactory.decodeFile(overlay.source)
+                        ?: throw EngineException(EngineErrorCode.EXPORT_FAILED, "Cannot read the rendered overlay ${overlay.source}")
+                }
+                LaneItem(overlay, bitmap)
             }
-            LaneItem(overlay, bitmap)
+        } catch (e: Throwable) {
+            items.forEach { it.bitmap.recycle() }
+            throw e
         }
         return items.indices.groupBy { lanes[it] }.toSortedMap().values.map { indices ->
             LaneBitmapOverlay(indices.map { items[it] })
@@ -99,6 +124,11 @@ internal class LaneBitmapOverlay(items: List<LaneItem>) : BitmapOverlay(), Finis
     override fun finish() {
         synchronized(this) { jobDone = true }
         recycleIfDone()
+    }
+
+    /** Drops the bitmaps of a lane that was never handed to a job. */
+    fun recycleNow() {
+        items.forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() }
     }
 
     private fun recycleIfDone() {
@@ -158,7 +188,8 @@ internal data class OverlayAnchors(
 /**
  * [centerX]/[centerY] are fractions of the frame (y down, 0..1, possibly outside it); [halfWidth]/[halfHeight] the
  * bitmap's half size in frame-anchor units (frame = 2 wide), [rotationDegrees] its clockwise turn and [frameAspect]
- * the frame's width / height. Anchors run -1..1 with y up; the frame center is (0, 0).
+ * the frame's width / height. Anchors run -1..1 with y up; the frame center is (0, 0). The bitmap anchor is given in the
+ * bitmap's own (rotated) axes and may exceed -1..1 when the bitmap is out of frame; callers clamp it for Media3.
  */
 internal fun overlayAnchors(
     centerX: Float,
@@ -174,13 +205,19 @@ internal fun overlayAnchors(
     val frameY = wantedY.coerceIn(-1f, 1f)
     // Past the frame's edge the bitmap's own anchor takes the rest, in half-bitmap units, so the center lands where
     // the preview draws it.
-    val anchorX = (frameX - wantedX) / halfWidth
-    val anchorY = (frameY - wantedY) / halfHeight
+    // The bitmap turns about its own anchor, so the displacement is expressed along its rotated axes. Rotation happens
+    // in pixels: x runs frameAspect times longer than y per anchor unit.
+    val radians = Math.toRadians(rotationDegrees.toDouble())
+    val turnCos = cos(radians).toFloat()
+    val turnSin = sin(radians).toFloat()
+    val dx = (frameX - wantedX) * frameAspect
+    val dy = frameY - wantedY
+    val anchorX = (dx * turnCos - dy * turnSin) / (halfWidth * frameAspect)
+    val anchorY = (dx * turnSin + dy * turnCos) / halfHeight
     // Entirely outside the frame: nothing to draw. The bitmap turns about its center, so what counts is the half
     // extent of its rotated bounding box.
-    val radians = Math.toRadians(rotationDegrees.toDouble())
-    val cos = abs(cos(radians)).toFloat()
-    val sin = abs(sin(radians)).toFloat()
+    val cos = abs(turnCos)
+    val sin = abs(turnSin)
     // Rotation happens in pixels, so the half sizes cross over through the frame's width / height ratio.
     val extentX = cos * halfWidth + sin * halfHeight / frameAspect
     val extentY = sin * halfWidth * frameAspect + cos * halfHeight
