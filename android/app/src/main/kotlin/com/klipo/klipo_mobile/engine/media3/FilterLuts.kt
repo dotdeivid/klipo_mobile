@@ -17,8 +17,7 @@ import java.util.concurrent.ConcurrentHashMap
  * the same filter is used by several clips, by the preview and by the export;
  * every fused color pass makes its own GL texture from the shared bitmap.
  */
-internal object FilterLuts {
-    private const val TAG = "FilterLuts"
+internal class FilterLuts {
     private val bitmaps = ConcurrentHashMap<String, Bitmap>()
 
     /** Drops the decoded bitmaps (memory pressure); each is decoded again on its next use. */
@@ -42,6 +41,10 @@ internal object FilterLuts {
             null
         }
     }
+
+    private companion object {
+        const val TAG = "FilterLuts"
+    }
 }
 
 /**
@@ -49,7 +52,7 @@ internal object FilterLuts {
  * asset changes and deleted by [clear]. A bitmap that is not an N x N^2 LUT counts as no filter.
  */
 @OptIn(UnstableApi::class)
-internal class LutTexture(private val context: Context) {
+internal class LutTexture(private val context: Context, private val filterLuts: FilterLuts) {
     private var textureId = C.INDEX_UNSET
     private var loaded: String? = null
 
@@ -61,7 +64,7 @@ internal class LutTexture(private val context: Context) {
     fun textureFor(asset: String?): Int {
         if (asset == loaded && textureId != C.INDEX_UNSET) return textureId
         clear()
-        val bitmap = asset?.let { FilterLuts.bitmap(context, it) }?.takeIf { it.width * it.width == it.height }
+        val bitmap = asset?.let { filterLuts.bitmap(context, it) }?.takeIf { it.width * it.width == it.height }
             ?: identity
         textureId = GlUtil.createTexture(bitmap)
         length = bitmap.width
@@ -69,8 +72,10 @@ internal class LutTexture(private val context: Context) {
         return textureId
     }
 
+    /** Frees the texture; does nothing when none is held (called on every frame without a filter). */
     fun clear() {
-        if (textureId != C.INDEX_UNSET) GlUtil.deleteTexture(textureId)
+        if (textureId == C.INDEX_UNSET) return
+        GlUtil.deleteTexture(textureId)
         textureId = C.INDEX_UNSET
         loaded = null
         length = 0
