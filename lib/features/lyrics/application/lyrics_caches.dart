@@ -30,7 +30,9 @@ class LyricsCaches implements ScopedCache {
     content.lrc,
     content.style,
     content.font,
+    content.weight,
     content.color,
+    content.background,
   ), () => LyricsLayout(content));
 
   /// The shared scene under [key], built by [build] when missing.

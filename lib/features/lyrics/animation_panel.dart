@@ -21,8 +21,9 @@ typedef LyricsChoice = ({
 /// with nothing selected, since these animations bring their own audio;
 /// animations of a selected item would be tools placed on its selection.
 /// Choosing a style shows, in the same panel, the song search, the button to
-/// pick its audio (unless [audio] is given) and "Listo", which pops with the
-/// [LyricsChoice]. It opens at once and checks the connection meanwhile:
+/// pick its audio (unless [audio] is given) and "Listo", which pops with
+/// the [LyricsChoice]. The text's look is changed later, with "Editar" on
+/// the placed lyrics. It opens at once and checks the connection meanwhile:
 /// offline, the styles show a crossed wifi and tapping one calls
 /// [onOffline].
 class AnimationPanel extends ConsumerStatefulWidget {
@@ -94,7 +95,7 @@ class _AnimationPanelState extends ConsumerState<AnimationPanel> {
               spacing: 12,
               runSpacing: 12,
               children: [
-                _Tile(
+                AnimationTile(
                   label: 'Ninguno',
                   selected: style == null,
                   onTap: () => setState(() => _style = null),
@@ -104,7 +105,7 @@ class _AnimationPanelState extends ConsumerState<AnimationPanel> {
                   ),
                 ),
                 for (final s in LyricsStyle.values)
-                  _Tile(
+                  AnimationTile(
                     label: AnimationPanel.labelOf(s),
                     selected: style == s,
                     offline: !_online,
@@ -167,8 +168,9 @@ class _AnimationPanelState extends ConsumerState<AnimationPanel> {
 
 /// A square tile with its name below, like the filter tiles: a colored
 /// border when [selected]; a crossed wifi when [offline].
-class _Tile extends StatelessWidget {
-  const _Tile({
+class AnimationTile extends StatelessWidget {
+  const AnimationTile({
+    super.key,
     required this.label,
     required this.selected,
     required this.onTap,

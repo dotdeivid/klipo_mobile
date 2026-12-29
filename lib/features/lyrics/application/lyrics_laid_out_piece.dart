@@ -4,11 +4,19 @@ import 'package:flutter/rendering.dart';
 typedef PieceRow = ({TextPainter painter, Offset offset});
 
 /// One laid out piece: its rows, its units (rects at the reference size, in
-/// piece coordinates) and, for letters, the caret after each one.
+/// piece coordinates) and, for letters, the caret after each one. With a
+/// [background], each unit is drawn over a box of it, so a box shows with
+/// its word.
 class LaidOutPiece {
-  LaidOutPiece(this.rows, this.units, this.wordStarts, this.size, this.carets)
-    : _fill = null,
-      _color = null;
+  LaidOutPiece(
+    this.rows,
+    this.units,
+    this.wordStarts,
+    this.size,
+    this.carets, {
+    Color? background,
+  }) : _fill = null,
+       _color = background;
 
   /// A filled rect of [cell] in [color] (the typewriter cursor).
   LaidOutPiece.fill(Size cell, Color color)
@@ -35,6 +43,14 @@ class LaidOutPiece {
     if (fill != null) {
       canvas.drawRect(fill, Paint()..color = _color!);
       return;
+    }
+    if (_color case final background?) {
+      // One path, so the boxes of touching units do not overlap their alpha.
+      final boxes = Path();
+      for (final unit in units) {
+        unit.forEach(boxes.addRect);
+      }
+      canvas.drawPath(boxes, Paint()..color = background);
     }
     for (final row in rows) {
       row.painter.paint(canvas, row.offset);

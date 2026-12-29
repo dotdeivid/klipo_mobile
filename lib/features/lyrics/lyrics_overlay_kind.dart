@@ -26,8 +26,13 @@ final lyricsCodec = OverlayContentCodec<LyricsContent>(
       (font) => font.name == json['font'],
       orElse: () => OverlayFont.sansSerif,
     ),
+    // Older projects have none: they take their style's.
+    weight: OverlayWeight.values
+        .where((weight) => weight.name == json['weight'])
+        .firstOrNull,
     sizeFraction: (json['sizeFraction'] as num).toDouble(),
     color: json['color'] as int,
+    background: json['background'] as int?,
     songOffsetUs: json['songOffsetUs'] as int,
     audioId: json['audioId'] as String?,
   ),
@@ -35,8 +40,10 @@ final lyricsCodec = OverlayContentCodec<LyricsContent>(
     'lrc': content.lrc,
     'style': content.style.name,
     'font': content.font.name,
+    'weight': content.weight.name,
     'sizeFraction': content.sizeFraction,
     'color': content.color,
+    'background': ?content.background,
     'songOffsetUs': content.songOffsetUs,
     'audioId': ?content.audioId,
   },

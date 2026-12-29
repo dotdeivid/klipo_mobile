@@ -21,6 +21,7 @@ abstract final class OverlayCodec {
       TextContent(
         :final text,
         :final font,
+        :final weight,
         :final sizeFraction,
         :final color,
         :final background,
@@ -29,6 +30,8 @@ abstract final class OverlayCodec {
           'type': 'text',
           'text': text,
           'font': font.name,
+          // Regular, the weight texts had before it was saved, is left out.
+          'weight': ?(weight == OverlayWeight.regular ? null : weight.name),
           'sizeFraction': sizeFraction,
           'color': color,
           'background': ?background,
@@ -62,6 +65,11 @@ abstract final class OverlayCodec {
       'text' => TextContent(
         text: json['text'] as String,
         font: _font(json),
+        weight:
+            OverlayWeight.values
+                .where((weight) => weight.name == json['weight'])
+                .firstOrNull ??
+            OverlayWeight.regular,
         sizeFraction: (json['sizeFraction'] as num).toDouble(),
         color: json['color'] as int,
         background: json['background'] as int?,

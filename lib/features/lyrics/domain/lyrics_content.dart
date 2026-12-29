@@ -7,27 +7,33 @@ import 'lyrics_style.dart';
 
 /// Lyrics read from [lrc], animated by [style], in sync with audio
 /// [audioId] or, without it, showing song time [songOffsetUs] at the
-/// overlay's start (see [LyricsClock]). Text is drawn bold with [font],
-/// [sizeFraction] of the canvas height and [color] (ARGB); the style sets
-/// its case, alignment and box (see LyricsLayout).
+/// overlay's start (see [LyricsClock]). Text is drawn with [font] at
+/// [weight] (the style's by default, see [weightFor]), [sizeFraction] of
+/// the canvas height and [color] (ARGB), each word over a [background] box
+/// when there is one; the style sets its case,
+/// alignment and box (see LyricsLayout).
 class LyricsContent extends OverlayContent {
   LyricsContent({
     required this.lrc,
     this.style = LyricsStyle.block,
     this.font = OverlayFont.sansSerif,
+    OverlayWeight? weight,
     this.sizeFraction = defaultSizeFraction,
     this.color = 0xFFFFFFFF,
+    this.background,
     this.songOffsetUs = 0,
     this.audioId,
-  });
+  }) : weight = weight ?? weightFor(style);
 
   /// A copy that reuses the already parsed [lines] of the same [lrc].
   LyricsContent._sameLrc(
     LyricsContent from, {
     required this.style,
     required this.font,
+    required this.weight,
     required this.sizeFraction,
     required this.color,
+    required this.background,
     required this.songOffsetUs,
     required this.audioId,
   }) : lrc = from.lrc,
@@ -42,6 +48,11 @@ class LyricsContent extends OverlayContent {
       ? OverlayFont.shareTechMono
       : OverlayFont.sansSerif;
 
+  /// The weight [style] starts with: Block's heaviest, as in the reels it
+  /// follows; the rest bold.
+  static OverlayWeight weightFor(LyricsStyle style) =>
+      style == LyricsStyle.block ? OverlayWeight.black : OverlayWeight.bold;
+
   /// The size [style] starts with: Typewriter fits a page of rows, so its
   /// letters are smaller.
   static double sizeFor(LyricsStyle style) =>
@@ -50,8 +61,10 @@ class LyricsContent extends OverlayContent {
   final String lrc;
   final LyricsStyle style;
   final OverlayFont font;
+  final OverlayWeight weight;
   final double sizeFraction;
   final int color;
+  final int? background;
   final int songOffsetUs;
 
   /// The audio of the song: the lyrics follow it (see [LyricsClock]).
@@ -89,18 +102,32 @@ class LyricsContent extends OverlayContent {
     this,
     style: style,
     font: font,
+    weight: weight,
     sizeFraction: sizeFraction,
     color: color,
+    background: background,
     songOffsetUs: songOffsetUs,
     audioId: null,
+  );
+
+  /// These lyrics animated by [next]: what was [style]'s default (font,
+  /// weight, size) takes [next]'s; what the user chose stays.
+  LyricsContent withStyle(LyricsStyle next) => copyWith(
+    style: next,
+    font: font == fontFor(style) ? fontFor(next) : font,
+    weight: weight == weightFor(style) ? weightFor(next) : weight,
+    sizeFraction: sizeFraction == sizeFor(style) ? sizeFor(next) : sizeFraction,
   );
 
   LyricsContent copyWith({
     String? lrc,
     LyricsStyle? style,
     OverlayFont? font,
+    OverlayWeight? weight,
     double? sizeFraction,
     int? color,
+    int? background,
+    bool clearBackground = false,
     int? songOffsetUs,
     String? audioId,
   }) => lrc != null && lrc != this.lrc
@@ -108,8 +135,10 @@ class LyricsContent extends OverlayContent {
           lrc: lrc,
           style: style ?? this.style,
           font: font ?? this.font,
+          weight: weight ?? this.weight,
           sizeFraction: sizeFraction ?? this.sizeFraction,
           color: color ?? this.color,
+          background: clearBackground ? null : background ?? this.background,
           songOffsetUs: songOffsetUs ?? this.songOffsetUs,
           audioId: audioId ?? this.audioId,
         )
@@ -117,8 +146,10 @@ class LyricsContent extends OverlayContent {
           this,
           style: style ?? this.style,
           font: font ?? this.font,
+          weight: weight ?? this.weight,
           sizeFraction: sizeFraction ?? this.sizeFraction,
           color: color ?? this.color,
+          background: clearBackground ? null : background ?? this.background,
           songOffsetUs: songOffsetUs ?? this.songOffsetUs,
           audioId: audioId ?? this.audioId,
         );
@@ -129,12 +160,23 @@ class LyricsContent extends OverlayContent {
       other.lrc == lrc &&
       other.style == style &&
       other.font == font &&
+      other.weight == weight &&
       other.sizeFraction == sizeFraction &&
       other.color == color &&
+      other.background == background &&
       other.songOffsetUs == songOffsetUs &&
       other.audioId == audioId;
 
   @override
-  int get hashCode =>
-      Object.hash(lrc, style, font, sizeFraction, color, songOffsetUs, audioId);
+  int get hashCode => Object.hash(
+    lrc,
+    style,
+    font,
+    weight,
+    sizeFraction,
+    color,
+    background,
+    songOffsetUs,
+    audioId,
+  );
 }
