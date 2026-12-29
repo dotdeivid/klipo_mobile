@@ -55,16 +55,36 @@ enum OverlayFont {
   final OverlayFontGroup group;
 }
 
+/// Names of the timeline rows the built-in content lives in. A feature's
+/// content may name its own row kind or reuse one of these.
+abstract final class OverlayRows {
+  static const text = 'text';
+  static const image = 'image';
+}
+
 /// What an [Overlay] shows. Text and pictures are built in; features add
 /// their own kinds (see OverlayKind in lib/core/features/), and the data of a
 /// kind nobody registered is kept as an [UnknownContent].
 abstract class OverlayContent {
   const OverlayContent();
 
-  /// The content of a part that starts [deltaUs] later in the timeline than
+  /// Paint order group: overlays of a lower layer are painted (and exported)
+  /// below those of a higher one; inside a layer the project's list order
+  /// rules. Pictures sit on layer 0, so texts and anything else go over them.
+  int get drawLayer => 1;
+
+  /// The timeline row this content lives in (see [OverlayRows]): overlays of
+  /// the same row kind share its lanes. Defaults to the text row.
+  String get rowKind => OverlayRows.text;
+
+  /// Files (picked URIs or private paths) this content needs; a project's
+  /// files stay readable while any overlay lists them.
+  Iterable<String> get referencedUris => const [];
+
+  /// The content of a part that starts [delta] later in the timeline than
   /// this one (after a split or a start trim). Only time-based content
   /// changes: it stays with its source.
-  OverlayContent advancedBy(int deltaUs) => this;
+  OverlayContent advancedBy(TimelineUs delta) => this;
 
   /// The content of [overlay] once audio [removedId] is gone from [audios]
   /// (the project's audios before the removal); content synced to an audio
@@ -152,6 +172,15 @@ class ImageContent extends OverlayContent {
 
   final String sourceUri;
 
+  @override
+  Iterable<String> get referencedUris => [sourceUri];
+
+  @override
+  int get drawLayer => 0;
+
+  @override
+  String get rowKind => OverlayRows.image;
+
   /// Width / height of the picture as displayed.
   final double aspectRatio;
 
@@ -224,24 +253,24 @@ class Overlay {
     required this.durationUs,
     this.placement = const OverlayPlacement(),
   }) {
-    if (startUs < 0 || durationUs <= 0) {
+    if (startUs.isNegative || !durationUs.isPositive) {
       throw ArgumentError('Invalid overlay range $startUs + $durationUs');
     }
   }
 
   final String id;
   final OverlayContent content;
-  final int startUs;
-  final int durationUs;
+  final TimelineUs startUs;
+  final TimelineUs durationUs;
   final OverlayPlacement placement;
 
-  int get endUs => startUs + durationUs;
+  TimelineUs get endUs => startUs + durationUs;
 
   Overlay copyWith({
     String? id,
     OverlayContent? content,
-    int? startUs,
-    int? durationUs,
+    TimelineUs? startUs,
+    TimelineUs? durationUs,
     OverlayPlacement? placement,
   }) => Overlay(
     id: id ?? this.id,
@@ -264,15 +293,15 @@ class Overlay {
   int get hashCode => Object.hash(id, content, startUs, durationUs, placement);
 }
 
-/// Whether [overlay] is a picture (otherwise text or another kind).
-bool isImageOverlay(Overlay overlay) => overlay.content is ImageContent;
-
 /// [overlays] in the order they are painted, hit-tested (last = topmost) and
-/// exported: pictures first, then texts, each group keeping the list order.
-/// Texts therefore always sit over pictures.
-List<Overlay> inDrawOrder(List<Overlay> overlays) => [
-  for (final overlay in overlays)
-    if (isImageOverlay(overlay)) overlay,
-  for (final overlay in overlays)
-    if (!isImageOverlay(overlay)) overlay,
-];
+/// exported: by [OverlayContent.drawLayer] (pictures below texts), each layer
+/// keeping the list order.
+List<Overlay> inDrawOrder(List<Overlay> overlays) {
+  final layers = {for (final o in overlays) o.content.drawLayer}.toList()
+    ..sort();
+  return [
+    for (final layer in layers)
+      for (final overlay in overlays)
+        if (overlay.content.drawLayer == layer) overlay,
+  ];
+}

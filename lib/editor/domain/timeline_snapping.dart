@@ -1,3 +1,4 @@
+import 'media_time.dart';
 import 'project.dart';
 
 /// Where pieces dragged along a timeline row (audios, texts, pictures) snap.
@@ -8,9 +9,9 @@ import 'project.dart';
 abstract final class TimelineSnapping {
   /// Timeline positions where a clip starts or ends, in order and without
   /// repeats: 0, every cut between clips and the end of the video.
-  static List<int> cutsUs(Project project) {
-    final cuts = <int>[0];
-    var at = 0;
+  static List<TimelineUs> cutsUs(Project project) {
+    final cuts = <TimelineUs>[TimelineUs.zero];
+    var at = TimelineUs.zero;
     for (final clip in project.clips) {
       at += clip.durationUs;
       if (at != cuts.last) cuts.add(at);
@@ -20,9 +21,9 @@ abstract final class TimelineSnapping {
 
   /// Every point a piece of a row may snap to: the playhead, the video's
   /// cuts and [rowEdgesUs], the edges of the row's other pieces.
-  static List<int> targetsUs({
+  static List<TimelineUs> targetsUs({
     required Project project,
-    required int playheadUs,
-    Iterable<int> rowEdgesUs = const [],
+    required TimelineUs playheadUs,
+    Iterable<TimelineUs> rowEdgesUs = const [],
   }) => {playheadUs, ...cutsUs(project), ...rowEdgesUs}.toList();
 }

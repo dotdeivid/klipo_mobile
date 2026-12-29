@@ -1,3 +1,4 @@
+import 'media_time.dart';
 import 'overlay.dart';
 
 /// Most rows the overlay track grows to; further overlays share the last one.
@@ -16,7 +17,7 @@ List<int> assignOverlayLanes(
       final byStart = overlays[a].startUs.compareTo(overlays[b].startUs);
       return byStart != 0 ? byStart : a.compareTo(b);
     });
-  final laneEnds = <int>[];
+  final laneEnds = <TimelineUs>[];
   final lanes = List.filled(overlays.length, 0);
   for (final index in order) {
     final overlay = overlays[index];
@@ -24,7 +25,7 @@ List<int> assignOverlayLanes(
     if (lane < 0) {
       if (laneEnds.length < maxLanes) {
         lane = laneEnds.length;
-        laneEnds.add(0);
+        laneEnds.add(TimelineUs.zero);
       } else {
         lane = 0;
         for (var i = 1; i < laneEnds.length; i++) {
@@ -44,20 +45,27 @@ List<int> assignOverlayLanes(
 int laneCountOf(List<int> lanes) =>
     lanes.isEmpty ? 0 : lanes.reduce((a, b) => a > b ? a : b) + 1;
 
-/// Lanes of the text row and of the picture row of the timeline: each kind
-/// of overlay has its own row, with greedy sub-lanes for overlaps inside it.
+/// Lanes of every overlay row of the timeline: each row kind (see
+/// [OverlayContent.rowKind]) has its own row, with greedy sub-lanes for
+/// overlaps inside it.
 class OverlayRowLanes {
-  OverlayRowLanes._(this.lanes, this.textLaneCount, this.imageLaneCount);
+  OverlayRowLanes._(this.lanes, this._counts);
 
-  /// Lanes of [overlays] per kind (texts among texts, pictures among
-  /// pictures), in list order.
-  factory OverlayRowLanes.of(List<Overlay> overlays) {
+  /// Lanes of [overlays] per row kind, in list order. An edit that does not
+  /// touch the overlays keeps the same (unmodifiable) list, so its lanes are
+  /// computed once and reused by every layout built on it.
+  factory OverlayRowLanes.of(List<Overlay> overlays) =>
+      _cache[overlays] ??= OverlayRowLanes._compute(overlays);
+
+  static final _cache = Expando<OverlayRowLanes>('OverlayRowLanes');
+
+  factory OverlayRowLanes._compute(List<Overlay> overlays) {
     final lanes = List.filled(overlays.length, 0);
-    final counts = <bool, int>{};
-    for (final images in const [false, true]) {
+    final counts = <String, int>{};
+    for (final kind in {for (final o in overlays) o.content.rowKind}) {
       final indices = [
         for (var i = 0; i < overlays.length; i++)
-          if (isImageOverlay(overlays[i]) == images) i,
+          if (overlays[i].content.rowKind == kind) i,
       ];
       final kindLanes = assignOverlayLanes([
         for (final i in indices) overlays[i],
@@ -65,13 +73,18 @@ class OverlayRowLanes {
       for (var k = 0; k < indices.length; k++) {
         lanes[indices[k]] = kindLanes[k];
       }
-      counts[images] = laneCountOf(kindLanes);
+      counts[kind] = laneCountOf(kindLanes);
     }
-    return OverlayRowLanes._(lanes, counts[false]!, counts[true]!);
+    return OverlayRowLanes._(lanes, counts);
   }
 
   /// Lane of every overlay inside its own row.
   final List<int> lanes;
-  final int textLaneCount;
-  final int imageLaneCount;
+  final Map<String, int> _counts;
+
+  /// How many lanes the row of [rowKind] uses; 0 when it has no overlays.
+  int laneCountFor(String rowKind) => _counts[rowKind] ?? 0;
+
+  int get textLaneCount => laneCountFor(OverlayRows.text);
+  int get imageLaneCount => laneCountFor(OverlayRows.image);
 }
