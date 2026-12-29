@@ -1,3 +1,4 @@
+import '../domain/media_time.dart';
 import '../domain/project.dart';
 import '../domain/project_edits.dart';
 
@@ -19,7 +20,7 @@ class TrimSession {
 
 /// The rules of a trim drag. The editor keeps the result as a draft and
 /// commits it to history only when the drag ends.
-abstract final class TrimController {
+abstract final class TrimRules {
   /// The session dragging [edge] of [clipId] in [project], or null when
   /// [clipId] is neither a clip nor an overlay of it.
   static TrimSession? begin(Project project, String clipId, TrimEdge edge) {
@@ -29,9 +30,19 @@ abstract final class TrimController {
     return TrimSession(clipId: clipId, edge: edge, base: project);
   }
 
-  /// The project with the dragged edge moved to [edgeUs] of the source.
-  static Project draftAt(TrimSession trim, int edgeUs) => switch (trim.edge) {
-    TrimEdge.start => trim.base.trimStart(trim.clipId, edgeUs),
-    TrimEdge.end => trim.base.trimEnd(trim.clipId, edgeUs),
-  };
+  /// The project with the dragged edge of a clip or audio moved to [edgeUs]
+  /// of its source.
+  static Project draftAt(TrimSession trim, SourceUs edgeUs) =>
+      switch (trim.edge) {
+        TrimEdge.start => trim.base.trimStart(trim.clipId, edgeUs),
+        TrimEdge.end => trim.base.trimEnd(trim.clipId, edgeUs),
+      };
+
+  /// The project with the dragged edge of an overlay moved to [edgeUs] of
+  /// the timeline.
+  static Project draftOverlayAt(TrimSession trim, TimelineUs edgeUs) =>
+      switch (trim.edge) {
+        TrimEdge.start => trim.base.trimOverlayStart(trim.clipId, edgeUs),
+        TrimEdge.end => trim.base.trimOverlayEnd(trim.clipId, edgeUs),
+      };
 }

@@ -2,9 +2,9 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import '../../core/cache/cache_scope.dart';
-import '../../core/features/overlay_kind.dart';
+import '../../core/features/ui/overlay_kind.dart';
+import '../domain/media_time.dart';
 import '../domain/overlay.dart';
-import 'overlay_text_layout.dart';
 
 /// Where an overlay is drawn on a canvas of some size: its [center] in
 /// canvas pixels, its displayed [size] (placement scale included) and its
@@ -34,10 +34,10 @@ class OverlayBox {
 }
 
 /// The box of [overlay] on a canvas of [canvas] pixels, as the export
-/// composes it: text at `sizeFraction * height * scale` of font size, a
-/// picture `baseWidthFraction * width * scale` wide, and any other content as
-/// its kind in [kinds] measures it (empty when nobody registered it). Text
-/// layouts come from [caches].
+/// composes it: as its kind in [kinds] measures it (text at
+/// `sizeFraction * height * scale` of font size, a picture
+/// `baseWidthFraction * width * scale` wide, ...), empty when nobody
+/// registered the content. Text layouts come from [caches].
 OverlayBox overlayBoxOf(
   Overlay overlay,
   Size canvas,
@@ -46,19 +46,11 @@ OverlayBox overlayBoxOf(
   OverlayKinds kinds = OverlayKinds.none,
 }) {
   final at = placement ?? overlay.placement;
-  final Size size;
-  switch (overlay.content) {
-    case TextContent content:
-      size = OverlayTextLayouts.of(caches)
-          .measure(content, content.sizeFraction * canvas.height * at.scale);
-    case ImageContent content:
-      final width = content.baseWidthFraction * canvas.width * at.scale;
-      size = Size(width, width / content.aspectRatio);
-    case final content:
-      size =
-          kinds.of(content)?.sizeOf(content, canvas, at.scale, caches) ??
-          Size.zero;
-  }
+  final size =
+      kinds
+          .of(overlay.content)
+          ?.sizeOf(overlay.content, canvas, at.scale, caches) ??
+      Size.zero;
   return OverlayBox(
     center: Offset(at.centerX * canvas.width, at.centerY * canvas.height),
     size: size,
@@ -68,7 +60,7 @@ OverlayBox overlayBoxOf(
 
 /// The overlays showing at timeline [positionUs], in draw order (pictures
 /// under texts, the topmost last).
-List<Overlay> overlaysAt(List<Overlay> overlays, int positionUs) => [
+List<Overlay> overlaysAt(List<Overlay> overlays, TimelineUs positionUs) => [
   for (final overlay in inDrawOrder(overlays))
     if (overlay.startUs <= positionUs && positionUs < overlay.endUs) overlay,
 ];
