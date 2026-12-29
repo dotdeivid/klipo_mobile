@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
+import '../domain/clip.dart';
 import '../domain/lyrics.dart';
+import '../domain/lyrics_clock.dart';
 import '../domain/overlay.dart';
 
 /// What a lyrics overlay shows at one time: line [lineIndex] revealed by
@@ -39,15 +41,16 @@ class LyricsFrame {
       Object.hash(lineIndex, granularity, Object.hashAll(opacities));
 }
 
-/// The frame of lyrics [overlay] at timeline [timelineUs]: its song time is
-/// its song offset plus the time since the overlay started.
+/// The frame of lyrics [overlay] at timeline [timelineUs], with the song
+/// time its [LyricsClock] gives among the project's [audios].
 LyricsFrame? lyricsFrameAt(
   Overlay overlay,
   LyricsContent content,
   int timelineUs,
+  List<Clip> audios,
 ) => LyricsAnimation.at(
   content,
-  content.songOffsetUs + timelineUs - overlay.startUs,
+  LyricsClock.of(overlay, content, audios).songAt(timelineUs),
 );
 
 /// A unit of a line that fades in from [startUs] over [fadeUs] (song time).

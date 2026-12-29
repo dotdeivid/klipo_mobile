@@ -204,6 +204,7 @@ class ExportRequestBuilder {
             content,
             fontSize,
             renderLyrics,
+            project.audios,
           );
           baseWidth =
               LyricsLayout.of(content).sizeAt(fontSize).width / canvasPx.width;

@@ -44,7 +44,9 @@ class _KlipoAboutDialogState extends ConsumerState<KlipoAboutDialog> {
           if (versionText.isNotEmpty)
             Text(versionText, style: theme.textTheme.labelLarge),
           const SizedBox(height: 8),
-          const Text('Editor de video sin conexión para Android.'),
+          const Text(
+            'Editor de video para Android. Solo usa internet para buscar letras de canciones.',
+          ),
           const SizedBox(height: 12),
           Text.rich(
             TextSpan(

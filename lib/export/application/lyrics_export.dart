@@ -2,11 +2,14 @@ import 'dart:math' as math;
 
 import '../../editor/application/lyrics_frame.dart';
 import '../../editor/application/lyrics_layout.dart';
+import '../../editor/domain/clip.dart';
+import '../../editor/domain/lyrics_clock.dart';
 import '../../editor/domain/overlay.dart';
 import '../../engine/engine_ports.dart';
 import 'overlay_renderer.dart';
 
-/// The lines of lyrics [overlay] the export shows, in timeline time: each
+/// The lines of lyrics [overlay] the export shows, in timeline time (see
+/// [LyricsClock], with the project's [audios]): each
 /// one rendered whole by [render] at [fontSize], with the rects and fade
 /// times of its units (see [LyricsAnimation]). Lines outside the overlay's
 /// range and pauses are left out; the rest are cut to the range.
@@ -15,9 +18,10 @@ Future<List<LyricsLineMessage>> lyricsLineMessages(
   LyricsContent content,
   double fontSize,
   LyricsLineRenderer render,
+  List<Clip> audios,
 ) async {
   final layout = LyricsLayout.of(content);
-  int toTimeline(int songUs) => overlay.startUs + songUs - content.songOffsetUs;
+  final toTimeline = LyricsClock.of(overlay, content, audios).timelineAt;
   final messages = <LyricsLineMessage>[];
   for (var i = 0; i < content.lines.length; i++) {
     final line = content.lines[i];

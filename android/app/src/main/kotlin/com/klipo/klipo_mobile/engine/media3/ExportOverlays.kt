@@ -27,12 +27,13 @@ internal object ExportOverlays {
      * Off the main thread.
      */
     fun load(context: Context, overlays: List<EngineOverlay>): List<BitmapOverlay> {
-        // Animated lyrics change their bitmap over time: each one has its own overlay, in draw order.
-        if (overlays.any { it.lyricsLines != null }) {
-            return overlays.flatMap { overlay ->
-                if (overlay.lyricsLines != null) listOf(LyricsBitmapOverlay(overlay)) else load(context, listOf(overlay))
-            }
-        }
+        // Animated lyrics change their bitmap over time: each has its own overlay, drawn over the lanes (lyrics are
+        // text, and texts already sit over pictures).
+        val (lyrics, still) = overlays.partition { it.lyricsLines != null }
+        return lanesOf(context, still) + lyrics.map { LyricsBitmapOverlay(it) }
+    }
+
+    private fun lanesOf(context: Context, overlays: List<EngineOverlay>): List<BitmapOverlay> {
         val lanes = assignOverlayLanes(overlays.map { TimeSpan(it.startUs, it.startUs + it.durationUs) })
         val items = overlays.map { overlay ->
             val bitmap = if (overlay.isImage) {

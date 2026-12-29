@@ -28,7 +28,7 @@ void main() {
     ) async {
       rendered.add(index);
       return 'line_$index.png';
-    });
+    }, const []);
 
     expect(
       [for (final l in lines) (l.png, l.startUs, l.endUs)],
