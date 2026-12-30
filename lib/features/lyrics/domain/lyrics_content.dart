@@ -23,6 +23,7 @@ class LyricsContent extends OverlayContent {
     this.background,
     this.songOffsetUs = 0,
     this.audioId,
+    this.alignedLrc,
   }) : weight = weight ?? weightFor(style);
 
   /// A copy that reuses the already parsed [lines] of the same [lrc].
@@ -37,6 +38,7 @@ class LyricsContent extends OverlayContent {
     required this.songOffsetUs,
     required this.audioId,
   }) : lrc = from.lrc,
+       alignedLrc = from.alignedLrc,
        _parsed = from.lines;
 
   static const defaultSizeFraction = 0.045;
@@ -70,10 +72,34 @@ class LyricsContent extends OverlayContent {
   /// The audio of the song: the lyrics follow it (see [LyricsClock]).
   final String? audioId;
 
+  /// [lrc] with a time for each word, found by listening to the song (see
+  /// `alignLyrics`); null until then. [lrc] stays as the user gave it, and
+  /// changing it drops this.
+  final String? alignedLrc;
+
+  /// The lyrics as shown: [alignedLrc] when there is one, else [lrc].
+  String get timedLrc => alignedLrc ?? lrc;
+
   List<LyricLine>? _parsed;
 
-  /// The lines of [lrc], in time order; parsed once and shared by copies.
-  List<LyricLine> get lines => _parsed ??= LrcParser.parse(lrc);
+  /// The lines of [timedLrc], in time order; parsed once and shared by
+  /// copies.
+  List<LyricLine> get lines => _parsed ??= LrcParser.parse(timedLrc);
+
+  /// These lyrics with each word timed by [aligned] (extended LRC of the
+  /// same [lrc]).
+  LyricsContent withAlignment(String aligned) => LyricsContent(
+    lrc: lrc,
+    style: style,
+    font: font,
+    weight: weight,
+    sizeFraction: sizeFraction,
+    color: color,
+    background: background,
+    songOffsetUs: songOffsetUs,
+    audioId: audioId,
+    alignedLrc: aligned,
+  );
 
   @override
   LyricsContent advancedBy(TimelineUs delta) =>
@@ -158,6 +184,7 @@ class LyricsContent extends OverlayContent {
   bool operator ==(Object other) =>
       other is LyricsContent &&
       other.lrc == lrc &&
+      other.alignedLrc == alignedLrc &&
       other.style == style &&
       other.font == font &&
       other.weight == weight &&
@@ -170,6 +197,7 @@ class LyricsContent extends OverlayContent {
   @override
   int get hashCode => Object.hash(
     lrc,
+    alignedLrc,
     style,
     font,
     weight,

@@ -44,4 +44,19 @@ void main() {
       );
     }
   });
+
+  test('word times found by listening follow their lyrics', () {
+    final plain = LyricsContent(lrc: '[00:01.00]Loca vos');
+    final aligned = plain.withAlignment(
+      '[00:01.00]<00:01.00>Loca <00:01.50>vos',
+    );
+    expect(plain.lines.single.hasWordTiming, isFalse);
+    expect(aligned.lines.single.words.last.startUs, 1500000);
+    expect(aligned.lrc, plain.lrc);
+    // Other changes keep them; new lyrics drop them.
+    expect(aligned.withStyle(LyricsStyle.wheel).alignedLrc, aligned.alignedLrc);
+    expect(aligned.copyWith(color: 0xFF000000).timedLrc, aligned.alignedLrc);
+    expect(aligned.copyWith(lrc: '[00:01.00]Otra').alignedLrc, isNull);
+    expect(aligned == plain, isFalse);
+  });
 }

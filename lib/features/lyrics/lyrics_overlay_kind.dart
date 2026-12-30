@@ -35,6 +35,7 @@ final lyricsCodec = OverlayContentCodec<LyricsContent>(
     background: json['background'] as int?,
     songOffsetUs: json['songOffsetUs'] as int,
     audioId: json['audioId'] as String?,
+    alignedLrc: json['alignedLrc'] as String?,
   ),
   encode: (content) => {
     'lrc': content.lrc,
@@ -46,6 +47,7 @@ final lyricsCodec = OverlayContentCodec<LyricsContent>(
     'background': ?content.background,
     'songOffsetUs': content.songOffsetUs,
     'audioId': ?content.audioId,
+    'alignedLrc': ?content.alignedLrc,
   },
 );
 

@@ -21,7 +21,7 @@ SpriteScene lyricsSceneOf(
 ) {
   final startUs = _sceneStart(content.lines, fragmentStartUs);
   final key = (
-    content.lrc,
+    content.timedLrc,
     content.style,
     content.font,
     content.weight,

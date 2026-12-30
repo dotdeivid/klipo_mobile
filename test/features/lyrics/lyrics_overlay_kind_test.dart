@@ -27,12 +27,18 @@ void main() {
       'background': 0xB3000000,
       'songOffsetUs': 2000000,
       'audioId': 'm',
+      'alignedLrc': '[00:01.00]<00:01.00>Hola <00:01.40>mundo',
     };
     final overlay = OverlayCodec.decode(json, codecs: codecs);
     final content = overlay.content as LyricsContent;
     expect(
-      (content.style, content.weight, content.audioId),
-      (LyricsStyle.wheel, OverlayWeight.black, 'm'),
+      (
+        content.style,
+        content.weight,
+        content.audioId,
+        content.lines.single.words.last.startUs,
+      ),
+      (LyricsStyle.wheel, OverlayWeight.black, 'm', 1400000),
     );
     expect(OverlayCodec.encode(overlay, codecs: codecs), json);
     // Without the feature the same data is kept as it is.

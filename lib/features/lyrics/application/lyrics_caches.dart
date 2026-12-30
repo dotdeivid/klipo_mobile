@@ -27,7 +27,7 @@ class LyricsCaches implements ScopedCache {
   /// The shared layout of [content]; owned by the cache. Keyed by what
   /// changes the drawing only, so moving or trimming the overlay reuses it.
   LyricsLayout layoutOf(LyricsContent content) => _layouts.obtain((
-    content.lrc,
+    content.timedLrc,
     content.style,
     content.font,
     content.weight,
