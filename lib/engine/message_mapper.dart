@@ -148,6 +148,7 @@ ExportTargetMessage exportTargetMessageOf(ExportTarget target) =>
       pixelRatio: target.pixelRatio,
       frameRate: target.options.frameRate.fps,
       quality: ExportQualityMessage.values.byName(target.options.quality.name),
+      audioOnly: target.audioOnly,
     );
 
 /// [status], the export the engine reports running, as the app knows it.
@@ -163,6 +164,8 @@ ExportStatus exportStatusOf(ExportStatusMessage status) => ExportStatus(
   index: status.index,
   percent: status.percent,
   outcomes: [for (final outcome in status.outcomes) exportOutcomeOf(outcome)],
+  audioOnly:
+      status.targets.isNotEmpty && status.targets.every((t) => t.audioOnly),
 );
 
 /// [info] as the app knows it.

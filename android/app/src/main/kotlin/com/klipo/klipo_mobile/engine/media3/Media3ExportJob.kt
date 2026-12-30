@@ -23,7 +23,6 @@ import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
-import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.TransformationRequest
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
@@ -70,18 +69,9 @@ internal class Media3ExportJob(
     private var modeIndex = 0
     private var transformer: Transformer? = null
     private val warnings = linkedSetOf<ExportWarning>()
-    private val progress = ProgressHolder()
     private var finished = false
 
-    private val progressPoller = object : Runnable {
-        override fun run() {
-            val current = transformer ?: return
-            if (current.getProgress(progress) == Transformer.PROGRESS_STATE_AVAILABLE) {
-                listener.onProgress(progress.progress)
-            }
-            handler.postDelayed(this, PROGRESS_INTERVAL_MS)
-        }
-    }
+    private val progressPoller = ProgressPoller(handler, listener) { transformer }
 
     fun start() {
         startMode()
@@ -371,21 +361,8 @@ internal class Media3ExportJob(
         report()
     }
 
-    private fun ExportException.toEngineException(): EngineException {
-        val code = when {
-            errorCode == ExportException.ERROR_CODE_IO_NO_PERMISSION ||
-                errorCode == ExportException.ERROR_CODE_IO_FILE_NOT_FOUND -> EngineErrorCode.PERMISSION_LOST
-            errorCode == ExportException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ||
-                errorCode == ExportException.ERROR_CODE_ENCODING_FORMAT_UNSUPPORTED -> EngineErrorCode.UNSUPPORTED_FILE
-            isOutOfSpace() -> EngineErrorCode.NO_SPACE
-            else -> EngineErrorCode.EXPORT_FAILED
-        }
-        return EngineException(code, message ?: errorCodeName, this)
-    }
-
     private companion object {
         const val TAG = "Media3ExportJob"
-        const val PROGRESS_INTERVAL_MS = 250L
 
         /** Failures that another way of writing would not fix. */
         val NON_RETRIABLE_ERRORS = setOf(

@@ -170,6 +170,7 @@ private const val SPRITE_KEY_VALUES = 6
 internal fun ExportTargetMessage.toExportTarget() = ExportTarget(
     targetShortSide = targetShortSide.toIntChecked("targetShortSide").takeIf { it > 0 },
     fileName = fileName.takeIf { it.isNotBlank() },
+    audioOnly = audioOnly,
     options = ExportOptions(
         frameRate = if (frameRate >= 60) 60 else 30,
         quality = when (quality) {

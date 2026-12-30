@@ -9,6 +9,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/features/ui/klipo_feature.dart';
 import '../../editor/application/editor_controller.dart';
+import '../../editor/domain/clip.dart';
+import '../../export/presentation/export_dialog.dart';
 import '../../editor/application/playback_controller.dart';
 import '../../editor/presentation/audio_picker.dart';
 
@@ -22,6 +24,15 @@ final audioFeature = KlipoFeature(
       placements: const {EditorContext.idle: 10},
       sideShortcutLabel: 'Audio',
       onPressed: (context, ref, _) => addAudio(context, ref),
+    ),
+    EditorTool(
+      id: 'export_audio',
+      icon: Icons.file_download_outlined,
+      label: 'Exportar',
+      placements: const {EditorContext.audio: 70},
+      visible: (tool) => tool.clip is AudioClip,
+      enabled: (tool) => tool.clip is AudioClip,
+      onPressed: (context, ref, tool) => exportAudio(context, ref, tool),
     ),
   ],
   timelineRows: [
@@ -44,4 +55,18 @@ Future<void> addAudio(BuildContext context, WidgetRef ref) async {
   final audios = await pickAudios(context, ref, extraSources: true);
   if (audios == null) return;
   ref.read(editorProvider.notifier).audios.appendAudios(audios);
+}
+
+/// Saves the selected audio, with its trim, volume, fades and speed, as an
+/// .m4a in Music.
+Future<void> exportAudio(
+  BuildContext context,
+  WidgetRef ref,
+  EditorToolContext tool,
+) async {
+  final audio = tool.clip;
+  if (audio is! AudioClip) return;
+  await ref.read(playbackProvider.notifier).pause();
+  if (!context.mounted) return;
+  await showAudioExportDialog(context, ref, audio);
 }
