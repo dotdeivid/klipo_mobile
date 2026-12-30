@@ -160,6 +160,12 @@ class Media3VideoEngine internal constructor(context: Context, private val filte
         return Media3ExportJob(appContext, filterLuts, clips, audios, frame, options, overlayEffects, sources, outputPath, listener).also { it.start() }
     }
 
+    override suspend fun startAudioExport(
+        audios: List<EngineClip>,
+        outputPath: String,
+        listener: ExportListener,
+    ): ExportJob = Media3AudioExportJob(appContext, audios, outputPath, listener).also { it.start() }
+
     /** The overlays of the running batch, decoded once; keyed by the list the batch's targets share. */
     private var batchOverlays: Pair<List<EngineOverlay>, PreparedOverlays>? = null
 

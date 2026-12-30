@@ -77,8 +77,12 @@ internal object ExportStorage {
             if (sourceDurationUs <= 0) sourceBytes else sourceBytes / sourceDurationUs * clip.durationUs
         }
 
-    private fun soundDurationUs(clips: List<EngineClip>, audios: List<EngineClip>): Long =
-        if (audios.isEmpty()) 0L else clips.sumOf { it.durationUs }
+    /** Length of the mixed sound: the video's, or where the last audio ends when there is no video. */
+    private fun soundDurationUs(clips: List<EngineClip>, audios: List<EngineClip>): Long = when {
+        audios.isEmpty() -> 0L
+        clips.isEmpty() -> audios.maxOf { it.timelineStartUs + it.durationUs }
+        else -> clips.sumOf { it.durationUs }
+    }
 
     private fun fits(context: Context, needed: Double, copies: Int): Boolean {
         val volumes = if (copies > 1) {

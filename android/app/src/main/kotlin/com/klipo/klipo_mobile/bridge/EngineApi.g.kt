@@ -991,7 +991,12 @@ data class ExportTargetMessage (
   /** Bitrate level of the output. */
   val quality: ExportQualityMessage,
   /** Name in the gallery; empty picks a timestamped name. */
-  val fileName: String
+  val fileName: String,
+  /**
+   * Writes only the mixed sound, as AAC in an .m4a saved to Music; the
+   * frame and video options are ignored.
+   */
+  val audioOnly: Boolean
 )
  {
   companion object {
@@ -1003,7 +1008,8 @@ data class ExportTargetMessage (
       val frameRate = pigeonVar_list[4] as Long
       val quality = pigeonVar_list[5] as ExportQualityMessage
       val fileName = pigeonVar_list[6] as String
-      return ExportTargetMessage(targetShortSide, outputWidth, outputHeight, pixelRatio, frameRate, quality, fileName)
+      val audioOnly = pigeonVar_list[7] as Boolean
+      return ExportTargetMessage(targetShortSide, outputWidth, outputHeight, pixelRatio, frameRate, quality, fileName, audioOnly)
     }
   }
   fun toList(): List<Any?> {
@@ -1015,6 +1021,7 @@ data class ExportTargetMessage (
       frameRate,
       quality,
       fileName,
+      audioOnly,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -1025,7 +1032,7 @@ data class ExportTargetMessage (
       return true
     }
     val other = other as ExportTargetMessage
-    return EngineApiPigeonUtils.deepEquals(this.targetShortSide, other.targetShortSide) && EngineApiPigeonUtils.deepEquals(this.outputWidth, other.outputWidth) && EngineApiPigeonUtils.deepEquals(this.outputHeight, other.outputHeight) && EngineApiPigeonUtils.deepEquals(this.pixelRatio, other.pixelRatio) && EngineApiPigeonUtils.deepEquals(this.frameRate, other.frameRate) && EngineApiPigeonUtils.deepEquals(this.quality, other.quality) && EngineApiPigeonUtils.deepEquals(this.fileName, other.fileName)
+    return EngineApiPigeonUtils.deepEquals(this.targetShortSide, other.targetShortSide) && EngineApiPigeonUtils.deepEquals(this.outputWidth, other.outputWidth) && EngineApiPigeonUtils.deepEquals(this.outputHeight, other.outputHeight) && EngineApiPigeonUtils.deepEquals(this.pixelRatio, other.pixelRatio) && EngineApiPigeonUtils.deepEquals(this.frameRate, other.frameRate) && EngineApiPigeonUtils.deepEquals(this.quality, other.quality) && EngineApiPigeonUtils.deepEquals(this.fileName, other.fileName) && EngineApiPigeonUtils.deepEquals(this.audioOnly, other.audioOnly)
   }
 
   override fun hashCode(): Int {
@@ -1037,10 +1044,11 @@ data class ExportTargetMessage (
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.frameRate)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.quality)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.fileName)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.audioOnly)
     return result
   }
   override fun toString(): String {
-    return "ExportTargetMessage(targetShortSide=$targetShortSide, outputWidth=$outputWidth, outputHeight=$outputHeight, pixelRatio=$pixelRatio, frameRate=$frameRate, quality=$quality, fileName=$fileName)"
+    return "ExportTargetMessage(targetShortSide=$targetShortSide, outputWidth=$outputWidth, outputHeight=$outputHeight, pixelRatio=$pixelRatio, frameRate=$frameRate, quality=$quality, fileName=$fileName, audioOnly=$audioOnly)"
   }
 }
 
