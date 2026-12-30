@@ -37,7 +37,12 @@ abstract final class ClipCodec {
     'transform': ClipTransformCodec.encode(ClipTransform.identity),
   };
 
-  static VisualClip decodeVisual(Map<String, Object?> json) => VisualClip(
+  /// [halveTransition] reads a transition saved before its duration counted
+  /// on each side of the cut.
+  static VisualClip decodeVisual(
+    Map<String, Object?> json, {
+    bool halveTransition = false,
+  }) => VisualClip(
     id: json['id'] as String,
     sourceUri: json['sourceUri'] as String,
     sourceDurationUs: SourceUs(json['sourceDurationUs'] as int),
@@ -52,7 +57,7 @@ abstract final class ClipCodec {
     isImage: json['image'] as bool? ?? false,
     filter: ClipFilterCodec.decode(json),
     adjust: ClipAdjustCodec.decode(json),
-    transition: ClipTransitionCodec.decode(json),
+    transition: ClipTransitionCodec.decode(json, halved: halveTransition),
     transform: ClipTransformCodec.decode(
       json['transform'] as Map<String, Object?>?,
     ),

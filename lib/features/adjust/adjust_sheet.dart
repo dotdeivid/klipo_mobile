@@ -108,12 +108,25 @@ class _AdjustSheetState extends ConsumerState<_AdjustSheet>
       scrollable: true,
       padding: Spacing.sheetCompact,
       title: clipId == null ? 'Ajustes de todos los clips' : 'Ajustar',
-      trailing: clipId != null && project.clips.length > 1
-          ? TextButton(
+      // In the header, in sight as the sheet opens (the sliders run long).
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (clipId != null && project.clips.length > 1)
+            TextButton(
               onPressed: () => editor.clips.setAdjust(null, stored),
               child: const Text('Aplicar a todos'),
-            )
-          : null,
+            ),
+          TextButton(
+            onPressed: shown.isNeutral
+                ? null
+                : () => commit(
+                    () => editor.clips.setAdjust(clipId, ClipAdjust.neutral),
+                  ),
+            child: const Text('Restablecer'),
+          ),
+        ],
+      ),
       children: [
         for (final slot in _slots)
           _AdjustSlider(
@@ -125,17 +138,6 @@ class _AdjustSheetState extends ConsumerState<_AdjustSheet>
               () => editor.clips.setAdjust(clipId, slot.write(shown, value)),
             ),
           ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton(
-            onPressed: shown.isNeutral
-                ? null
-                : () => commit(
-                    () => editor.clips.setAdjust(clipId, ClipAdjust.neutral),
-                  ),
-            child: const Text('Restablecer'),
-          ),
-        ),
       ],
     );
   }

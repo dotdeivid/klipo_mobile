@@ -103,6 +103,7 @@ class PlaybackPlan {
           fadeOutUs: item.fades.outUs,
           rampOutUs: item.speed.rampOutUs,
           rampOutSpeed: item.speed.rampOutSpeed,
+          rampOutFadeUs: item.speed.rampOutFadeUs,
           endSpans: item is VisualPlaybackItem
               ? item.spans
               : TransitionSpans.none,

@@ -6,6 +6,7 @@ import '../../../core/features/ui/klipo_feature.dart';
 import '../../application/editor_controller.dart';
 import '../../application/reorder_controller.dart';
 import '../../domain/project_edits.dart';
+import 'editor_panel.dart';
 
 /// Tools for the current selection: project tools with nothing selected,
 /// clip tools with a video clip or an audio selected, text and picture
@@ -58,7 +59,7 @@ class EditToolbar extends ConsumerWidget {
           icon: tool.iconFor?.call(selection) ?? tool.icon,
           label: tool.label,
           onPressed: (tool.enabled?.call(selection) ?? selection.idle)
-              ? () => tool.onPressed(context, ref, selection)
+              ? () => pressTool(context, ref, tool, selection)
               : null,
         ),
     ];

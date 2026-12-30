@@ -51,4 +51,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(backs, 1);
   });
+
+  testWidgets('a panel opened over another swaps it in place', (tester) async {
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(home: Scaffold(body: EditorSidePanel())),
+      ),
+    );
+    final context = tester.element(find.byType(Scaffold));
+    final first = showEditorPanel<String>(
+      context,
+      id: 'effects',
+      builder: (_) => const Text('Efectos'),
+    );
+    await tester.pumpAndSettle();
+    final efectos = tester.element(find.text('Efectos'));
+
+    // The same panel again: nothing changes, the open one keeps its state.
+    expect(
+      await showEditorPanel<String>(
+        context,
+        id: 'effects',
+        builder: (_) => const Text('Efectos'),
+      ),
+      isNull,
+    );
+    await tester.pump();
+    expect(tester.element(find.text('Efectos')), same(efectos));
+
+    final second = showEditorPanel<String>(
+      context,
+      builder: (context) => TextButton(
+        onPressed: () => Navigator.of(context).pop('done'),
+        child: const Text('Transición'),
+      ),
+    );
+    // One frame, no closing and reopening: the new content is already there.
+    await tester.pump();
+    expect(find.text('Efectos'), findsNothing);
+    expect(find.text('Transición'), findsOneWidget);
+    expect(await first, isNull);
+
+    await tester.tap(find.text('Transición'));
+    await tester.pumpAndSettle();
+    expect(await second, 'done');
+    expect(find.text('Transición'), findsNothing);
+  });
 }

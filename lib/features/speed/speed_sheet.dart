@@ -65,8 +65,8 @@ class _SpeedSheetState extends ConsumerState<_SpeedSheet>
         ? project.commonSpeed ?? 1
         : project.findClip(clipId)?.speed.base ?? 1;
     final stop = draft ?? nearestSpeedStop(speed);
-    // The start effect's speed governs the body of the clip: specific
-    // settings take priority over general ones.
+    // The start effect's speed governs only its own seconds: the general
+    // speed plays the rest of the clip.
     final overridden = clipId == null
         ? project.clips.any((c) => c.speed.rampInUs > 0)
         : (project.findClip(clipId)?.speed.rampInUs ?? 0) > 0;
@@ -100,8 +100,8 @@ class _SpeedSheetState extends ConsumerState<_SpeedSheet>
         if (overridden)
           Text(
             clipId == null
-                ? 'Los clips con efecto de velocidad de inicio lo mantienen'
-                : 'El efecto de velocidad de inicio tiene prioridad sobre esta velocidad',
+                ? 'Los clips con efecto de velocidad de inicio lo aplican solo después del efecto'
+                : 'El efecto de velocidad de inicio solo dura sus segundos; después se aplica esta velocidad',
             style: Theme.of(context).textTheme.bodySmall,
           ),
         Align(

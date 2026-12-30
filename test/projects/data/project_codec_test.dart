@@ -30,7 +30,7 @@ void main() {
       },
     };
     final json = <String, Object?>{
-      'version': 11,
+      'version': 12,
       'id': 'p',
       'updatedAt': '2026-01-02T03:04:05.000Z',
       'canvas': 'portrait9x16',
@@ -44,7 +44,8 @@ void main() {
             'speed': 1.5,
             'speedRampInUs': 1000000,
             'speedRampInSpeed': 2.0,
-            'speedRampInStartSpeed': 1.5,
+            'speedRampInFadeUs': 400000,
+            'speedRampOutFadeUs': 300000,
             'speedRampOutUs': 800000,
             'speedRampOutSpeed': 0.5,
           },
@@ -146,12 +147,19 @@ void main() {
 
     expect(ProjectCodec.encode(ProjectCodec.decode(json)), json);
 
-    // Older versions still read (and are saved as the current one); newer ones do not.
+    // Older versions still read (and are saved as the current one); newer
+    // ones do not. Before 12 a transition counted both sides of the cut, so
+    // it reads halved and old projects play as they did.
     final old = (jsonDecode(jsonEncode(json)) as Map<String, Object?>)
       ..['version'] = 8;
-    expect(ProjectCodec.encode(ProjectCodec.decode(old)), json);
+    final resaved = jsonDecode(jsonEncode(json)) as Map<String, Object?>;
+    ((resaved['clips'] as List)[1] as Map)['transition'] = {
+      'type': 'fadeBlack',
+      'durationUs': 500000,
+    };
+    expect(ProjectCodec.encode(ProjectCodec.decode(old)), resaved);
     expect(
-      () => ProjectCodec.decode({...json, 'version': 12}),
+      () => ProjectCodec.decode({...json, 'version': 13}),
       throwsFormatException,
     );
 
