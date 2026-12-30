@@ -92,6 +92,7 @@ class ExportTarget {
     required this.outputHeight,
     required this.pixelRatio,
     required this.options,
+    this.audioOnly = false,
   });
 
   final ExportResolution resolution;
@@ -100,6 +101,9 @@ class ExportTarget {
   final int outputHeight;
   final double pixelRatio;
   final ExportOptions options;
+
+  /// Writes only the sound (an .m4a in Music) instead of a video.
+  final bool audioOnly;
 }
 
 /// An [overlay] to draw over the exported video, with what its exporter
@@ -119,6 +123,7 @@ class ExportStatus {
     required this.index,
     required this.percent,
     required this.outcomes,
+    this.audioOnly = false,
   });
 
   /// Every output of the batch, in export order, and their file names.
@@ -132,4 +137,7 @@ class ExportStatus {
   /// How the outputs that already ended did, so a recreated UI learns the
   /// failures it missed.
   final List<ExportOutcome> outcomes;
+
+  /// The outputs are sound files, not videos.
+  final bool audioOnly;
 }

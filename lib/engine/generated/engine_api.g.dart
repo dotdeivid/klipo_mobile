@@ -1001,6 +1001,7 @@ class ExportTargetMessage {
     this.frameRate = 30,
     this.quality = ExportQualityMessage.recommended,
     required this.fileName,
+    this.audioOnly = false,
   });
 
   /// Wanted short side in pixels (never scales up); 0 keeps the native size.
@@ -1027,6 +1028,10 @@ class ExportTargetMessage {
   /// Name in the gallery; empty picks a timestamped name.
   String fileName;
 
+  /// Writes only the mixed sound, as AAC in an .m4a saved to Music; the
+  /// frame and video options are ignored.
+  bool audioOnly;
+
   List<Object?> _toList() {
     return <Object?>[
       targetShortSide,
@@ -1036,6 +1041,7 @@ class ExportTargetMessage {
       frameRate,
       quality,
       fileName,
+      audioOnly,
     ];
   }
 
@@ -1053,6 +1059,7 @@ class ExportTargetMessage {
       frameRate: result[4]! as int,
       quality: result[5]! as ExportQualityMessage,
       fileName: result[6]! as String,
+      audioOnly: result[7]! as bool,
     );
   }
 
@@ -1071,7 +1078,8 @@ class ExportTargetMessage {
         _deepEquals(pixelRatio, other.pixelRatio) &&
         _deepEquals(frameRate, other.frameRate) &&
         _deepEquals(quality, other.quality) &&
-        _deepEquals(fileName, other.fileName);
+        _deepEquals(fileName, other.fileName) &&
+        _deepEquals(audioOnly, other.audioOnly);
   }
 
   @override
@@ -1080,7 +1088,7 @@ class ExportTargetMessage {
 
   @override
   String toString() {
-    return 'ExportTargetMessage(targetShortSide: $targetShortSide, outputWidth: $outputWidth, outputHeight: $outputHeight, pixelRatio: $pixelRatio, frameRate: $frameRate, quality: $quality, fileName: $fileName)';
+    return 'ExportTargetMessage(targetShortSide: $targetShortSide, outputWidth: $outputWidth, outputHeight: $outputHeight, pixelRatio: $pixelRatio, frameRate: $frameRate, quality: $quality, fileName: $fileName, audioOnly: $audioOnly)';
   }
 }
 

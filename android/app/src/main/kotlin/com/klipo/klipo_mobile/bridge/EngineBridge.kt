@@ -126,6 +126,7 @@ class EngineBridge(
                         ExportQuality.RECOMMENDED -> ExportQualityMessage.RECOMMENDED
                         ExportQuality.HIGH -> ExportQualityMessage.HIGH
                     },
+                    audioOnly = t.audioOnly,
                 )
             },
             index = session.index.toLong(),

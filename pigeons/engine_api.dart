@@ -306,6 +306,7 @@ class ExportTargetMessage {
     this.outputWidth = 0,
     this.outputHeight = 0,
     this.pixelRatio = 1,
+    this.audioOnly = false,
   });
 
   /// Wanted short side in pixels (never scales up); 0 keeps the native size.
@@ -330,6 +331,10 @@ class ExportTargetMessage {
 
   /// Name in the gallery; empty picks a timestamped name.
   String fileName;
+
+  /// Writes only the mixed sound, as AAC in an .m4a saved to Music; the
+  /// frame and video options are ignored.
+  bool audioOnly;
 }
 
 /// What of a clip can change while the preview plays, without loading it
