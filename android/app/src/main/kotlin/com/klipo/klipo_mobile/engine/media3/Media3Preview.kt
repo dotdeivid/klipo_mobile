@@ -57,12 +57,19 @@ internal class Media3Preview(
     private val filterLuts: FilterLuts,
     private val surface: PreviewSurface,
     private val listener: PreviewListener,
+    /** Whether a source is HDR; read only when a look is added or removed (see [setLiveParams]). */
+    private val isHdr: (String) -> Boolean = { false },
 ) : VideoPreview, PreviewSurface.Callback {
 
     private val main = Handler(Looper.getMainLooper())
     private var slot: PreviewSlot? = null
     private var composition: Composition? = null
     private var outputSize: Size? = null
+    private var loadedClips: List<EngineClip> = emptyList()
+    private var loadedAudios: List<EngineClip> = emptyList()
+
+    /** Whether the loaded composition was built, HDR mode included, with some clip having a look. */
+    private var builtWithLook = false
     private val timeline = ClipTimeline()
     private val geometry = PreviewGeometry(listener) { released }
 
@@ -114,11 +121,6 @@ internal class Media3Preview(
     ) {
         if (clips.isEmpty()) return
         val size = PreviewGeometry.canvasSize(canvasAspectRatio)
-        val presentation = Presentation.createForWidthAndHeight(
-            size.width,
-            size.height,
-            Presentation.LAYOUT_SCALE_TO_FIT,
-        )
         live.load(clips, audios)
         val starts = timelineStarts(clips)
         timeline.starts = starts
@@ -127,6 +129,27 @@ internal class Media3Preview(
             outputSize = size
             surface.setBufferSize(size.width, size.height)
         }
+        startComposition(clips, audios, size, timeline.globalMs(clipIndex, positionInClipUs), clipIndex, positionInClipUs)
+    }
+
+    /** Builds the composition of [clips] from what [live] holds and plays it on a new player, from [positionMs]. */
+    private fun startComposition(
+        clips: List<EngineClip>,
+        audios: List<EngineClip>,
+        size: Size,
+        positionMs: Long,
+        clipIndex: Int,
+        positionInClipUs: Long,
+    ) {
+        loadedClips = clips
+        loadedAudios = audios
+        builtWithLook = clips.any { it.hasLook }
+        val starts = timeline.starts
+        val presentation = Presentation.createForWidthAndHeight(
+            size.width,
+            size.height,
+            Presentation.LAYOUT_SCALE_TO_FIT,
+        )
         val composition = buildPreviewComposition(
             clips,
             audios,
@@ -134,6 +157,7 @@ internal class Media3Preview(
             presentation,
             clipGain = { live.clipGain(it) },
             audioGain = { live.audioGain(it) },
+            audioFade = { index -> FadeSource(audios[index].durationUs, { live.audioFadeInUs(index) }, { live.audioFadeOutUs(index) }) },
             // Read [live] on every frame, not once: setLiveParams replaces it.
             clipZoom = { index ->
                 ZoomSource(
@@ -160,7 +184,7 @@ internal class Media3Preview(
             },
         )
         this.composition = composition
-        start(composition, timeline.globalMs(clipIndex, positionInClipUs))
+        start(composition, positionMs)
         if (router.scrubbing) {
             // A trim drag plays the clip's whole range in the scrubber too.
             router.scrubTo(clipIndex, positionInClipUs)
@@ -210,6 +234,26 @@ internal class Media3Preview(
             scrubber.setAdjusts(router.mapVideos { adjusts.getOrNull(it) ?: ColorAdjust.NEUTRAL })
         }
         if (change.visual) redrawPaused()
+        rebuildIfHdrModeChanged(clips)
+    }
+
+    /**
+     * The HDR mode is fixed when the composition is built: tone-mapped when some clip has a look. A look added or
+     * removed while an HDR clip is loaded needs a new composition at the same position; SDR projects never reload.
+     */
+    private fun rebuildIfHdrModeChanged(liveClips: List<LiveClip>) {
+        val size = outputSize ?: return
+        if (loadedClips.isEmpty() || liveClips.size != loadedClips.size) return
+        val withLook = liveClips.any { it.lutAsset != null || !it.adjust.isNeutral }
+        val rebuild = needsHdrRebuild(builtWithLook, withLook) { loadedClips.any { !it.isImage && isHdr(it.sourceUri) } }
+        if (!rebuild) {
+            builtWithLook = withLook
+            return
+        }
+        val clips = loadedClips.mapIndexed { i, clip -> clip.copy(lutAsset = liveClips[i].lutAsset, adjust = liveClips[i].adjust) }
+        val positionMs = slot?.positionMs ?: 0L
+        val (clipIndex, offsetUs) = timeline.locate(positionMs * 1000)
+        startComposition(clips, loadedAudios, size, positionMs, clipIndex, offsetUs)
     }
 
     /**

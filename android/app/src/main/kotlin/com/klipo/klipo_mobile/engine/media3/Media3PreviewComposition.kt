@@ -14,7 +14,7 @@ import com.klipo.klipo_mobile.engine.EngineClip
  * Builds the preview [Composition]: the clips in one sequence, each fitted by
  * [presentation], and the audios in a second one. Pure: it touches no player.
  * [clipGain] and [audioGain] are read while playing, so volume changes apply live,
- * and so are the fades [clipFade] returns: the color effect of every clip reads them, so a
+ * and so are the fades [clipFade] and [audioFade] return: the color effect of every clip reads them, so a
  * fade added later needs no new composition.
  */
 @OptIn(UnstableApi::class)
@@ -25,6 +25,7 @@ internal fun buildPreviewComposition(
     presentation: Presentation,
     clipGain: (Int) -> Float,
     audioGain: (Int) -> Float,
+    audioFade: (Int) -> FadeSource,
     clipFade: (Int) -> FadeSource,
     clipZoom: (Int) -> ZoomSource,
     clipBlur: (Int) -> FadeSource,
@@ -64,7 +65,7 @@ internal fun buildPreviewComposition(
                 buildAudioSequence(audios, declareDuration = true) { index, audio ->
                     listOf(
                         stereoMix(),
-                        VolumeAudioProcessor(live = true, fade = audio.takeIf { it.hasFades }?.let { FadeSource.of(it) }) {
+                        VolumeAudioProcessor(live = true, fade = audioFade(index)) {
                             audioGain(index)
                         },
                     )
@@ -73,9 +74,26 @@ internal fun buildPreviewComposition(
         }
     }
     return Composition.Builder(sequences)
+        // The LUT and the adjustments do not support HDR (see FusedColor): tone-map like the export does with a
+        // look, so the preview shows the same colors.
+        .setHdrMode(
+            if (clips.any { it.hasLook }) {
+                Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL
+            } else {
+                Composition.HDR_MODE_KEEP_HDR
+            },
+        )
         .apply {
             // Only summed tracks can exceed full scale.
             if (audios.isNotEmpty()) setEffects(Effects(listOf(MasterLimiter()), emptyList()))
         }
         .build()
 }
+
+/**
+ * Whether the preview composition must be rebuilt after the looks changed: its HDR mode depends on whether any clip
+ * has a look, but only HDR sources are affected by it, so an SDR project never reloads. [anyHdr] is asked only
+ * when the look flipped.
+ */
+internal fun needsHdrRebuild(builtWithLook: Boolean, withLook: Boolean, anyHdr: () -> Boolean): Boolean =
+    builtWithLook != withLook && anyHdr()

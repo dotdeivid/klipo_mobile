@@ -47,6 +47,7 @@ class ExportService : Service() {
             return START_NOT_STICKY
         }
         // Subscribes right away (UNDISPATCHED), so a cancel from now on reaches this export.
+        cancelWatcher?.cancel()
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             coordinator.cancelRequests.collect { cancelExport() }
         }.also { cancelWatcher = it }

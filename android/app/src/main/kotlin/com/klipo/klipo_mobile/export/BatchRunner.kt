@@ -84,7 +84,7 @@ internal class BatchRunner(
             withContext(Dispatchers.IO) {
                 val sources = request.clips.filterNot { it.isImage }.map { it.sourceUri }.distinct()
                 val durations = sources.associateWith { inspector.probe(it).durationUs }
-                val outputs = request.targets.map { (it.frame?.pixelRatio ?: 1.0) to it.options.quality.factor }
+                val outputs = request.targets.map { (if (it.audioOnly) 0.0 else it.frame?.pixelRatio ?: 1.0) to it.options.quality.factor }
                 // Android 10 writes through a temporary copy (see ExportOutput).
                 val copies = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) 1 else 2
                 ExportStorage.hasRoomForAll(context, request.clips, request.audios, durations, outputs, copies)
@@ -123,7 +123,8 @@ internal class BatchRunner(
                     val sources = clips.filterNot { it.isImage }.map { it.sourceUri }.distinct()
                     val infos = sources.associateWith { inspector.probe(it) }
                     val durations = infos.mapValues { it.value.durationUs }
-                    val ratio = target.frame?.pixelRatio ?: 1.0
+                    // An audio-only output writes no video.
+                    val ratio = if (target.audioOnly) 0.0 else target.frame?.pixelRatio ?: 1.0
                     if (!ExportStorage.hasRoomFor(context, clips, request.audios, durations, created.copies, ratio, target.options.quality.factor)) {
                         throw EngineException(EngineErrorCode.NO_SPACE, "Not enough free space")
                     }
