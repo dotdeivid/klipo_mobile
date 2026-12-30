@@ -100,6 +100,7 @@ class EditorController extends Notifier<EditorState> {
     state = EditorState(
       history: state.history.amend(change),
       selection: state.selection,
+      focusUs: state.focusUs,
     );
     return true;
   }

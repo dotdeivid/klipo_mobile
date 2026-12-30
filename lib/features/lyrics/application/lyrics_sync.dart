@@ -1,3 +1,5 @@
+import 'dart:isolate';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../editor/application/editor_controller.dart';
@@ -26,9 +28,12 @@ typedef LyricsSyncKey = ({String lrc, String sourceUri});
 ///
 /// Its state is the lyrics being synced now, for the "Sincronizando…" badge.
 class LyricsSyncController extends Notifier<Set<String>> {
-  final _tried = <LyricsSyncKey>{};
+  /// What each finished sync gave: word-timed lyrics, or null when it cannot
+  /// work (no model for the language, lyrics that do not match the song, a
+  /// failure). Kept for the session, so lyrics that come back (redo, added
+  /// again) take it at once; a stopped sync leaves nothing and runs again.
+  final _results = <LyricsSyncKey, String?>{};
   final _queue = <LyricsSyncKey>[];
-  final _ready = <LyricsSyncKey, String>{};
   LyricsSyncKey? _running;
   SpeechJob? _job;
 
@@ -38,6 +43,10 @@ class LyricsSyncController extends Notifier<Set<String>> {
       editorProvider.select((state) => state.project),
       (_, project) => _onProject(project),
     );
+    // A result that arrived during a trim lands when the trim ends.
+    ref.listen(editorProvider.select((state) => state.trim == null), (_, idle) {
+      if (idle) _onProject(ref.read(editorProvider).project);
+    });
     // Not during build: the first look may already change state.
     Future.microtask(() => _onProject(ref.read(editorProvider).project));
     return const {};
@@ -46,14 +55,16 @@ class LyricsSyncController extends Notifier<Set<String>> {
   void _onProject(Project project) {
     final waiting = waitingLyrics(project);
     final running = _running;
-    if (running != null && !waiting.contains(running)) {
-      _job?.cancel();
-    }
+    if (running != null && !waiting.contains(running)) _job?.cancel();
     _queue.removeWhere((key) => !waiting.contains(key));
     for (final key in waiting) {
-      if (_tried.add(key)) _queue.add(key);
+      if (!_results.containsKey(key) &&
+          key != _running &&
+          !_queue.contains(key)) {
+        _queue.add(key);
+      }
     }
-    _applyReady(project);
+    _apply(waiting);
     Future.microtask(_next);
   }
 
@@ -62,58 +73,67 @@ class LyricsSyncController extends Notifier<Set<String>> {
     final key = _running = _queue.removeAt(0);
     state = {...state, key.lrc};
     try {
-      final aligned = await _sync(key);
-      if (aligned != null) {
-        _ready[key] = aligned;
-        _applyReady(ref.read(editorProvider).project);
-      }
+      _results[key] = await _sync(key);
+    } on _Stopped {
+      // Nothing kept: it runs again if the lyrics come back.
     } catch (_) {
-      // Left as it was: the lyrics keep their line times.
+      _results[key] = null; // left as it was: the lyrics keep their line times
     } finally {
       _running = null;
       _job = null;
       state = {...state}..remove(key.lrc);
-      Future.microtask(_next);
+      _onProject(ref.read(editorProvider).project);
     }
   }
 
   Future<String?> _sync(LyricsSyncKey key) async {
+    final lines = LrcParser.parse(key.lrc);
     final language = guessLyricsLanguage(
-      LrcParser.parse(key.lrc).map((line) => line.text).join('\n'),
+      lines.map((line) => line.text).join('\n'),
     );
     final pack = language == null ? null : asrPackFor(language);
     if (language == null || pack == null) return null;
     final recognizer = ref.read(speechRecognizerProvider);
     if (!await recognizer.available()) return null;
     final models = await ref.read(asrModelStoreProvider).ensure(pack);
-    if (!_stillWaiting(key)) return null;
+    if (!waitingLyrics(ref.read(editorProvider).project).contains(key)) {
+      throw const _Stopped();
+    }
     final job = _job = recognizer.transcribe(
       uri: key.sourceUri,
       models: models,
       language: language,
     );
-    final words = await job.words;
-    return alignLyrics(LrcParser.parse(key.lrc), [
+    final List<SpeechWord> words;
+    try {
+      words = await job.words;
+    } on SpeechException catch (e) {
+      if (e.code == 'cancelled') throw const _Stopped();
+      rethrow;
+    }
+    final heard = [
       for (final word in words) (text: word.text, startUs: word.startUs),
-    ]);
+    ];
+    // Long recordings make many word pairs to weigh: off the UI thread.
+    return Isolate.run(() => alignLyrics(lines, heard));
   }
 
-  bool _stillWaiting(LyricsSyncKey key) =>
-      waitingLyrics(ref.read(editorProvider).project).contains(key);
-
-  // Lands the results still wanted; one that arrives during a trim waits for
-  // its end. Taken out first: landing it notifies the listener again.
-  void _applyReady(Project project) {
-    final waiting = waitingLyrics(project);
-    _ready.removeWhere((key, _) => !waiting.contains(key));
-    if (_ready.isEmpty) return;
-    final ready = Map.of(_ready);
-    _ready.clear();
-    final applied = ref
+  // Lands the results of the lyrics [waiting], with no undo step; during a
+  // trim they wait for its end.
+  void _apply(Set<LyricsSyncKey> waiting) {
+    final ready = {
+      for (final key in waiting) key: ?_results[key],
+    };
+    if (ready.isEmpty) return;
+    ref
         .read(editorProvider.notifier)
         .amend((project) => withAlignedLyrics(project, ready));
-    if (!applied) _ready.addAll(ready);
   }
+}
+
+/// A sync stopped because its lyrics went away or changed.
+class _Stopped implements Exception {
+  const _Stopped();
 }
 
 final lyricsSyncProvider = NotifierProvider<LyricsSyncController, Set<String>>(

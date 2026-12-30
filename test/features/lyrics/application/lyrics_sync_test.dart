@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/editor/application/editor_controller.dart';
+import 'package:klipo_mobile/editor/domain/media_time.dart';
 import 'package:klipo_mobile/editor/domain/project.dart';
 import 'package:klipo_mobile/features/lyrics/application/lyrics_sync.dart';
 import 'package:klipo_mobile/features/lyrics/domain/lyrics_content.dart';
@@ -66,6 +67,13 @@ class _FakeStore extends AsrModelStore {
       const AsrModelPaths(pack: 'p.tzf', vad: 'v.onnx');
 }
 
+/// Lets queued work finish, including the alignment on its own isolate.
+Future<void> _settle() async {
+  for (var i = 0; i < 5; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+}
+
 void main() {
   test('lyrics get word times in the background, with no undo step', () async {
     LyricsContent lyricsOf(ProviderContainer c) =>
@@ -100,7 +108,7 @@ void main() {
             ),
           );
       container.read(lyricsSyncProvider);
-      await pumpEventQueue();
+      await _settle();
       return (container, recognizer);
     }
 
@@ -115,6 +123,24 @@ void main() {
     );
     expect(container.read(editorProvider).canUndo, isFalse);
     expect(container.read(lyricsSyncProvider), isEmpty);
+
+    // The same lyrics added again take the result without listening again.
+    container
+        .read(editorProvider.notifier)
+        .overlays
+        .addOverlay(
+          LyricsContent(lrc: _lrc, audioId: 'song'),
+          startUs: TimelineUs.zero,
+        );
+    await _settle();
+    expect(recognizer.heardUris, hasLength(1));
+    expect(
+      [
+        for (final o in container.read(editorProvider).project.overlays)
+          (o.content as LyricsContent).alignedLrc,
+      ],
+      [synced.alignedLrc, synced.alignedLrc],
+    );
 
     // Nothing to do: words already timed, or no song to listen to.
     for (final (lrc, audioId) in [
@@ -154,5 +180,10 @@ void main() {
     await pumpEventQueue();
     expect(lyricsOf(container).alignedLrc, isNull);
     expect(container.read(lyricsSyncProvider), isEmpty);
+    // Stopped, it runs again when the lyrics come back (undo).
+    container.read(editorProvider.notifier).undo();
+    await _settle();
+    expect(recognizer.heardUris, hasLength(2));
+    expect(lyricsOf(container).alignedLrc, isNotNull);
   });
 }
