@@ -3,6 +3,7 @@ import 'dart:developer' as developer;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../editor/domain/clip.dart';
 import '../../editor/domain/project.dart';
 import '../../engine/engine_providers.dart';
 import '../domain/export_failure.dart';
@@ -74,6 +75,11 @@ class ExportController extends Notifier<ExportState> {
       return;
     }
     if (!ref.mounted) return;
+    await _launch(request);
+  }
+
+  /// Hands [request] to the engine; a failure to start ends the batch.
+  Future<void> _launch(ExportRequest request) async {
     try {
       await ref
           .read(exportEngineProvider)
@@ -93,6 +99,27 @@ class ExportController extends Notifier<ExportState> {
       }
       if (ref.mounted) _fail(failure);
     }
+  }
+
+  /// Saves only [audio] (its trim, volume, fades and speed) as an .m4a in
+  /// Music. Returns once it is launched; follow [state].
+  Future<void> startAudio(AudioClip audio, {DateTime? now}) async {
+    if (state is ExportRunning) return;
+    final fileName = ExportRequestBuilder.audioFileName(now ?? DateTime.now());
+    final batch = _batch = ExportBatch.start(
+      const [ExportResolution.original],
+      [fileName],
+      audioOnly: true,
+    );
+    state = batch.running();
+    final ExportRequest request;
+    try {
+      request = _builder.buildAudio(audio, fileName);
+    } on Object catch (error) {
+      _fail(error);
+      return;
+    }
+    await _launch(request);
   }
 
   /// Shows the export already running in the background (e.g. after the

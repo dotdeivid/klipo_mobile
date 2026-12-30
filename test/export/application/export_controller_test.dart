@@ -325,6 +325,36 @@ void main() {
             engine.emit(const ExportCompleted('content://out', []));
             expect(container.read(exportProvider), isA<ExportDone>());
           },
+          'exports one audio as an .m4a from its own start, with no video':
+              (engine, container) async {
+                // Slid 2 s before 0: the part that hangs is cut off.
+                final audio = fakeAudio(timelineStartUs: -2000000);
+                await container
+                    .read(exportProvider.notifier)
+                    .startAudio(audio, now: DateTime(2026, 1, 2, 3, 4, 5));
+
+                final request = engine.exportRequests.single;
+                final target = request.targets.single;
+                expect(request.clips, isEmpty);
+                expect(request.overlays, isEmpty);
+                expect(
+                  (target.audioOnly, target.fileName),
+                  (true, 'Klipo_audio_20260102_030405.m4a'),
+                );
+                final sent = request.audios.single;
+                expect(
+                  (sent.timelineStartUs.us, sent.startUs.us),
+                  (0, 2000000),
+                );
+                expect(
+                  (container.read(exportProvider) as ExportRunning).audioOnly,
+                  isTrue,
+                );
+                engine.emit(const ExportCompleted('content://music/1', []));
+                final done = container.read(exportProvider) as ExportDone;
+                expect(done.audioOnly, isTrue);
+                expect(done.saved, ['Klipo_audio_20260102_030405.m4a']);
+              },
           'ends as cancelled and ignores later events':
               (engine, container) async {
                 final controller = container.read(exportProvider.notifier);

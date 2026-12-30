@@ -91,6 +91,16 @@ interface ExportRunner {
     ): ExportJob
 
     /**
+     * Saves only the sound of [audios], mixed from the start of the timeline, as AAC in an .m4a at [outputPath].
+     * Must be called from the main thread. Throws [EngineException] if the sources cannot be read.
+     */
+    suspend fun startAudioExport(
+        audios: List<EngineClip>,
+        outputPath: String,
+        listener: ExportListener,
+    ): ExportJob
+
+    /**
      * The batch of [startExport] calls is over: what they shared (such as the overlays' decoded bitmaps, kept across
      * the targets of one batch) can be freed once the last job lets go of it.
      */
