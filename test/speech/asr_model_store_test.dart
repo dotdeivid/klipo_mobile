@@ -17,12 +17,19 @@ class _FakeServer {
   final Map<String, List<int>> bodies;
   final downloads = <String>[];
 
+  /// Files whose download sends half and then nothing more.
+  final stalled = <String>{};
+
   AsrModelFile file(String name) => AsrModelFile(name, bodies[name]!.length);
 
   Future<Stream<List<int>>> fetch(Uri url) async {
     final name = url.pathSegments.last;
     downloads.add(name);
-    return Stream.value(bodies[name]!);
+    final body = bodies[name]!;
+    if (!stalled.contains(name)) return Stream.value(body);
+    return (StreamController<List<int>>()
+          ..add(body.sublist(0, body.length ~/ 2)))
+        .stream;
   }
 }
 
@@ -40,44 +47,51 @@ void main() {
     }
   });
 
-  test('AsrModelStore downloads a pack once and rejects bad files', () async {
-    final root = await Directory.systemTemp.createTemp('asr_store_test');
-    addTearDown(() => root.delete(recursive: true));
-    final server = _FakeServer({
-      'p.tzf.gz': 'pack',
-      'v.onnx.gz': 'vad',
-      'short.tzf.gz': 'short',
-      'bad.tzf.gz': 'bad',
-    });
-    // A wrong size, and bytes that are not gzip at all.
-    server.bodies['short.tzf.gz'] = server.bodies['short.tzf.gz']!.sublist(1);
-    server.bodies['bad.tzf.gz'] = List.filled(40, 7);
-    final store = AsrModelStore(
-      () async => root,
-      server.fetch,
-      vad: server.file('v.onnx.gz'),
-    );
-    final pack = AsrPack(server.file('p.tzf.gz'));
+  test(
+    'AsrModelStore downloads a pack once and rejects bad or stalled files',
+    () async {
+      final root = await Directory.systemTemp.createTemp('asr_store_test');
+      addTearDown(() => root.delete(recursive: true));
+      final server = _FakeServer({
+        'p.tzf.gz': 'pack',
+        'v.onnx.gz': 'vad',
+        'short.tzf.gz': 'short',
+        'bad.tzf.gz': 'bad',
+        'slow.tzf.gz': 'slow',
+      });
+      server.stalled.add('slow.tzf.gz');
+      // A wrong size, and bytes that are not gzip at all.
+      server.bodies['short.tzf.gz'] = server.bodies['short.tzf.gz']!.sublist(1);
+      server.bodies['bad.tzf.gz'] = List.filled(40, 7);
+      final store = AsrModelStore(
+        () async => root,
+        server.fetch,
+        vad: server.file('v.onnx.gz'),
+        idleTimeout: const Duration(milliseconds: 50),
+      );
+      final pack = AsrPack(server.file('p.tzf.gz'));
 
-    // Two callers at once share one download per file.
-    expect(await store.has(pack), isFalse);
-    final paths = await Future.wait([store.ensure(pack), store.ensure(pack)]);
-    expect(File(paths[0].pack).readAsStringSync(), 'pack');
-    expect(File(paths[0].vad).readAsStringSync(), 'vad');
-    expect(await store.has(pack), isTrue);
-    await store.ensure(pack);
-    expect(server.downloads, ['p.tzf.gz', 'v.onnx.gz']);
+      // Two callers at once share one download per file.
+      expect(await store.has(pack), isFalse);
+      final paths = await Future.wait([store.ensure(pack), store.ensure(pack)]);
+      expect(File(paths[0].pack).readAsStringSync(), 'pack');
+      expect(File(paths[0].vad).readAsStringSync(), 'vad');
+      expect(await store.has(pack), isTrue);
+      await store.ensure(pack);
+      expect(server.downloads, ['p.tzf.gz', 'v.onnx.gz']);
 
-    final rejected = {
-      'a wrong size': AsrPack(AsrModelFile('short.tzf.gz', 999)),
-      'a corrupt gzip': AsrPack(server.file('bad.tzf.gz')),
-    };
-    for (final MapEntry(key: name, value: bad) in rejected.entries) {
-      await expectLater(store.ensure(bad), throwsA(anything), reason: name);
-      expect(await store.has(bad), isFalse, reason: name);
-    }
-    // Nothing half-written is left behind.
-    final left = root.listSync().map((e) => e.uri.pathSegments.last).toSet();
-    expect(left, {'p.tzf', 'v.onnx'});
-  });
+      final rejected = {
+        'a wrong size': AsrPack(AsrModelFile('short.tzf.gz', 999)),
+        'a corrupt gzip': AsrPack(server.file('bad.tzf.gz')),
+        'a stalled download': AsrPack(server.file('slow.tzf.gz')),
+      };
+      for (final MapEntry(key: name, value: bad) in rejected.entries) {
+        await expectLater(store.ensure(bad), throwsA(anything), reason: name);
+        expect(await store.has(bad), isFalse, reason: name);
+      }
+      // Nothing half-written is left behind.
+      final left = root.listSync().map((e) => e.uri.pathSegments.last).toSet();
+      expect(left, {'p.tzf', 'v.onnx'});
+    },
+  );
 }

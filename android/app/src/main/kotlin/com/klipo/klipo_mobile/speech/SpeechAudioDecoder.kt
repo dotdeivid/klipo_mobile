@@ -28,50 +28,53 @@ import java.util.concurrent.Future
  */
 internal class SpeechAudioDecoder(private val context: Context, private val uri: String) :
     Iterator<FloatArray>, Closeable {
-    private val segments = ArrayDeque<LongRange>()
     private val running = ArrayDeque<Future<Segment>>()
-    private val pool: ExecutorService
+    private val pool = Executors.newFixedThreadPool(PARALLEL)
+    private val ready = ArrayDeque<FloatArray>()
     private var resampler: MonoResampler? = null
-    private var pending: FloatArray? = null
     private val gathered = FloatArray(CHUNK)
     private var gatheredCount = 0
+    private var nextStartUs = 0L
+    private var ended = false
+
+    // Time of the first sound sample: the song's 0, whatever the file stores there.
+    private val originUs: Long
 
     init {
         val extractor = openExtractor()
-        val durationUs = try {
-            val format = extractor.getTrackFormat(audioTrack(extractor))
-            if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
+        originUs = try {
+            extractor.selectTrack(audioTrack(extractor))
+            extractor.sampleTime.coerceAtLeast(0)
         } finally {
             extractor.release()
         }
-        if (durationUs <= 0) {
-            segments.add(0 until Long.MAX_VALUE) // unknown length: one decoder reads it all
-        } else {
-            var start = 0L
-            while (start < durationUs) {
-                segments.add(start until minOf(start + SEGMENT_US, durationUs))
-                start += SEGMENT_US
-            }
-            // The last piece runs to the true end, whatever the stated duration.
-            segments.add(segments.removeLast().first until Long.MAX_VALUE)
-        }
-        pool = Executors.newFixedThreadPool(minOf(PARALLEL, segments.size))
+        // Pieces follow one another until one comes back empty: the stated duration, when there is one, may be
+        // wrong.
         repeat(PARALLEL) { startNext() }
     }
 
     override fun hasNext(): Boolean {
-        while (pending == null && running.isNotEmpty()) {
+        while (ready.isEmpty() && running.isNotEmpty()) {
             val segment = await(running.removeFirst())
-            startNext()
-            gather(segment)
+            if (segment.mono.isEmpty()) {
+                ended = true
+                running.forEach { it.cancel(true) }
+                running.clear()
+            } else {
+                startNext()
+                gather(segment)
+            }
         }
-        if (pending == null && gatheredCount > 0) pending = gathered.copyOf(gatheredCount).also { gatheredCount = 0 }
-        return pending != null
+        if (ready.isEmpty() && running.isEmpty() && gatheredCount > 0) {
+            ready.add(gathered.copyOf(gatheredCount))
+            gatheredCount = 0
+        }
+        return ready.isNotEmpty()
     }
 
     override fun next(): FloatArray {
         if (!hasNext()) throw NoSuchElementException()
-        return pending!!.also { pending = null }
+        return ready.removeFirst()
     }
 
     override fun close() {
@@ -81,7 +84,9 @@ internal class SpeechAudioDecoder(private val context: Context, private val uri:
     }
 
     private fun startNext() {
-        val range = segments.pollFirst() ?: return
+        if (ended) return
+        val range = nextStartUs until nextStartUs + SEGMENT_US
+        nextStartUs += SEGMENT_US
         running.add(pool.submit<Segment> { decode(range) })
     }
 
@@ -91,6 +96,7 @@ internal class SpeechAudioDecoder(private val context: Context, private val uri:
         throw e.cause ?: e
     }
 
+    // Resamples a piece and cuts it into chunks of [CHUNK] samples.
     private fun gather(segment: Segment) {
         val resampler = resampler ?: MonoResampler(segment.rate).also { resampler = it }
         val samples = resampler.push(segment.mono)
@@ -101,8 +107,7 @@ internal class SpeechAudioDecoder(private val context: Context, private val uri:
             gatheredCount += n
             from += n
             if (gatheredCount == CHUNK) {
-                val chunk = gathered.copyOf()
-                pending = pending?.let { it + chunk } ?: chunk
+                ready.add(gathered.copyOf())
                 gatheredCount = 0
             }
         }
@@ -110,14 +115,17 @@ internal class SpeechAudioDecoder(private val context: Context, private val uri:
 
     private class Segment(val mono: FloatArray, val rate: Int)
 
-    // Decodes the sound from [range.first] to before [range.last] + 1 into mono floats at the source rate. Starts a
-    // little earlier and drops that part: a decoder needs the previous frame to rebuild the first one cleanly.
+    // Decodes the sound from [range.first] to before [range.last] + 1 (song time) into mono floats at the source rate:
+    // empty past the end. Starts a little earlier and drops that part: a decoder needs the previous frame to rebuild
+    // the first one cleanly.
     private fun decode(range: LongRange): Segment {
         val extractor = openExtractor()
         var codec: MediaCodec? = null
         try {
             val format = extractor.getTrackFormat(audioTrack(extractor).also { extractor.selectTrack(it) })
-            if (range.first > 0) extractor.seekTo(range.first - PREROLL_US, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            if (range.first > 0) {
+                extractor.seekTo(originUs + range.first - PREROLL_US, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            }
             codec = try {
                 MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!).apply {
                     format.setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
@@ -137,7 +145,7 @@ internal class SpeechAudioDecoder(private val context: Context, private val uri:
                     val index = codec.dequeueInputBuffer(0)
                     if (index < 0) break
                     val size = extractor.readSampleData(codec.getInputBuffer(index)!!, 0)
-                    if (size < 0 || extractor.sampleTime > range.last) {
+                    if (size < 0 || extractor.sampleTime - originUs > range.last) {
                         codec.queueInputBuffer(index, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                         inputDone = true
                     } else {
@@ -151,7 +159,8 @@ internal class SpeechAudioDecoder(private val context: Context, private val uri:
                 if (info.size > 0) {
                     val buffer = codec.getOutputBuffer(index)!!
                     buffer.position(info.offset).limit(info.offset + info.size)
-                    out.addMono(buffer.order(ByteOrder.nativeOrder()).asShortBuffer(), output, info.presentationTimeUs, range)
+                    val samples = buffer.order(ByteOrder.nativeOrder()).asShortBuffer()
+                    out.addMono(samples, output, info.presentationTimeUs - originUs, range)
                 }
                 codec.releaseOutputBuffer(index, false)
                 if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
@@ -199,20 +208,28 @@ private class FloatList {
     private var data = FloatArray(1 shl 16)
     private var size = 0
 
-    // 16-bit interleaved frames to mono floats, keeping only those whose time falls inside [range].
+    // 16-bit interleaved frames to mono floats, keeping those whose time ([timeUs] for the first) falls inside
+    // [range]. Each lands at the place its time gives, so pieces meet without a gap or an overlap.
     fun addMono(samples: java.nio.ShortBuffer, format: MediaFormat, timeUs: Long, range: LongRange) {
         val channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
         val rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
         val frames = samples.remaining() / channels
+        val first = Math.round((timeUs - range.first) * rate / 1e6)
+        val lastIndex = ((range.last - range.first) * rate / 1_000_000L)
         for (frame in 0 until frames) {
-            val t = timeUs + frame * 1_000_000L / rate
-            if (t < range.first) continue
-            if (t > range.last) break
+            val index = first + frame
+            if (index < size) continue // before the range, or already there
+            if (index > lastIndex) break
+            while (size < index) add(0f) // a hole in the stream: silence
             var sum = 0f
             for (channel in 0 until channels) sum += samples.get(frame * channels + channel)
-            if (size == data.size) data = data.copyOf(size * 2)
-            data[size++] = sum / (channels * 32768f)
+            add(sum / (channels * 32768f))
         }
+    }
+
+    private fun add(value: Float) {
+        if (size == data.size) data = data.copyOf(size * 2)
+        data[size++] = value
     }
 
     fun toArray(): FloatArray = data.copyOf(size)
