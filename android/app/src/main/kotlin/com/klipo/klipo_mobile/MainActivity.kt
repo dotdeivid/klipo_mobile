@@ -29,6 +29,9 @@ import com.klipo.klipo_mobile.gallery.GalleryApi
 import com.klipo.klipo_mobile.gallery.GalleryBridge
 import com.klipo.klipo_mobile.picker.MediaPermission
 import com.klipo.klipo_mobile.picker.MediaPicker
+import com.klipo.klipo_mobile.speech.SpeechApi
+import com.klipo.klipo_mobile.speech.SpeechBridge
+import com.klipo.klipo_mobile.speech.SpeechTranscriber
 import com.klipo.klipo_mobile.voiceover.MicPermission
 import com.klipo.klipo_mobile.voiceover.VoiceoverApi
 import com.klipo.klipo_mobile.voiceover.VoiceoverBridge
@@ -47,6 +50,7 @@ class MainActivity : FlutterFragmentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
     private var engineBridge: EngineBridge? = null
     private var thumbnailBridge: ThumbnailBridge? = null
+    private var speechBridge: SpeechBridge? = null
     private var galleryBridge: GalleryBridge? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -78,6 +82,7 @@ class MainActivity : FlutterFragmentActivity() {
         val voiceoverBridge = VoiceoverBridge(applicationContext, micPermission, engine::registerPrivateDirectory)
         voiceover = voiceoverBridge
         VoiceoverApi.setUp(messenger, voiceoverBridge)
+        speechBridge = SpeechBridge(SpeechTranscriber(applicationContext)).also { SpeechApi.setUp(messenger, it) }
         AppSettingsApi.setUp(messenger, object : AppSettingsApi {
             override fun setDarkTheme(dark: Boolean) = applyNightMode(dark)
             override fun appVersion(): AppVersionMessage = readAppVersion()
@@ -130,6 +135,9 @@ class MainActivity : FlutterFragmentActivity() {
         galleryBridge?.dispose()
         galleryBridge = null
         VoiceoverApi.setUp(messenger, null)
+        SpeechApi.setUp(messenger, null)
+        speechBridge?.dispose()
+        speechBridge = null
         voiceover?.dispose()
         voiceover = null
         AppSettingsApi.setUp(messenger, null)

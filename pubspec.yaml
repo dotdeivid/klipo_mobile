@@ -24,6 +24,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/fonts/licenses/
+    - assets/licenses/
     - assets/filters/manifest.json
     - assets/filters/sample.jpg
     - assets/filters/luts/
