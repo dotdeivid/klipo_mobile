@@ -61,6 +61,13 @@ class SliderPreviewSession {
     _anchorPoint = base.sourceAt(positionUs);
   }
 
+  /// Forgets the anchor: the draft is over, so the next reload keeps the
+  /// playhead where it is instead of jumping to a stale frame.
+  void clearAnchor() {
+    _anchoredBase = null;
+    _anchorPoint = null;
+  }
+
   /// Asks to reload with [draft]: at once, or after the cooldown if one is
   /// running (replacing the draft that waits).
   void requestReload(Project draft) {

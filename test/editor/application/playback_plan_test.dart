@@ -64,6 +64,25 @@ void main() {
     }
   });
 
+  test('a plan that keeps the cuts of another does not merge them back', () {
+    final ids = ['b'].iterator;
+    final split = Project([fakeClip(id: 'a')])
+        .splitAt(TimelineUs(5000000), newId: () => (ids..moveNext()).current);
+    final loaded = PlaybackPlan.of(split);
+    expect(loaded.items, hasLength(1));
+    // The second half louder: two items. Back at the first half's volume the
+    // draft would merge again, which would reload the player mid-drag.
+    final louder = PlaybackPlan.of(split.setVolume('b', 1.2));
+    expect(louder.items, hasLength(2));
+    final back = split.setVolume('b', 1);
+    expect(PlaybackPlan.of(back).items, hasLength(1));
+    expect(PlaybackPlan.of(back, keepCutsOf: louder).items, hasLength(2));
+    expect(
+      PlaybackPlan.of(back, keepCutsOf: louder).sameRangesAs(louder),
+      isTrue,
+    );
+  });
+
   test('export plan keeps differently placed parts apart', () {
     final project = Project([fakeClip(id: 'a', sourceUri: 'content://a')])
         .splitAt(TimelineUs(4000000), newId: () => 'b');

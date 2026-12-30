@@ -175,11 +175,13 @@ class ExportController extends Notifier<ExportState> {
   /// Ends the batch with [error], an engine failure or anything else the
   /// request building threw (wrapped as an export failure).
   void _fail(Object error) {
+    final audioOnly = _batch?.audioOnly ?? false;
     _batch = null;
     state = ExportError(
       error is EngineFailure
           ? error
           : EngineFailure(EngineFailureKind.exportFailed, '$error'),
+      audioOnly: audioOnly,
     );
   }
 }

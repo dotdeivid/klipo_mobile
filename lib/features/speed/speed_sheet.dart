@@ -39,7 +39,14 @@ class _SpeedSheetState extends ConsumerState<_SpeedSheet>
   /// move the preview, not the frame the speed is anchored to.
   TimelineUs? _playheadUs;
 
-  late final PlaybackController _playback = ref.read(playbackProvider.notifier);
+  // Read eagerly: the deferred restore after dispose cannot touch `ref`.
+  late final PlaybackController _playback;
+
+  @override
+  void initState() {
+    super.initState();
+    _playback = ref.read(playbackProvider.notifier);
+  }
 
   /// Previews the stop [stop] of [speedStops].
   @override

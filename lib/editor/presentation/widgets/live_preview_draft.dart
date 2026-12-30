@@ -46,8 +46,10 @@ mixin LivePreviewDraft<W extends ConsumerStatefulWidget, T>
 
   @override
   void dispose() {
-    // Unmounted mid-drag: the draft was never committed.
-    if (_draft != null) restore();
+    // Unmounted mid-drag: the draft was never committed. Restoring may
+    // reload the player and move providers, which cannot happen while the
+    // tree is being finalized, so it runs right after.
+    if (_draft != null) Future.microtask(restore);
     super.dispose();
   }
 }

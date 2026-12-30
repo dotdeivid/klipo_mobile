@@ -58,7 +58,42 @@ void main() {
         directory: folder,
       );
       expect(a, b);
+      // Whatever changes the pixels changes the file: weight too.
+      final heavy = await renderOverlayPng(
+        fakeOverlay(content: plain.copyWith(weight: OverlayWeight.black)),
+        canvas,
+        png,
+        directory: folder,
+      );
+      expect(heavy, isNot(a));
+      // A file that is already there is reused, not drawn and written again.
+      File(a).writeAsBytesSync([1, 2, 3]);
+      final again = await renderOverlayPng(
+        fakeOverlay(id: 'z', content: plain),
+        canvas,
+        png,
+        directory: folder,
+      );
+      expect(again, a);
+      expect(File(a).readAsBytesSync(), [1, 2, 3]);
+      File(a).deleteSync();
       expect(await pngWidth(c, png), greaterThan(await pngWidth(a, png)));
+
+      // Concurrent writes of the same name both succeed and leave one PNG
+      // and no temp file behind.
+      final twin = fakeOverlay(content: plain.copyWith(text: 'Twin'));
+      final paths = await Future.wait([
+        renderOverlayPng(twin, canvas, png, directory: folder),
+        renderOverlayPng(twin, canvas, png, directory: folder),
+      ]);
+      expect(paths[0], paths[1]);
+      expect(File(paths[0]).readAsBytesSync().sublist(0, 4), [
+        0x89,
+        0x50,
+        0x4E,
+        0x47,
+      ]);
+      expect(folder.listSync().where((e) => e.path.endsWith('.tmp')), isEmpty);
 
       // Pictures are not rendered: the engine reads them directly.
       await expectLater(
