@@ -22,6 +22,7 @@ import 'features/gallery/gallery.dart';
 import 'features/image_overlay/image_overlay.dart';
 import 'features/layout_toggle/layout_toggle.dart';
 import 'features/lyrics/lyrics.dart';
+import 'features/overlay_effects/overlay_effects.dart';
 import 'features/replace/replace.dart';
 import 'features/speed/speed.dart';
 import 'features/text_overlay/text_overlay.dart';
@@ -44,6 +45,7 @@ Future<void> main() async {
     lyricsFeature,
     speedFeature,
     effectsFeature,
+    overlayEffectsFeature,
     filtersFeature,
     adjustFeature,
     transitionsFeature,

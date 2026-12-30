@@ -1,5 +1,6 @@
 import 'clip.dart';
 import 'overlay.dart';
+import 'overlay_motion.dart';
 import 'project.dart';
 
 /// Shortest overlay an edit may produce.
@@ -75,21 +76,24 @@ extension OverlayEdits on Project {
           TimelineUs.zero,
           (o.endUs - minOverlayDuration).max(TimelineUs.zero),
         );
+        final duration = o.endUs - start;
         return o.copyWith(
           startUs: start,
-          durationUs: o.endUs - start,
+          durationUs: duration,
           content: o.content.advancedBy(start - o.startUs),
+          motion: o.motion.fittedTo(duration.us),
         );
       });
 
   /// Moves the end of overlay [id] to timeline [endUs], keeping its start,
   /// at least [minOverlayDuration] after it.
-  Project trimOverlayEnd(String id, TimelineUs endUs) => updateOverlay(
-    id,
-    (o) => o.copyWith(
-      durationUs: (o.startUs + minOverlayDuration).max(endUs) - o.startUs,
-    ),
-  );
+  Project trimOverlayEnd(String id, TimelineUs endUs) => updateOverlay(id, (o) {
+    final duration = (o.startUs + minOverlayDuration).max(endUs) - o.startUs;
+    return o.copyWith(
+      durationUs: duration,
+      motion: o.motion.fittedTo(duration.us),
+    );
+  });
 
   /// Cuts overlay [id] in two at timeline [positionUs]; the left part keeps
   /// the id and the right one goes right after it in the draw order. Does
@@ -106,15 +110,22 @@ extension OverlayEdits on Project {
         overlay.endUs - positionUs < minOverlayDuration) {
       return this;
     }
+    final head = positionUs - overlay.startUs;
+    final tail = overlay.endUs - positionUs;
+    // The entry stays with the first part and the exit goes to the second.
     return copyWith(
       overlays: [
         ...overlays.take(index),
-        overlay.copyWith(durationUs: positionUs - overlay.startUs),
+        overlay.copyWith(
+          durationUs: head,
+          motion: OverlayMotion(entry: overlay.motion.entry).fittedTo(head.us),
+        ),
         overlay.copyWith(
           id: newId(),
           startUs: positionUs,
-          durationUs: overlay.endUs - positionUs,
-          content: overlay.content.advancedBy(positionUs - overlay.startUs),
+          durationUs: tail,
+          content: overlay.content.advancedBy(head),
+          motion: OverlayMotion(exit: overlay.motion.exit).fittedTo(tail.us),
         ),
         ...overlays.skip(index + 1),
       ],

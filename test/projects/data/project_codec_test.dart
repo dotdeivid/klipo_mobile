@@ -31,7 +31,7 @@ void main() {
       },
     };
     final json = <String, Object?>{
-      'version': 13,
+      'version': 14,
       'id': 'p',
       'updatedAt': '2026-01-02T03:04:05.000Z',
       'canvas': 'portrait9x16',
@@ -164,7 +164,7 @@ void main() {
     };
     expect(ProjectCodec.encode(ProjectCodec.decode(old)), resaved);
     expect(
-      () => ProjectCodec.decode({...json, 'version': 14}),
+      () => ProjectCodec.decode({...json, 'version': 15}),
       throwsFormatException,
     );
 

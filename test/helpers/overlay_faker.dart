@@ -1,5 +1,6 @@
 import 'package:klipo_mobile/editor/domain/media_time.dart';
 import 'package:klipo_mobile/editor/domain/overlay.dart';
+import 'package:klipo_mobile/editor/domain/overlay_motion.dart';
 
 int _overlayCount = 0;
 
@@ -10,6 +11,7 @@ Overlay fakeOverlay({
   int startUs = 1000000,
   int durationUs = 3000000,
   OverlayPlacement placement = const OverlayPlacement(),
+  OverlayMotion motion = OverlayMotion.none,
 }) {
   final n = _overlayCount++;
   return Overlay(
@@ -18,6 +20,7 @@ Overlay fakeOverlay({
     startUs: TimelineUs(startUs),
     durationUs: TimelineUs(durationUs),
     placement: placement,
+    motion: motion,
   );
 }
 
