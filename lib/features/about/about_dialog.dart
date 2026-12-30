@@ -85,6 +85,12 @@ class _KlipoAboutDialogState extends ConsumerState<KlipoAboutDialog> {
             ),
             style: theme.textTheme.bodySmall,
           ),
+          const SizedBox(height: 8),
+          Text(
+            'Reconocimiento de voz: TinyASR de Telegram, bajo licencia '
+            'Apache 2.0.',
+            style: theme.textTheme.bodySmall,
+          ),
           const SizedBox(height: 12),
           Text(
             '© 2026 dotdeivid. Todos los derechos reservados.',
