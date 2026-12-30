@@ -61,6 +61,18 @@ class History<T> {
     return History._(next, past, depth, cells, null, limit);
   }
 
+  /// Applies [change] to every state, the present and those of the undo and
+  /// redo steps, keeping the steps: for what is found out later rather than
+  /// edited (the word times of lyrics), so undoing never drops it.
+  History<T> amend(T Function(T state) change) => History._(
+    change(present),
+    _Cell.map(_past, change),
+    _pastDepth,
+    _pastCells,
+    _Cell.map(_future, change),
+    limit,
+  );
+
   History<T> undo() {
     final past = _past;
     if (!canUndo || past == null) return this;
@@ -93,6 +105,19 @@ class _Cell<T> {
 
   final T value;
   final _Cell<T>? next;
+
+  /// The cells of [start] with [change] applied, as a new chain.
+  static _Cell<T>? map<T>(_Cell<T>? start, T Function(T value) change) {
+    final values = <T>[];
+    for (var cell = start; cell != null; cell = cell.next) {
+      values.add(change(cell.value));
+    }
+    _Cell<T>? chain;
+    for (var i = values.length - 1; i >= 0; i--) {
+      chain = _Cell(values[i], chain);
+    }
+    return chain;
+  }
 
   /// The first [count] cells of [start], as a new chain.
   static _Cell<T>? take<T>(_Cell<T>? start, int count) {
