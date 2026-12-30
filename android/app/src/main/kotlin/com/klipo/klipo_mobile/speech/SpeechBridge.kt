@@ -39,6 +39,9 @@ class SpeechBridge(private val transcriber: SpeechTranscriber) : SpeechApi {
         return try {
             job.await()
         } catch (_: CancellationException) {
+            // The native work only notices at its next chunk: answer once it has stopped, so the next request never
+            // runs beside it (twice the memory and the cores).
+            job.join()
             throw cancelled(requestId)
         } catch (e: EngineException) {
             throw SpeechApiError(e.code.wireName, e.message)

@@ -1,4 +1,4 @@
-// Vendored from github.com/dotdeivid/tinyasr-android v0.1.0 (Apache-2.0): matches the bundled libtinyasr_jni.so.
+// Vendored from github.com/dotdeivid/tinyasr-android v0.1.0 + 2b54373 (Apache-2.0): matches the bundled libtinyasr_jni.so.
 package io.github.dotdeivid.tinyasr
 
 import org.json.JSONArray
@@ -70,7 +70,12 @@ class TinyAsr private constructor(private var models: Long) : AutoCloseable {
          */
         fun load(asrPath: String, vadPath: String, threads: Int = 1, vad: Boolean = true): TinyAsr {
             val models = nativeLoad(asrPath, vadPath)
-            nativeConfigure(models, threads, vad)
+            try {
+                nativeConfigure(models, threads, vad)
+            } catch (e: Throwable) {
+                nativeFree(models) // not handed out yet: nobody else would free it
+                throw e
+            }
             return TinyAsr(models)
         }
 

@@ -35,7 +35,16 @@ class AsrModelPaths {
 /// unpacked, and only appears under its final name once complete, so an
 /// interrupted download is never mistaken for a ready model.
 class AsrModelStore {
-  AsrModelStore(this._directory, this._fetch, {this.vad = asrVadFile});
+  AsrModelStore(
+    this._directory,
+    this._fetch, {
+    this.vad = asrVadFile,
+    this.idleTimeout = const Duration(seconds: 30),
+  });
+
+  /// How long a download may go without receiving anything before it fails:
+  /// a stalled connection must not keep the models pending forever.
+  final Duration idleTimeout;
 
   final Future<Directory> Function() _directory;
   final AsrFetch _fetch;
@@ -81,7 +90,15 @@ class AsrModelStore {
     final gz = File('${folder.path}/${file.name}.$tag.part');
     final unpacked = File('${ready.path}.$tag.part');
     try {
-      await (await _fetch(file.url)).pipe(gz.openWrite());
+      final body = await _fetch(file.url).timeout(idleTimeout);
+      await body
+          .timeout(
+            idleTimeout,
+            onTimeout: (sink) => sink
+              ..addError(AsrModelException('${file.name}: download stalled'))
+              ..close(),
+          )
+          .pipe(gz.openWrite());
       final size = await gz.length();
       if (size != file.gzipBytes) {
         throw AsrModelException(
