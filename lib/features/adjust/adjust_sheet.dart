@@ -76,7 +76,14 @@ class _AdjustSheet extends ConsumerStatefulWidget {
 
 class _AdjustSheetState extends ConsumerState<_AdjustSheet>
     with LivePreviewDraft<_AdjustSheet, ClipAdjust> {
-  late final PlaybackController _playback = ref.read(playbackProvider.notifier);
+  // Read eagerly: the deferred restore after dispose cannot touch `ref`.
+  late final PlaybackController _playback;
+
+  @override
+  void initState() {
+    super.initState();
+    _playback = ref.read(playbackProvider.notifier);
+  }
 
   @override
   void preview(ClipAdjust adjust) {

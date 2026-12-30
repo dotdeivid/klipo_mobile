@@ -27,6 +27,8 @@ data class ExportSessionState(
     val outcomes: Map<Int, TargetOutcome> = emptyMap(),
     /** Set when the rest of the batch must be skipped (cancelled or timed out). */
     val aborted: Boolean = false,
+    /** Whether every output of the session is audio-only; kept after [ExportSessionStore.finish] clears [request]. */
+    val audioOnly: Boolean = false,
 ) {
     val running: Boolean get() = request != null
 
@@ -56,7 +58,7 @@ class ExportSessionStore {
         var started = false
         flow.update { current ->
             started = !current.running
-            if (started) ExportSessionState(request = request) else current
+            if (started) ExportSessionState(request = request, audioOnly = request.targets.isNotEmpty() && request.targets.all { it.audioOnly }) else current
         }
         return started
     }

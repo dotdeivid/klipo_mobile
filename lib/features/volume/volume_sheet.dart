@@ -32,7 +32,14 @@ class _VolumeSheet extends ConsumerStatefulWidget {
 
 class _VolumeSheetState extends ConsumerState<_VolumeSheet>
     with LivePreviewDraft<_VolumeSheet, double> {
-  late final PlaybackController _playback = ref.read(playbackProvider.notifier);
+  // Read eagerly: the deferred restore after dispose cannot touch `ref`.
+  late final PlaybackController _playback;
+
+  @override
+  void initState() {
+    super.initState();
+    _playback = ref.read(playbackProvider.notifier);
+  }
 
   @override
   void preview(double volume) => _playback.previewProject(

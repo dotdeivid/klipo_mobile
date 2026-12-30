@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'clip.dart';
 import 'overlay_motion.dart';
 
@@ -127,10 +125,41 @@ class UnknownContent extends OverlayContent {
   bool operator ==(Object other) =>
       other is UnknownContent &&
       other.type == type &&
-      jsonEncode(other.fields) == jsonEncode(fields);
+      _jsonEquals(other.fields, fields);
 
   @override
-  int get hashCode => Object.hash(type, jsonEncode(fields));
+  int get hashCode => Object.hash(type, _jsonHash(fields));
+
+  /// Deep equality of two JSON values: maps whatever the order of their
+  /// keys, lists in order, the rest by `==`.
+  static bool _jsonEquals(Object? a, Object? b) {
+    if (a is Map && b is Map) {
+      if (a.length != b.length) return false;
+      for (final key in a.keys) {
+        if (!b.containsKey(key) || !_jsonEquals(a[key], b[key])) return false;
+      }
+      return true;
+    }
+    if (a is List && b is List) {
+      if (a.length != b.length) return false;
+      for (var i = 0; i < a.length; i++) {
+        if (!_jsonEquals(a[i], b[i])) return false;
+      }
+      return true;
+    }
+    return a == b;
+  }
+
+  /// A hash that agrees with [_jsonEquals]: the entries of a map add up, so
+  /// their order does not matter.
+  static int _jsonHash(Object? value) => switch (value) {
+    Map() => value.entries.fold(
+      value.length,
+      (sum, e) => sum + Object.hash(e.key, _jsonHash(e.value)),
+    ),
+    List() => Object.hashAll(value.map(_jsonHash)),
+    _ => value.hashCode,
+  };
 }
 
 /// Text (emojis are plain text). [sizeFraction] is the font size as a

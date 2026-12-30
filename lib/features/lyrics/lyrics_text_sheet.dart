@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../editor/domain/overlay.dart';
 import '../../editor/presentation/widgets/editor_panel.dart';
 import '../../editor/presentation/widgets/text_panel.dart';
 import '../../editor/presentation/widgets/text_style_controls.dart';
@@ -11,6 +12,7 @@ import 'application/lyrics_layout.dart';
 import 'application/styles/lyrics_styles.dart';
 import 'domain/lyric_line.dart';
 import 'domain/lyrics_content.dart';
+import 'domain/lyrics_style.dart';
 
 /// The text panel for placed lyrics [initial]: the same panel as a text's,
 /// without the field to write (the words are the song's), and their first
@@ -98,8 +100,9 @@ typedef _Shown = ({LyricsLayout layout, SpriteFrame frame, Rect ink});
 
 class _LyricsPanelPreviewState extends State<LyricsPanelPreview> {
   /// What is drawn for [_key]: rebuilt only when the look or the box
-  /// changes.
-  (LyricsContent, double)? _key;
+  /// changes. The size is not part of it: the preview always lays out at the
+  /// reference size and is scaled to its box, so a size change draws the same.
+  (String, LyricsStyle, OverlayFont, OverlayWeight, int, int?, double)? _key;
   _Shown? _shown;
 
   @override
@@ -112,7 +115,16 @@ class _LyricsPanelPreviewState extends State<LyricsPanelPreview> {
   /// draws largest in a box of [aspect] (width / height); null without a
   /// sung line.
   _Shown? _shownFor(double aspect) {
-    final key = (widget.content, aspect);
+    final content = widget.content;
+    final key = (
+      content.lrc,
+      content.style,
+      content.font,
+      content.weight,
+      content.color,
+      content.background,
+      aspect,
+    );
     if (key == _key) return _shown;
     _shown?.layout.dispose();
     _key = key;
@@ -135,6 +147,10 @@ class _LyricsPanelPreviewState extends State<LyricsPanelPreview> {
         continue;
       }
       final ink = inkOf(layout, frame);
+      if (!(ink.width > 0 && ink.height > 0)) {
+        layout.dispose();
+        continue;
+      }
       // The scale that fits the ink in a box of height 1.
       final scale = math.min(aspect / ink.width, 1 / ink.height);
       if (scale > bestScale) {
@@ -151,6 +167,9 @@ class _LyricsPanelPreviewState extends State<LyricsPanelPreview> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
+      if (!(box.maxWidth > 0 && box.maxHeight > 0)) {
+        return const SizedBox.shrink();
+      }
       final shown = _shownFor(box.maxWidth / box.maxHeight);
       if (shown == null) return const SizedBox.shrink();
       return Align(

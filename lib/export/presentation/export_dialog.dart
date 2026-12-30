@@ -7,8 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/failure_messages.dart';
 import '../../core/features/ui/feature_registry.dart';
 import '../../editor/application/editor_controller.dart';
-import '../../settings/application/theme_mode_controller.dart'
-    show settingsStoreProvider;
+import '../../settings/application/settings_store_provider.dart';
 import '../../editor/domain/clip.dart';
 import '../application/export_controller.dart';
 import '../domain/export_failure.dart';
@@ -113,7 +112,9 @@ class _ExportDialogState extends ConsumerState<_ExportDialog> {
     final state = current is ExportIdle ? (_result ?? current) : current;
     final running = state is ExportRunning;
     switch (state) {
-      case ExportRunning(:final audioOnly) || ExportDone(:final audioOnly):
+      case ExportRunning(:final audioOnly) ||
+          ExportDone(:final audioOnly) ||
+          ExportError(:final audioOnly):
         _audio = audioOnly;
       default:
     }

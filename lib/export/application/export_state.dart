@@ -63,7 +63,10 @@ class ExportDone extends ExportState {
 }
 
 class ExportError extends ExportState {
-  const ExportError(this.failure);
+  const ExportError(this.failure, {this.audioOnly = false});
 
   final EngineFailure failure;
+
+  /// The export that failed was a sound file, not a video.
+  final bool audioOnly;
 }

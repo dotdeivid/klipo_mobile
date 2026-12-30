@@ -64,6 +64,10 @@ internal class LiveEffectStore {
 
     fun audioGain(index: Int): Float = snapshot.audios.getOrNull(index)?.volume ?: 1f
 
+    fun audioFadeInUs(index: Int) = snapshot.audios.getOrNull(index)?.fadeInUs ?: 0L
+
+    fun audioFadeOutUs(index: Int) = snapshot.audios.getOrNull(index)?.fadeOutUs ?: 0L
+
     fun filter(index: Int): String? = snapshot.clips.getOrNull(index)?.lutAsset
 
     fun adjust(index: Int): ColorAdjust = snapshot.clips.getOrNull(index)?.adjust ?: ColorAdjust.NEUTRAL

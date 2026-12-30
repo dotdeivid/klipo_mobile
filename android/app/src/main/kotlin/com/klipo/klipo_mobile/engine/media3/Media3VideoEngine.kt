@@ -75,7 +75,7 @@ class Media3VideoEngine internal constructor(context: Context, private val filte
         withContext(levelsDispatcher) { audioLevels.read(uri, stepUs) }
 
     override fun createPreview(surface: PreviewSurface, listener: PreviewListener): VideoPreview =
-        Media3Preview(appContext, filterLuts, surface, listener)
+        Media3Preview(appContext, filterLuts, surface, listener, isHdr = prober::isHdr)
 
     override suspend fun thumbnail(
         uri: String,

@@ -121,11 +121,24 @@ class PlaybackController extends Notifier<PlaybackViewState> {
   /// a timing change (speed, ramps) reloads the player, at most once per
   /// [sliderReloadGap] with the latest draft, on the same clip.
   /// [restorePreview] undoes it.
-  void previewProject(Project edited) {
+  void previewProject(Project edited) => _preview(edited, live: true);
+
+  void _preview(Project edited, {required bool live}) {
+    // A sheet unmounted with the editor may call after the controller died.
+    if (!ref.mounted) return;
     final editor = ref.read(editorProvider);
     if (editor.trim != null) return;
-    final plan = PlaybackPlan.of(edited);
-    _slider.anchor(editor.project, plan, ref.read(playbackPositionProvider));
+    // While a draft is live, cuts the player holds stay, so a drag across a
+    // neighbour's value does not turn a live edit into a reload. Restoring
+    // goes back to the project's own plan and drops the anchor.
+    final plan = live
+        ? PlaybackPlan.of(edited, keepCutsOf: _requested.plan)
+        : PlaybackPlan.of(edited);
+    if (live) {
+      _slider.anchor(editor.project, plan, ref.read(playbackPositionProvider));
+    } else {
+      _slider.clearAnchor();
+    }
     final next = _requested.copyWith(
       plan: plan,
       muted: edited.videoMuted,
@@ -142,7 +155,10 @@ class PlaybackController extends Notifier<PlaybackViewState> {
   }
 
   /// Plays the editor's project, undoing [previewProject].
-  void restorePreview() => previewProject(ref.read(editorProvider).project);
+  void restorePreview() {
+    if (!ref.mounted) return;
+    _preview(ref.read(editorProvider).project, live: false);
+  }
 
   /// Silences the whole preview (video and audios) without editing the
   /// project, e.g. while the microphone records. [restorePreview] undoes it.

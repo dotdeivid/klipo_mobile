@@ -158,6 +158,7 @@ class ExportBatch {
             : failed.isEmpty
             ? const EngineFailure(EngineFailureKind.exportFailed)
             : failed.last.failure,
+        audioOnly: audioOnly,
       );
     }
     return ExportDone(

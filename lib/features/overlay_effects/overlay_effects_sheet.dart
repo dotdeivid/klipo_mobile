@@ -104,9 +104,14 @@ class OverlayEdgeEffects extends ConsumerStatefulWidget {
 
 class _OverlayEdgeEffectsState extends ConsumerState<OverlayEdgeEffects>
     with LivePreviewDraft<OverlayEdgeEffects, int> {
-  late final OverlayMotionDraftController _drafts = ref.read(
-    overlayMotionDraftProvider.notifier,
-  );
+  // Read eagerly: the deferred restore after dispose cannot touch `ref`.
+  late final OverlayMotionDraftController _drafts;
+
+  @override
+  void initState() {
+    super.initState();
+    _drafts = ref.read(overlayMotionDraftProvider.notifier);
+  }
 
   bool get _atStart => widget.atStart;
 

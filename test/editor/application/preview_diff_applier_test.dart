@@ -10,7 +10,8 @@ import '../../helpers/clip_faker.dart';
 
 void main() {
   test('PreviewDiffApplier picks nothing, a live push or a reload', () {
-    final project = Project([fakeClip(id: 'a'), fakeClip(id: 'b')]);
+    final project = Project([fakeClip(id: 'a'), fakeClip(id: 'b')])
+        .appendAudios([fakeAudio(id: 'm', sourceDurationUs: 6000000)]);
     PreviewSnapshot snapshot(Project p, {bool? muted, double? ratio}) =>
         PreviewSnapshot(
           PlaybackPlan.of(p),
@@ -30,6 +31,11 @@ void main() {
         snapshot(project.setFilter('a', 'mono')),
         PreviewChange.live,
         {LiveAspect.filters},
+      ),
+      'an audio fade': (
+        snapshot(project.setFades('m', fadeInUs: 500000)),
+        PreviewChange.live,
+        {LiveAspect.fades},
       ),
       'the video mute': (
         snapshot(project, muted: true),

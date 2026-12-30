@@ -104,6 +104,15 @@ void main() {
       controller.restorePreview();
       await tester.pump(const Duration(milliseconds: 300));
       expect(engine.loads, initialLoads + 3);
+
+      // The restore dropped the anchor: a new drag anchors to where the
+      // playhead is now, not to the frame of the previous one.
+      position.set(TimelineUs(1000000));
+      controller.previewProject(
+        container.read(editorProvider).project.setSpeed('a', 2),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(container.read(playbackPositionProvider), 500000);
     }
   });
 }

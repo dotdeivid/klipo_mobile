@@ -56,6 +56,12 @@ void main() {
             'export/',
           ].any(i.from.startsWith) &&
           i.target.startsWith('features/'),
+      'home or settings import a feature': (i) =>
+          (i.from.startsWith('home/') || i.from.startsWith('settings/')) &&
+          i.target.startsWith('features/'),
+      'the export or the core import the theme controller for the store': (i) =>
+          (i.from.startsWith('export/') || i.from.startsWith('core/')) &&
+          i.target == 'settings/application/theme_mode_controller.dart',
       'projects or the export logic import the UI contributions': (i) =>
           (i.from.startsWith('projects/') ||
               i.from.startsWith('export/domain/') ||

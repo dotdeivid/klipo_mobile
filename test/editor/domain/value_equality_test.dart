@@ -162,4 +162,48 @@ void main() {
       }
     }
   });
+
+  test(
+    'UnknownContent compares its JSON fields deeply, whatever the order',
+    () {
+      const a = UnknownContent(
+        type: 'x',
+        fields: {
+          'a': 1,
+          'b': {
+            'c': [1, 2],
+            'd': null,
+          },
+        },
+      );
+      const sameReordered = UnknownContent(
+        type: 'x',
+        fields: {
+          'b': {
+            'd': null,
+            'c': [1, 2],
+          },
+          'a': 1,
+        },
+      );
+      expect(a, sameReordered);
+      expect(a.hashCode, sameReordered.hashCode);
+      for (final other in [
+        const UnknownContent(type: 'y', fields: {'a': 1}),
+        const UnknownContent(
+          type: 'x',
+          fields: {
+            'a': 1,
+            'b': {
+              'c': [2, 1],
+              'd': null,
+            },
+          },
+        ),
+        const UnknownContent(type: 'x', fields: {'a': 1}),
+      ]) {
+        expect(a == other, isFalse);
+      }
+    },
+  );
 }

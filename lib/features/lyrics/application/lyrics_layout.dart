@@ -285,8 +285,10 @@ class LyricsLayout {
       final ascent = text.runes.any((c) => c > 0x7f) ? size * _mark : 0.0;
       final descent = _descenders.hasMatch(text) ? size * _mark : 0.0;
       final hair = size * 0.03;
+      // The first row leaves room above its capitals for its accents, so
+      // they are not cut by the top of the box (or of its exported piece).
       final capTop = r == 0
-          ? metrics.first.baseline - cap
+          ? math.max(metrics.first.baseline - cap, ascent + hair)
           : lastBaseline +
                 math.max(base * _rowGap, lastDescent + ascent + 2 * hair);
       final y = capTop - (metrics.first.baseline - cap);

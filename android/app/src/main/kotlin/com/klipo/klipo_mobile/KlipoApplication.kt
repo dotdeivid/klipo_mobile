@@ -26,9 +26,18 @@ class KlipoApplication : Application() {
     @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && engineHolder.isInitialized()) engine.trimMemory()
+        if (isMemoryPressure(level) && engineHolder.isInitialized()) engine.trimMemory()
     }
 }
 
 /** The [KlipoApplication] of this process. */
 val Context.klipo: KlipoApplication get() = applicationContext as KlipoApplication
+
+/**
+ * Whether a [ComponentCallbacks2] trim [level] is real memory pressure. TRIM_MEMORY_UI_HIDDEN (20) only says the UI
+ * went away (e.g. a system picker opened) and sits between the running and the background bands: not pressure.
+ */
+@Suppress("DEPRECATION")
+internal fun isMemoryPressure(level: Int): Boolean =
+    level in ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW..ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+        level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND

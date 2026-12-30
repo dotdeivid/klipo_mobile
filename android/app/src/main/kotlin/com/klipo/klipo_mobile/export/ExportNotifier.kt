@@ -26,6 +26,8 @@ internal class ExportNotifier(private val context: Context) {
             .setContentTitle(
                 when {
                     percent == null -> context.getString(R.string.export_saving)
+                    // No request: cancelled before the service started, nothing to name yet.
+                    state.request == null -> context.getString(R.string.export_preparing)
                     total > 1 -> context.getString(R.string.export_progress_batch, state.index + 1, total, label(state))
                     state.request?.targets?.getOrNull(state.index)?.audioOnly == true ->
                         context.getString(R.string.export_progress_audio)
@@ -68,7 +70,8 @@ internal class ExportNotifier(private val context: Context) {
         manager().notify(RESULT_NOTIFICATION_ID, notification)
     }
 
-    private fun isAudio(state: ExportSessionState) = state.request?.targets?.all { it.audioOnly } == true
+    // The session flag, not the request: the request is already cleared when the result is shown.
+    private fun isAudio(state: ExportSessionState) = state.audioOnly
 
     private fun savedTitle(state: ExportSessionState) = when {
         isAudio(state) -> R.string.export_saved_audio

@@ -36,7 +36,14 @@ class EdgeEffectsTab extends ConsumerStatefulWidget {
 
 class _EdgeEffectsTabState extends ConsumerState<EdgeEffectsTab>
     with LivePreviewDraft<EdgeEffectsTab, Map<String, int>> {
-  late final PlaybackController _playback = ref.read(playbackProvider.notifier);
+  // Read eagerly: the deferred restore after dispose cannot touch `ref`.
+  late final PlaybackController _playback;
+
+  @override
+  void initState() {
+    super.initState();
+    _playback = ref.read(playbackProvider.notifier);
+  }
 
   bool get _atStart => widget.atStart;
   String get _fadeName => _atStart ? 'Fade in' : 'Fade out';

@@ -48,7 +48,14 @@ class _TransitionSheet extends ConsumerStatefulWidget {
 
 class _TransitionSheetState extends ConsumerState<_TransitionSheet>
     with LivePreviewDraft<_TransitionSheet, int> {
-  late final PlaybackController _playback = ref.read(playbackProvider.notifier);
+  // Read eagerly: the deferred restore after dispose cannot touch `ref`.
+  late final PlaybackController _playback;
+
+  @override
+  void initState() {
+    super.initState();
+    _playback = ref.read(playbackProvider.notifier);
+  }
 
   /// Previews the transition of the clip with [durationUs].
   @override

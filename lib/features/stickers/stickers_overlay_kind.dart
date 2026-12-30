@@ -5,9 +5,11 @@ import '../../core/features/contracts/overlay_export.dart';
 import '../../core/features/ui/klipo_feature.dart' show EditorContext;
 import '../../core/features/ui/overlay_kind.dart';
 import '../../editor/application/overlay_text_layout.dart' show overlayPngScale;
+import '../../editor/presentation/timeline/timeline_constants.dart';
 import '../../overlays/lottie_piece.dart';
 import '../../overlays/overlay_motion_export.dart';
 import 'domain/sticker_content.dart';
+import 'sticker_chip_fill.dart';
 import 'sticker_view.dart';
 
 /// How [StickerContent] is saved: the `type: sticker` overlays of the
@@ -35,6 +37,13 @@ final stickerOverlayKind = OverlayKind<StickerContent>(
   splitMessage: 'Mové el cursor dentro del sticker para dividirlo.',
   editorContext: EditorContext.imageOverlay,
   chipLabel: (content) => 'Sticker',
+  chipFill: (context, content) => StickerChipFill(
+    content: content,
+    sidePx:
+        (TimelineMetrics.overlayLaneHeight *
+                MediaQuery.devicePixelRatioOf(context))
+            .ceil(),
+  ),
   measure: (content, canvas, scale, caches) {
     final width = StickerContent.baseWidthFraction * canvas.width * scale;
     return Size(width, width);
