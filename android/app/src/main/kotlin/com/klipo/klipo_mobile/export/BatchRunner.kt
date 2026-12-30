@@ -117,7 +117,7 @@ internal class BatchRunner(
         try {
             ExportStorage.clearTemp(context)
             val created = withContext(Dispatchers.IO) {
-                val created = ExportOutput.create(context, target.fileName ?: displayName())
+                val created = ExportOutput.create(context, target.fileName ?: displayName(target.audioOnly), OutputSpec.of(target.audioOnly))
                 // Anything failing before the output is handed over must not leave its pending row and open file.
                 try {
                     val sources = clips.filterNot { it.isImage }.map { it.sourceUri }.distinct()
@@ -137,7 +137,11 @@ internal class BatchRunner(
             if (store.state.value.targetEnded) {
                 discardOutput()
             } else {
-                job = exporter.startExport(clips, request.audios, target.frame, target.options, request.overlays, created.path, Listener(created))
+                job = if (target.audioOnly) {
+                    exporter.startAudioExport(request.audios, created.path, Listener(created))
+                } else {
+                    exporter.startExport(clips, request.audios, target.frame, target.options, request.overlays, created.path, Listener(created))
+                }
             }
         } catch (e: EngineException) {
             Log.w(TAG, "Export of output ${store.state.value.index + 1} failed", e)
@@ -239,8 +243,10 @@ internal class BatchRunner(
         }
     }
 
-    private fun displayName(): String =
-        "Klipo_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".mp4"
+    private fun displayName(audioOnly: Boolean): String {
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        return if (audioOnly) "Klipo_audio_$stamp.m4a" else "Klipo_$stamp.mp4"
+    }
 
     private companion object {
         const val TAG = "BatchRunner"

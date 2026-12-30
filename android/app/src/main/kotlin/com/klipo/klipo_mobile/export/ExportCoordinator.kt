@@ -48,6 +48,8 @@ data class ExportTarget(
     val options: ExportOptions = ExportOptions(),
     /** File name in the gallery; null picks a timestamped "Klipo_" name. */
     val fileName: String? = null,
+    /** Writes only the mixed sound, as an .m4a in Music; the frame and options do not apply. */
+    val audioOnly: Boolean = false,
 )
 
 /**

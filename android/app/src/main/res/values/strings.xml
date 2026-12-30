@@ -2,6 +2,9 @@
 <resources>
     <string name="export_saved_one">Video guardado en la galería</string>
     <string name="export_saved_many">Videos guardados en la galería</string>
+    <string name="export_saved_audio">Audio guardado en Música</string>
+    <string name="export_failed_audio">No se pudo exportar el audio</string>
+    <string name="export_progress_audio">Exportando audio</string>
     <string name="export_failed">No se pudo exportar el video</string>
     <string name="export_saving">Guardando en la galería</string>
     <string name="export_progress_single">Exportando video</string>
