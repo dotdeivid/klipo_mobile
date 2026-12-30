@@ -18,8 +18,9 @@ abstract final class ProjectCodec {
   /// ones have none); 10 lets an audio start before 0 (older ones never do);
   /// 11 added overlays of kinds features add (lyrics); 12 made a
   /// transition's duration count on each side of the cut (older ones count
-  /// both sides together, so they read halved).
-  static const version = 12;
+  /// both sides together, so they read halved); 13 added the zoom of clips
+  /// at their ends (older ones have none).
+  static const version = 13;
 
   /// First version whose transitions count their duration on each side.
   static const _perSideTransitions = 12;

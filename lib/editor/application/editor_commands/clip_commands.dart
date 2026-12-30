@@ -147,15 +147,36 @@ class ClipCommands extends EditCommands {
         ),
       );
 
-  /// Removes the fade and the speed ramp at one end of clip [clipId], the
+  /// Sets the zoom at the ends of clip [clipId] (see [ProjectEdits.setZoom]).
+  void setZoom(
+    String clipId, {
+    int? inUs,
+    double? inScale,
+    int? outUs,
+    double? outScale,
+  }) => commitKeepingSelection(
+    state.project.setZoom(
+      clipId,
+      inUs: inUs,
+      inScale: inScale,
+      outUs: outUs,
+      outScale: outScale,
+    ),
+  );
+
+  /// Removes the fade, zoom and speed ramp at one end of clip [clipId], the
   /// start when [atStart]. One history step.
   void clearEdgeEffects(String clipId, {required bool atStart}) {
     final project = state.project;
     commitKeepingSelection(
       atStart
-          ? project.setFades(clipId, fadeInUs: 0).setSpeedRamps(clipId, inUs: 0)
+          ? project
+                .setFades(clipId, fadeInUs: 0)
+                .setZoom(clipId, inUs: 0)
+                .setSpeedRamps(clipId, inUs: 0)
           : project
                 .setFades(clipId, fadeOutUs: 0)
+                .setZoom(clipId, outUs: 0)
                 .setSpeedRamps(clipId, outUs: 0),
     );
   }

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/editor/domain/clip_adjust.dart';
 import 'package:klipo_mobile/editor/domain/clip_transition.dart';
+import 'package:klipo_mobile/editor/domain/clip_zoom.dart';
 import 'package:klipo_mobile/projects/data/clip_adjust_codec.dart';
 import 'package:klipo_mobile/projects/data/project_codec.dart';
 
@@ -30,7 +31,7 @@ void main() {
       },
     };
     final json = <String, Object?>{
-      'version': 12,
+      'version': 13,
       'id': 'p',
       'updatedAt': '2026-01-02T03:04:05.000Z',
       'canvas': 'portrait9x16',
@@ -41,6 +42,10 @@ void main() {
           extra: {
             'fadeInUs': 500000,
             'fadeOutUs': 250000,
+            'zoomInUs': 800000,
+            'zoomInScale': 0.6,
+            'zoomOutUs': 600000,
+            'zoomOutScale': 1.4,
             'speed': 1.5,
             'speedRampInUs': 1000000,
             'speedRampInSpeed': 2.0,
@@ -159,9 +164,17 @@ void main() {
     };
     expect(ProjectCodec.encode(ProjectCodec.decode(old)), resaved);
     expect(
-      () => ProjectCodec.decode({...json, 'version': 13}),
+      () => ProjectCodec.decode({...json, 'version': 14}),
       throwsFormatException,
     );
+
+    // Zoom: keys round trip; a clip without them has no zoom.
+    final zoomed = ProjectCodec.decode(json).project.clips;
+    expect(
+      zoomed[0].zoom,
+      const ClipZoom(inUs: 800000, inScale: 0.6, outUs: 600000, outScale: 1.4),
+    );
+    expect(zoomed[1].zoom, ClipZoom.none);
 
     // Adjustments: absent is neutral; bad or out-of-range fields are cleaned.
     final decoded = ProjectCodec.decode(json).project.clips;

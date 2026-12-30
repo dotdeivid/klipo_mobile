@@ -26,7 +26,7 @@ internal fun buildPreviewComposition(
     clipGain: (Int) -> Float,
     audioGain: (Int) -> Float,
     clipFade: (Int) -> FadeSource,
-    clipZoom: (Int) -> FadeSource,
+    clipZoom: (Int) -> ZoomSource,
     clipBlur: (Int) -> FadeSource,
     colorEffect: (Int) -> Effect? = { null },
 ): Composition {

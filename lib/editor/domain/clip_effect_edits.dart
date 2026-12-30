@@ -79,6 +79,33 @@ extension ClipEffectEdits on Project {
         );
       });
 
+  /// Sets the zoom at the ends of video clip or picture [clipId]: each end
+  /// zooms for [inUs] / [outUs] of timeline (0 for none) from [inScale] /
+  /// [outScale] (to and from 1x). Lengths are clamped so that together they
+  /// fit in the clip; anything not given is kept.
+  Project setZoom(
+    String clipId, {
+    int? inUs,
+    double? inScale,
+    int? outUs,
+    double? outScale,
+  }) => replaceVisual(clipId, (clip) {
+    final duration = clip.durationUs.us;
+    final zoomIn = (inUs ?? clip.zoom.inUs).clamp(0, duration).toInt();
+    final zoomOut = (outUs ?? clip.zoom.outUs)
+        .clamp(0, duration - zoomIn)
+        .toInt();
+    double limit(double scale) => scale.clamp(minZoomScale, maxZoomScale);
+    return clip.copyWith(
+      zoom: clip.zoom.copyWith(
+        inUs: zoomIn,
+        inScale: limit(inScale ?? clip.zoom.inScale),
+        outUs: zoomOut,
+        outScale: limit(outScale ?? clip.zoom.outScale),
+      ),
+    );
+  });
+
   /// Sets the color filter of video clip or picture [clipId]; null removes
   /// it. Audios have no picture to filter.
   Project setFilter(String clipId, String? filter) {

@@ -139,6 +139,7 @@ extension StructureEdits on Project {
           transform: old.transform,
           volume: old.volume,
           fades: old.fades,
+          zoom: old.zoom,
           filter: old.filter,
           adjust: old.adjust,
         );

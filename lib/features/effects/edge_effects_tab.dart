@@ -15,8 +15,10 @@ import 'edge_effect_controls.dart';
 
 const _rampName = 'Speed ramp';
 const _speedKey = 'Velocidad: velocidad';
+const _zoomInName = 'Zoom in';
+const _zoomOutName = 'Zoom out';
 
-/// One tab of the effects panel: the fade and the speed ramp at the start
+/// One tab of the effects panel: the fade, zoom and speed ramp at the start
 /// ([atStart]) or at the end of clip [clipId].
 class EdgeEffectsTab extends ConsumerStatefulWidget {
   const EdgeEffectsTab({
@@ -62,10 +64,21 @@ class _EdgeEffectsTabState extends ConsumerState<EdgeEffectsTab>
           ? project.setSpeedRamps(id, inUs: value)
           : project.setSpeedRamps(id, outUs: value);
     }
+    if (key == _zoomInName || key == _zoomOutName) {
+      final scale = _zoomScale(zoomIn: key == _zoomInName);
+      return _atStart
+          ? project.setZoom(id, inUs: value, inScale: scale)
+          : project.setZoom(id, outUs: value, outScale: scale);
+    }
     return _atStart
         ? project.setFades(id, fadeInUs: value)
         : project.setFades(id, fadeOutUs: value);
   }
+
+  /// Scale the zoom in ([zoomIn]) or out reaches at this tab's edge.
+  double _zoomScale({required bool zoomIn}) => _atStart
+      ? (zoomIn ? zoomInStartScale : zoomOutStartScale)
+      : (zoomIn ? zoomInEndScale : zoomOutEndScale);
 
   @override
   void restore() => _playback.restorePreview();
@@ -93,6 +106,44 @@ class _EdgeEffectsTabState extends ConsumerState<EdgeEffectsTab>
     final rampSpeed = atStart ? limits.inSpeed : limits.outSpeed;
     // Only videos have a speed to ramp.
     final hasRamp = !isStillImage(clip) && project.indexOfClip(clip.id) >= 0;
+    // Pictures and videos zoom; an audio has no frame. One zoom per edge:
+    // the effect that is on is the one whose scale the edge has. A zoom
+    // transition at this edge plays instead of the clip's own zoom.
+    final index = project.indexOfClip(clip.id);
+    final edgeTransition = atStart
+        ? (index > 0 ? project.clips[index - 1].transition : null)
+        : (index >= 0 ? project.clips[index].transition : null);
+    final transitionZooms =
+        edgeTransition?.type == TransitionType.zoom ||
+        edgeTransition?.type == TransitionType.zoomOut;
+    final zoomEffects = clip is VisualClip
+        ? [
+            for (final (name, zoomIn) in [
+              (_zoomInName, true),
+              (_zoomOutName, false),
+            ])
+              _zoomEffect(
+                clip,
+                name,
+                zoomIn,
+                transitionZooms,
+                draft?[name],
+                drag,
+                (value) => commit(() {
+                  final scale = _zoomScale(zoomIn: zoomIn);
+                  if (atStart) {
+                    editor.clips.setZoom(clip.id, inUs: value, inScale: scale);
+                  } else {
+                    editor.clips.setZoom(
+                      clip.id,
+                      outUs: value,
+                      outScale: scale,
+                    );
+                  }
+                }),
+              ),
+          ]
+        : const <EdgeEffect>[];
     final effects = [
       EdgeEffect(
         name: fadeName,
@@ -110,6 +161,7 @@ class _EdgeEffectsTabState extends ConsumerState<EdgeEffectsTab>
           }
         }),
       ),
+      ...zoomEffects,
       if (hasRamp)
         EdgeEffect(
           name: _rampName,
@@ -142,6 +194,40 @@ class _EdgeEffectsTabState extends ConsumerState<EdgeEffectsTab>
       onClear: () => commit(
         () => editor.clips.clearEdgeEffects(clip.id, atStart: atStart),
       ),
+    );
+  }
+
+  /// The zoom in or out ([zoomIn]) of [clip] at this edge: on, for the time
+  /// of its zoom, only when the edge's scale is the one of that kind.
+  EdgeEffect _zoomEffect(
+    VisualClip clip,
+    String name,
+    bool zoomIn,
+    bool transitionZooms,
+    int? draftUs,
+    void Function(String, int) drag,
+    ValueChanged<int> onCommit,
+  ) {
+    final zoom = clip.zoom;
+    final atStart = _atStart;
+    final (us, scale) = atStart
+        ? (zoom.inUs, zoom.inScale)
+        : (zoom.outUs, zoom.outScale);
+    // Growing from below 1x at the start, or to above 1x at the end.
+    final isZoomIn = atStart ? scale < 1 : scale > 1;
+    final room = clip.durationUs.us - (atStart ? zoom.outUs : zoom.inUs);
+    return EdgeEffect(
+      name: name,
+      valueUs: transitionZooms
+          ? 0
+          : draftUs ?? (us > 0 && isZoomIn == zoomIn ? us : 0),
+      maxUs: transitionZooms ? 0 : _maxFor(math.min(maxFadeUs, room)),
+      defaultUs: defaultZoomUs,
+      hint: transitionZooms
+          ? 'La transición ya hace zoom en este borde'
+          : 'El clip es demasiado corto',
+      onChanged: (value) => drag(name, value),
+      onCommit: onCommit,
     );
   }
 

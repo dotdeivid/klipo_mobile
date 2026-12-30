@@ -40,7 +40,9 @@ class ClipMessage {
     required this.fadeInUs,
     required this.fadeOutUs,
     required this.zoomInUs,
+    required this.zoomInScale,
     required this.zoomOutUs,
+    required this.zoomOutScale,
     required this.blurInUs,
     required this.blurOutUs,
     required this.speed,
@@ -77,10 +79,13 @@ class ClipMessage {
   int fadeInUs;
   int fadeOutUs;
 
-  /// Zoom and blur of the clip's transitions at its start and end, in
-  /// timeline time; 0 means none.
+  /// Zoom and blur at the clip's start and end, in timeline time; 0 means
+  /// none. A zoom scales the frame about its centre from [zoomInScale] to 1x
+  /// at the start and from 1x to [zoomOutScale] at the end.
   int zoomInUs;
+  double zoomInScale;
   int zoomOutUs;
+  double zoomOutScale;
   int blurInUs;
   int blurOutUs;
 
@@ -335,7 +340,9 @@ class ClipLiveMessage {
     required this.fadeInUs,
     required this.fadeOutUs,
     required this.zoomInUs,
+    required this.zoomInScale,
     required this.zoomOutUs,
+    required this.zoomOutScale,
     required this.blurInUs,
     required this.blurOutUs,
     this.lutAsset,
@@ -349,7 +356,9 @@ class ClipLiveMessage {
   int fadeInUs;
   int fadeOutUs;
   int zoomInUs;
+  double zoomInScale;
   int zoomOutUs;
+  double zoomOutScale;
   int blurInUs;
   int blurOutUs;
 

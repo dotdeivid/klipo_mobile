@@ -3,6 +3,9 @@ import 'package:flutter/foundation.dart';
 /// Fade length used when a fade is turned on.
 const defaultFadeUs = 500000;
 
+/// Length of a zoom when it is turned on.
+const defaultZoomUs = 1000000;
+
 /// Length of a speed ramp when it is turned on.
 const defaultSpeedRampUs = 1000000;
 
@@ -12,7 +15,7 @@ const maxFadeUs = 10 * 1000000;
 /// Shortest fade, and the step of the sliders.
 const fadeStepUs = 100000;
 
-/// An effect of one end of the clip: a fade or a speed ramp, with a length.
+/// An effect of one end of the clip: a fade, a zoom or a speed ramp, with a length.
 class EdgeEffect {
   const EdgeEffect({
     required this.name,

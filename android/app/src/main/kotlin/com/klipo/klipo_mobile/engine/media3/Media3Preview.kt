@@ -135,7 +135,13 @@ internal class Media3Preview(
             clipGain = { live.clipGain(it) },
             audioGain = { live.audioGain(it) },
             // Read [live] on every frame, not once: setLiveParams replaces it.
-            clipZoom = { index -> FadeSource(clips[index].durationUs, { live.zoomInUs(index) }, { live.zoomOutUs(index) }) },
+            clipZoom = { index ->
+                ZoomSource(
+                    FadeSource(clips[index].durationUs, { live.zoomInUs(index) }, { live.zoomOutUs(index) }),
+                    { live.zoomInScale(index) },
+                    { live.zoomOutScale(index) },
+                )
+            },
             clipBlur = { index -> FadeSource(clips[index].durationUs, { live.blurInUs(index) }, { live.blurOutUs(index) }) },
             clipFade = { index -> FadeSource(clips[index].durationUs, { live.fadeInUs(index) }, { live.fadeOutUs(index) }) },
             // Every clip gets the live color pass, so a filter, an adjustment or a fade never reloads. Deliberate

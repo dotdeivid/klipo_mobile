@@ -81,14 +81,30 @@ extension ProjectQueries on Project {
 
   /// The zoom and blur clip [index] plays at its ends: the whole transition
   /// of each kind, at the start from the previous clip's transition and at
-  /// the end from its own, never longer than the clip together.
+  /// the end from its own, never longer than the clip together. An end with
+  /// a zoom or zoom-out transition plays that one; otherwise the clip's own
+  /// zoom.
   TransitionSpans transitionSpansAt(int index) {
+    final clip = clips[index];
     ClipFades span(TransitionType type) => ClipFades(
       inUs: index > 0 ? _transitionSpan(index - 1, type) : 0,
       outUs: _transitionSpan(index, type),
-    ).fitTo(clips[index].durationUs);
+    ).fitTo(clip.durationUs);
+    final grow = span(TransitionType.zoom);
+    final shrink = span(TransitionType.zoomOut);
+    final inUs = math.max(grow.inUs, shrink.inUs);
+    final outUs = math.max(grow.outUs, shrink.outUs);
     return TransitionSpans(
-      zoom: span(TransitionType.zoom),
+      zoom: ClipZoom(
+        inUs: inUs > 0 ? inUs : clip.zoom.inUs,
+        inScale: inUs > 0
+            ? (grow.inUs > 0 ? zoomOutStartScale : zoomInStartScale)
+            : clip.zoom.inScale,
+        outUs: outUs > 0 ? outUs : clip.zoom.outUs,
+        outScale: outUs > 0
+            ? (grow.outUs > 0 ? zoomInEndScale : zoomOutEndScale)
+            : clip.zoom.outScale,
+      ).fitTo(clip.durationUs),
       blur: span(TransitionType.blur),
     );
   }
