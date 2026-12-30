@@ -6,3 +6,9 @@
 
 # Classes referenced from the manifest are kept by AAPT; nothing else is
 # instantiated by name.
+
+# The tinyasr JNI library binds its functions by the Kotlin class and method
+# names (Java_io_github_dotdeivid_tinyasr_TinyAsr_*): keep them as they are.
+-keepclasseswithmembernames,includedescriptorclasses class io.github.dotdeivid.tinyasr.TinyAsr* {
+    native <methods>;
+}
