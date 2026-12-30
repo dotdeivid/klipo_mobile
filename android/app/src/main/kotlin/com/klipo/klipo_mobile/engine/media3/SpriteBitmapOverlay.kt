@@ -1,5 +1,6 @@
 package com.klipo.klipo_mobile.engine.media3
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -119,7 +120,7 @@ private fun poseAt(sprite: EngineSprite, timeUs: Long, out: FloatArray, at: Int)
  * into, the decoded pieces (a few kept) and what was last drawn into the bitmap. The jobs of a batch run one after
  * another, so only one overlay draws at a time. Freed with [recycle] once the batch is over and no overlay is in use.
  */
-internal class SpriteAssets(val scene: EngineSpriteScene) {
+internal class SpriteAssets(val scene: EngineSpriteScene, private val context: Context) {
     val frame: Bitmap = Bitmap.createBitmap(scene.width.coerceAtLeast(1), scene.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
     val canvas = Canvas(frame)
     val pieces = object : LinkedHashMap<Int, Bitmap>(16, 0.75f, true) {
@@ -130,8 +131,31 @@ internal class SpriteAssets(val scene: EngineSpriteScene) {
         }
     }
 
+    /** The Lottie pieces of the scene (null for a PNG one), decoded when first drawn. */
+    private val lottieRefs = scene.pieces.map(::parseLottiePiece)
+    private val lotties = HashMap<Int, LottiePiece>()
+
+    fun lottieOf(piece: Int): LottiePiece? {
+        val ref = lottieRefs[piece] ?: return null
+        return lotties.getOrPut(piece) { LottiePiece.load(context, ref) }
+    }
+
+    /** A number that changes with the animation frames [poses] draws at [timeUs]; 0 when none animates. */
+    fun animationTick(poses: SpriteFrame, timeUs: Long): Long {
+        var tick = 0L
+        for (i in 0 until poses.count) {
+            val shot = scene.shots[poses.shot]
+            val lottie = lottieOf(shot.sprites[poses.spriteAt(i)].piece) ?: continue
+            tick = tick * 31 + lottie.frameAt(timeUs - shot.startUs) + 1
+        }
+        return tick
+    }
+
     /** What [frame] shows now, to redraw only on a change. */
     var drawn = SpriteFrame(SpriteFrame.capacityOf(scene))
+
+    /** The [animationTick] of what [drawn] shows. */
+    var drawnTick = -1L
 
     /** The frame being posed; swaps with [drawn] after a draw. */
     var next = SpriteFrame(SpriteFrame.capacityOf(scene))
@@ -150,7 +174,7 @@ internal class SpriteAssets(val scene: EngineSpriteScene) {
 
 /**
  * An animated overlay in the export, in one texture: the sprites of the current shot draw their pieces (PNGs of laid out
- * lines, decoded when first needed, a few kept) into a single bitmap the size of the overlay's box, each posed and
+ * lines, decoded when first needed, a few kept, or Lottie animations drawn at their frame) into a single bitmap the size of the overlay's box, each posed and
  * clipped. The bitmap is redrawn only when what is drawn changes (Media3 uploads it again only then, as its
  * generation id changes), so a still frame costs nothing.
  */
@@ -199,8 +223,11 @@ internal class SpriteBitmapOverlay(
     override fun getBitmap(presentationTimeUs: Long): Bitmap {
         val next = assets.next
         next.fill(scene, shotAt(presentationTimeUs), presentationTimeUs)
-        if (!next.sameAs(assets.drawn)) {
-            draw(next)
+        // A Lottie piece changes the picture with no change of pose.
+        val tick = assets.animationTick(next, presentationTimeUs)
+        if (!next.sameAs(assets.drawn) || tick != assets.drawnTick) {
+            draw(next, presentationTimeUs)
+            assets.drawnTick = tick
             assets.next = assets.drawn
             assets.drawn = next
         }
@@ -212,15 +239,16 @@ internal class SpriteBitmapOverlay(
         return (if (shown) visible else hidden) ?: overlaySettings(overlay, frame.width, frame.height, 0f, Size(1, 1))
     }
 
-    private fun draw(poses: SpriteFrame) {
+    private fun draw(poses: SpriteFrame, timeUs: Long) {
         frame.eraseColor(Color.TRANSPARENT)
         val w = frame.width.toFloat()
         val h = frame.height.toFloat()
         for (i in 0 until poses.count) {
             val sprite = scene.shots[poses.shot].sprites[poses.spriteAt(i)]
-            val piece = piece(sprite.piece)
-            val pw = piece.width.toFloat()
-            val ph = piece.height.toFloat()
+            val lottie = assets.lottieOf(sprite.piece)
+            val piece = if (lottie == null) piece(sprite.piece) else null
+            val pw = (piece?.width ?: lottie!!.ref.width).toFloat()
+            val ph = (piece?.height ?: lottie!!.ref.height).toFloat()
             canvas.save()
             canvas.translate(poses.cx(i) * w, poses.cy(i) * h)
             canvas.scale(poses.sx(i), poses.sy(i))
@@ -237,8 +265,14 @@ internal class SpriteBitmapOverlay(
                 }
                 canvas.clipPath(clip)
             }
-            paint.alpha = (poses.alpha(i) * 255).toInt().coerceIn(0, 255)
-            canvas.drawBitmap(piece, 0f, 0f, paint)
+            val alpha = (poses.alpha(i) * 255).toInt().coerceIn(0, 255)
+            if (lottie != null) {
+                // The animation starts with its shot (the overlay), as in the preview.
+                lottie.draw(canvas, lottie.frameAt(timeUs - scene.shots[poses.shot].startUs), alpha)
+            } else {
+                paint.alpha = alpha
+                canvas.drawBitmap(piece!!, 0f, 0f, paint)
+            }
             canvas.restore()
         }
     }

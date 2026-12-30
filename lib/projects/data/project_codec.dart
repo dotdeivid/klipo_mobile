@@ -20,8 +20,9 @@ abstract final class ProjectCodec {
   /// transition's duration count on each side of the cut (older ones count
   /// both sides together, so they read halved); 13 added the zoom of clips
   /// at their ends (older ones have none); 14 added the entry and exit
-  /// effects of overlays (older ones have none).
-  static const version = 14;
+  /// effects of overlays (older ones have none); 15 added sticker overlays
+  /// (older apps keep them as unknown content).
+  static const version = 15;
 
   /// First version whose transitions count their duration on each side.
   static const _perSideTransitions = 12;

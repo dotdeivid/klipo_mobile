@@ -168,28 +168,29 @@ class _OverlayView extends StatelessWidget {
     final content = overlay.content;
     final Widget child = switch (kind) {
       null => const SizedBox.shrink(),
-      // Only content that follows the playback position rebuilds with it.
-      OverlayKind(followsPlayback: true) => Consumer(
-        builder: (context, ref, _) =>
-            preview(ref.watch(playbackPositionProvider)),
-      ),
-      // Content that enters or leaves with an effect follows it too.
-      _ when !overlay.motion.isNone => Consumer(
-        builder: (context, ref, _) => OverlayMotionView(
-          motion: overlay.motion,
-          durationUs: overlay.durationUs.us,
-          elapsedUs: (ref.watch(playbackPositionProvider) - overlay.startUs).us,
-          size: box.size,
-          letters: content is domain.TextContent
-              ? OverlayTextLayouts.of(caches)
-                    .layout(
-                      content,
-                      content.sizeFraction * canvas.height * at.scale,
-                    )
-                    .letterRects
-              : const [],
-          piece: (context) => preview(TimelineUs.zero),
-        ),
+      // Only content that follows the playback position, or that enters or
+      // leaves with an effect, rebuilds with it.
+      _ when kind.followsPlayback || !overlay.motion.isNone => Consumer(
+        builder: (context, ref, _) {
+          final positionUs = ref.watch(playbackPositionProvider);
+          if (overlay.motion.isNone) return preview(positionUs);
+          return OverlayMotionView(
+            motion: overlay.motion,
+            durationUs: overlay.durationUs.us,
+            elapsedUs: (positionUs - overlay.startUs).us,
+            size: box.size,
+            letters: content is domain.TextContent
+                ? OverlayTextLayouts.of(caches)
+                      .layout(
+                        content,
+                        content.sizeFraction * canvas.height * at.scale,
+                      )
+                      .letterRects
+                : const [],
+            piece: (context) =>
+                preview(kind.followsPlayback ? positionUs : TimelineUs.zero),
+          );
+        },
       ),
       _ => preview(TimelineUs.zero),
     };

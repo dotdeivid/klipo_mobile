@@ -42,7 +42,7 @@ internal object ExportOverlays {
             for (run in drawRuns(overlays)) {
                 if (run.first().isAnimated) {
                     for (overlay in run) {
-                        val shared = SpriteAssets((overlay.content as EngineOverlayContent.AnimatedScene).scene)
+                        val shared = SpriteAssets((overlay.content as EngineOverlayContent.AnimatedScene).scene, context)
                         assets += shared
                         factories += { SpriteBitmapOverlay(overlay, shared, it) }
                     }

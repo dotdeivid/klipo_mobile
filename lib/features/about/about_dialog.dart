@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../engine/engine_providers.dart';
 
 const _authorUrl = 'https://github.com/dotdeivid';
+const _ccByUrl = 'https://creativecommons.org/licenses/by/4.0/';
 
 final _versionProvider = FutureProvider<({String name, int build})>(
   (ref) => ref.watch(appInfoProvider).version(),
@@ -21,10 +22,13 @@ class KlipoAboutDialog extends ConsumerStatefulWidget {
 class _KlipoAboutDialogState extends ConsumerState<KlipoAboutDialog> {
   late final TapGestureRecognizer _tap = TapGestureRecognizer()
     ..onTap = () => ref.read(appInfoProvider).openUrl(_authorUrl);
+  late final TapGestureRecognizer _licenseTap = TapGestureRecognizer()
+    ..onTap = () => ref.read(appInfoProvider).openUrl(_ccByUrl);
 
   @override
   void dispose() {
     _tap.dispose();
+    _licenseTap.dispose();
     super.dispose();
   }
 
@@ -62,6 +66,24 @@ class _KlipoAboutDialogState extends ConsumerState<KlipoAboutDialog> {
                 ),
               ],
             ),
+          ),
+          const SizedBox(height: 12),
+          Text.rich(
+            TextSpan(
+              text: 'Emojis animados: Noto Emoji Animation de Google, bajo licencia ',
+              children: [
+                TextSpan(
+                  text: 'CC BY 4.0',
+                  recognizer: _licenseTap,
+                  style: TextStyle(
+                    color: theme.colorScheme.primary,
+                    decoration: TextDecoration.underline,
+                  ),
+                ),
+                const TextSpan(text: '.'),
+              ],
+            ),
+            style: theme.textTheme.bodySmall,
           ),
           const SizedBox(height: 12),
           Text(
