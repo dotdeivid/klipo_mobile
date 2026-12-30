@@ -6,6 +6,7 @@ import 'clip_filter_codec.dart';
 import 'clip_speed_codec.dart';
 import 'clip_transform_codec.dart';
 import 'clip_transition_codec.dart';
+import 'clip_zoom_codec.dart';
 
 /// JSON form of a [VisualClip] (video or picture) and of an [AudioClip]. Each
 /// effect writes and reads its own keys.
@@ -25,6 +26,7 @@ abstract final class ClipCodec {
     ...ClipFilterCodec.encode(clip.filter),
     ...ClipAdjustCodec.encode(clip.adjust),
     ...ClipTransitionCodec.encode(clip.transition),
+    ...ClipZoomCodec.encode(clip.zoom),
     'transform': ClipTransformCodec.encode(clip.transform),
   };
 
@@ -58,6 +60,7 @@ abstract final class ClipCodec {
     filter: ClipFilterCodec.decode(json),
     adjust: ClipAdjustCodec.decode(json),
     transition: ClipTransitionCodec.decode(json, halved: halveTransition),
+    zoom: ClipZoomCodec.decode(json),
     transform: ClipTransformCodec.decode(
       json['transform'] as Map<String, Object?>?,
     ),

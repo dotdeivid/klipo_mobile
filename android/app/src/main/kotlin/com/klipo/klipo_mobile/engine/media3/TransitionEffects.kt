@@ -14,9 +14,6 @@ import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.SeparableConvolutionShaderProgram
 import com.klipo.klipo_mobile.engine.EngineClip
 
-/** Scale a clip reaches at the cut of a zoom transition. */
-internal const val MAX_TRANSITION_ZOOM = 1.4f
-
 /** Blur sigma at the cut of a blur transition, as a fraction of the frame height. */
 internal const val MAX_BLUR_SIGMA_FRACTION = 0.02f
 
@@ -49,15 +46,26 @@ internal fun transitionAmount(
     return amount
 }
 
-/** Zoom transition: the clip grows quadratically towards the cut and settles from it. */
-internal fun zoomScale(positionUs: Long, durationUs: Long, inUs: Long, outUs: Long): Float {
-    val amount = transitionAmount(
-        positionUs, durationUs, inUs, outUs,
-        easeIn = { it * it },
-        easeOut = { 1f - (1f - it) * (1f - it) },
-    )
-    return 1f + (MAX_TRANSITION_ZOOM - 1f) * amount
+/**
+ * Zoom: the clip starts [inScale] times its size and settles to 1x over [inUs], and goes from 1x to
+ * [outScale] over the last [outUs]. The change is quadratic: it builds up slowly towards the end and
+ * settles fast from the start. Works the same below 1x (it shrinks) and above it (it grows).
+ */
+internal fun zoomScale(
+    positionUs: Long,
+    durationUs: Long,
+    inUs: Long,
+    outUs: Long,
+    inScale: Float,
+    outScale: Float,
+): Float {
+    val inAmount = transitionAmount(positionUs, durationUs, inUs, 0, easeOut = { 1f - (1f - it) * (1f - it) })
+    val outAmount = transitionAmount(positionUs, durationUs, 0, outUs, easeIn = { it * it })
+    return 1f + (inScale - 1f) * inAmount + (outScale - 1f) * outAmount
 }
+
+/** A zoom's spans (see [FadeSource]) with the scales it reaches at the start and at the end. */
+internal class ZoomSource(val span: FadeSource, val inScale: () -> Float, val outScale: () -> Float)
 
 /** Blur transition: Gaussian sigma in pixels for a frame of [heightPx], linear towards and from the cut. */
 internal fun blurSigma(positionUs: Long, durationUs: Long, inUs: Long, outUs: Long, heightPx: Int): Float {
@@ -66,15 +74,20 @@ internal fun blurSigma(positionUs: Long, durationUs: Long, inUs: Long, outUs: Lo
 }
 
 /**
- * Zooms a clip's frames, centred, at its transitions (cropped to the canvas). Frames arrive with
- * timeline times, so the clip's position is the frame time minus [timelineStartUs].
+ * Scales a clip's frames about their centre at its zoom spans: above 1x they are cropped to the canvas,
+ * below 1x the canvas background shows around them. Frames arrive with timeline times, so the clip's
+ * position is the frame time minus [timelineStartUs].
  */
 @OptIn(UnstableApi::class)
-internal class ZoomTransition(private val span: FadeSource, private val timelineStartUs: Long) : MatrixTransformation {
+internal class ZoomTransition(private val zoom: ZoomSource, private val timelineStartUs: Long) : MatrixTransformation {
     private val matrix = Matrix()
 
     override fun getMatrix(presentationTimeUs: Long): Matrix {
-        val scale = zoomScale(presentationTimeUs - timelineStartUs, span.durationUs, span.inUs(), span.outUs())
+        val span = zoom.span
+        val scale = zoomScale(
+            presentationTimeUs - timelineStartUs, span.durationUs, span.inUs(), span.outUs(),
+            zoom.inScale(), zoom.outScale(),
+        )
         matrix.setScale(scale, scale)
         return matrix
     }
@@ -112,10 +125,15 @@ internal class BlurTransition(private val span: FadeSource, private val timeline
     }
 }
 
-/** The zoom effect for the transitions of [this] clip, placed at [timelineStartUs]; null without any. */
+/** The zoom effect of [this] clip (its own and its transitions'), placed at [timelineStartUs]; null without any. */
 @OptIn(UnstableApi::class)
 internal fun EngineClip.zoomEffect(timelineStartUs: Long): Effect? =
-    if (zoomInUs > 0 || zoomOutUs > 0) ZoomTransition(FadeSource(durationUs, { zoomInUs }, { zoomOutUs }), timelineStartUs) else null
+    if (zoomInUs > 0 || zoomOutUs > 0) {
+        ZoomTransition(
+            ZoomSource(FadeSource(durationUs, { zoomInUs }, { zoomOutUs }), { zoomInScale }, { zoomOutScale }),
+            timelineStartUs,
+        )
+    } else null
 
 /** The blur effect for the transitions of [this] clip, placed at [timelineStartUs]; null without any. */
 @OptIn(UnstableApi::class)

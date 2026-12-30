@@ -1,8 +1,10 @@
 import 'clip_fades.dart';
+import 'clip_zoom.dart';
 
 /// How a clip hands over to the next one: closing to black, or zooming or
-/// blurring out of one clip and into the next.
-enum TransitionType { fadeBlack, zoom, blur }
+/// blurring out of one clip and into the next. [zoom] grows the frame
+/// through the cut, [zoomOut] shrinks it.
+enum TransitionType { fadeBlack, zoom, blur, zoomOut }
 
 /// Shortest transition the editor offers.
 const minTransitionUs = 200000;
@@ -28,6 +30,9 @@ class ClipTransition {
   const ClipTransition.blur(int durationUs)
     : this(type: TransitionType.blur, durationUs: durationUs);
 
+  const ClipTransition.zoomOut(int durationUs)
+    : this(type: TransitionType.zoomOut, durationUs: durationUs);
+
   ClipTransition copyWith({int? durationUs}) =>
       ClipTransition(type: type, durationUs: durationUs ?? this.durationUs);
 
@@ -44,24 +49,30 @@ class ClipTransition {
   String toString() => 'ClipTransition($type, $durationUs)';
 }
 
-/// The zoom and blur a clip plays at its two ends because of its
-/// transitions: how long each lasts at the start ([ClipFades.inUs]) and at
-/// the end ([ClipFades.outUs]); 0 means none. Fades to black are not here:
-/// they play as the clip's fades.
+/// The zoom and blur a clip plays at its two ends: how long each lasts at the
+/// start (`inUs`) and at the end (`outUs`); 0 means none. The zoom is the
+/// clip's own merged with its transitions' (a transition at an edge wins);
+/// the blur comes from transitions only. Fades to black are not here: they
+/// play as the clip's fades.
 class TransitionSpans {
   const TransitionSpans({
-    this.zoom = ClipFades.none,
+    this.zoom = ClipZoom.none,
     this.blur = ClipFades.none,
   });
 
   static const none = TransitionSpans();
 
-  final ClipFades zoom;
+  final ClipZoom zoom;
   final ClipFades blur;
 
   /// The spans of the start of this clip with those of the end of [last].
   TransitionSpans joinedWithEndOf(TransitionSpans last) => TransitionSpans(
-    zoom: ClipFades(inUs: zoom.inUs, outUs: last.zoom.outUs),
+    zoom: ClipZoom(
+      inUs: zoom.inUs,
+      inScale: zoom.inScale,
+      outUs: last.zoom.outUs,
+      outScale: last.zoom.outScale,
+    ),
     blur: ClipFades(inUs: blur.inUs, outUs: last.blur.outUs),
   );
 

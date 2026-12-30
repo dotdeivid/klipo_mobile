@@ -99,6 +99,7 @@ extension ClipTrimEdits on Project {
           clearTransition: true,
           fades: cut.firstFades,
           speed: cut.firstSpeed,
+          zoom: clip.zoom.startOnly,
         ),
         clip.copyWith(
           id: newId(),
@@ -106,6 +107,7 @@ extension ClipTrimEdits on Project {
           limitStartUs: clip.isImage ? null : cut.cutUs,
           fades: cut.secondFades,
           speed: cut.secondSpeed,
+          zoom: clip.zoom.endOnly,
         ),
         ...clips.skip(location.clipIndex + 1),
       ],

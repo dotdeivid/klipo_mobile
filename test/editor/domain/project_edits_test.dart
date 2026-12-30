@@ -968,6 +968,11 @@ void main() {
             [(0, 1000000), (1000000, 0), (0, 0)],
             [(0, 0), (0, 0), (0, 0)],
           ),
+          'zoom out': (
+            const ClipTransition.zoomOut(1000000),
+            [(0, 1000000), (1000000, 0), (0, 0)],
+            [(0, 0), (0, 0), (0, 0)],
+          ),
           'blur': (
             const ClipTransition.blur(600000),
             [(0, 0), (0, 0), (0, 0)],
@@ -984,7 +989,7 @@ void main() {
       final edited = project.setTransition('a', transition);
       (int, int) pair(ClipFades f) => (f.inUs, f.outUs);
       final spans = edited.transitionSpans;
-      expect(spans.map((s) => pair(s.zoom)), zoom, reason: name);
+      expect(spans.map((s) => (s.zoom.inUs, s.zoom.outUs)), zoom, reason: name);
       expect(spans.map((s) => pair(s.blur)), blur, reason: name);
       expect(
         pair(edited.effectiveFadesAt(0)),
@@ -1002,5 +1007,73 @@ void main() {
       final message = clipMessageOf(PlaybackPlan.forExport(edited).items[0]);
       expect((message.zoomOutUs, message.blurOutUs), (zoom[0].$2, blur[0].$2));
     }
+  });
+
+  test('a clip\'s own zoom plays at its ends, a zoom transition wins', () {
+    final project = Project([fakeClip(id: 'a'), fakeClip(id: 'b')]);
+    // Each case edits the project; expected zoom of clip "a" and "b" as
+    // (inUs, inScale, outUs, outScale).
+    (int, double, int, double) shown(Project p, int i) {
+      final z = p.transitionSpansAt(i).zoom;
+      return (z.inUs, z.inScale, z.outUs, z.outScale);
+    }
+
+    final cases =
+        <
+          String,
+          (Project, (int, double, int, double), (int, double, int, double))
+        >{
+          'zoom in at the start, zoom out at the end': (
+            project
+                .setZoom('a', inUs: 1000000, inScale: zoomInStartScale)
+                .setZoom('a', outUs: 500000, outScale: zoomOutEndScale),
+            (1000000, 0.6, 500000, 0.6),
+            (0, 1, 0, 1),
+          ),
+          'a length of 0 drops the scale': (
+            project
+                .setZoom('a', inUs: 1000000, inScale: zoomOutStartScale)
+                .setZoom('a', inUs: 0),
+            (0, 1, 0, 1),
+            (0, 1, 0, 1),
+          ),
+          'zoom transition wins at the cut': (
+            project
+                .setZoom('a', outUs: 2000000, outScale: zoomOutEndScale)
+                .setZoom('b', inUs: 2000000, inScale: zoomInStartScale)
+                .setTransition('a', const ClipTransition.zoom(1000000)),
+            (0, 1, 1000000, 1.4),
+            (1000000, 1.4, 0, 1),
+          ),
+          'zoom out transition wins at the cut': (
+            project
+                .setZoom('a', outUs: 2000000, outScale: zoomInEndScale)
+                .setTransition('a', const ClipTransition.zoomOut(1000000)),
+            (0, 1, 1000000, 0.6),
+            (1000000, 0.6, 0, 1),
+          ),
+        };
+    for (final MapEntry(key: name, value: (edited, first, second))
+        in cases.entries) {
+      expect(shown(edited, 0), first, reason: '$name: a');
+      expect(shown(edited, 1), second, reason: '$name: b');
+      final message = clipMessageOf(PlaybackPlan.forExport(edited).items[0]);
+      expect(
+        (message.zoomInUs, message.zoomInScale, message.zoomOutUs),
+        (first.$1, first.$2, first.$3),
+        reason: '$name: message',
+      );
+    }
+
+    // A split keeps the zoom in on the first half and the zoom out on the
+    // second; a shorter clip shortens them.
+    final zoomed = Project([fakeClip(id: 'a')])
+        .setZoom('a', inUs: 1000000, inScale: zoomInStartScale)
+        .setZoom('a', outUs: 1000000, outScale: zoomOutEndScale);
+    final split = zoomed.splitAt(TimelineUs(5000000), newId: () => 'b');
+    expect(split.clips.map((c) => (c.zoom.inUs, c.zoom.outUs)), [
+      (1000000, 0),
+      (0, 1000000),
+    ]);
   });
 }

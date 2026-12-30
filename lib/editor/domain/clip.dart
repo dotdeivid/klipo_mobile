@@ -3,6 +3,7 @@ import 'clip_fades.dart';
 import 'clip_speed.dart';
 import 'clip_transform.dart';
 import 'clip_transition.dart';
+import 'clip_zoom.dart';
 import 'media_time.dart';
 import 'speed_curve.dart';
 
@@ -10,6 +11,7 @@ export 'clip_adjust.dart';
 export 'clip_fades.dart';
 export 'clip_speed.dart';
 export 'clip_transition.dart';
+export 'clip_zoom.dart';
 export 'media_time.dart';
 
 part 'audio_clip.dart';

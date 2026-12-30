@@ -76,6 +76,10 @@ internal class LiveEffectStore {
 
     fun zoomOutUs(index: Int) = snapshot.clips.getOrNull(index)?.zoomOutUs ?: 0L
 
+    fun zoomInScale(index: Int) = snapshot.clips.getOrNull(index)?.zoomInScale ?: 1f
+
+    fun zoomOutScale(index: Int) = snapshot.clips.getOrNull(index)?.zoomOutScale ?: 1f
+
     fun blurInUs(index: Int) = snapshot.clips.getOrNull(index)?.blurInUs ?: 0L
 
     fun blurOutUs(index: Int) = snapshot.clips.getOrNull(index)?.blurOutUs ?: 0L
@@ -87,7 +91,9 @@ internal class LiveEffectStore {
         fadeInUs = fadeInUs,
         fadeOutUs = fadeOutUs,
         zoomInUs = zoomInUs,
+        zoomInScale = zoomInScale,
         zoomOutUs = zoomOutUs,
+        zoomOutScale = zoomOutScale,
         blurInUs = blurInUs,
         blurOutUs = blurOutUs,
     )

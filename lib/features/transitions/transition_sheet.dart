@@ -30,6 +30,7 @@ Future<void> showTransitionSheet(
 const _types = [
   (TransitionType.fadeBlack, 'Fade to black'),
   (TransitionType.zoom, 'Zoom'),
+  (TransitionType.zoomOut, 'Zoom out'),
   (TransitionType.blur, 'Blur'),
 ];
 

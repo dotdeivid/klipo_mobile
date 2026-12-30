@@ -14,6 +14,7 @@ part of 'clip.dart';
 /// for none; the editor core only carries it (see lib/features/filters).
 /// [adjust] are the color adjustments (brightness, contrast, ...) applied on
 /// top of the filter; neutral by default (see lib/features/adjust).
+/// [zoom] scales the clip about its centre at its ends, in timeline time.
 /// [transition] hands this clip over to the next one: closing to black, or
 /// zooming or blurring (see [ProjectQueries.effectiveFadesAt] and
 /// [ProjectQueries.transitionSpansAt]); the last clip never has one.
@@ -35,7 +36,12 @@ final class VisualClip extends Clip {
     this.filter,
     this.adjust = ClipAdjust.neutral,
     this.transition,
-  });
+    this.zoom = ClipZoom.none,
+  }) {
+    if (!zoom.isValid || !zoom.fitsIn(durationUs)) {
+      throw ArgumentError('Invalid zoom $zoom for a clip of $durationUs us');
+    }
+  }
 
   /// A clip covering the whole source.
   factory VisualClip.full({
@@ -58,6 +64,7 @@ final class VisualClip extends Clip {
   final String? filter;
   final ClipAdjust adjust;
   final ClipTransition? transition;
+  final ClipZoom zoom;
 
   @override
   VisualClip copyWith({
@@ -75,6 +82,7 @@ final class VisualClip extends Clip {
     ClipAdjust? adjust,
     ClipTransition? transition,
     bool clearTransition = false,
+    ClipZoom? zoom,
   }) {
     final start = startUs ?? this.startUs;
     final end = endUs ?? this.endUs;
@@ -96,6 +104,9 @@ final class VisualClip extends Clip {
       filter: clearFilter ? null : (filter ?? this.filter),
       adjust: adjust ?? this.adjust,
       transition: clearTransition ? null : (transition ?? this.transition),
+      zoom: (zoom ?? this.zoom).fitTo(
+        fitted.speed.curveFor(end - start).duration,
+      ),
     );
   }
 
@@ -108,7 +119,8 @@ final class VisualClip extends Clip {
       other.isImage == isImage &&
       other.filter == filter &&
       other.adjust == adjust &&
-      other.transition == transition;
+      other.transition == transition &&
+      other.zoom == zoom;
 
   @override
   int get hashCode => Object.hashAll([
@@ -119,6 +131,7 @@ final class VisualClip extends Clip {
     filter,
     adjust,
     transition,
+    zoom,
   ]);
 }
 
