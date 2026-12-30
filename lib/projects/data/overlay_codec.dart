@@ -1,6 +1,7 @@
 import '../../editor/domain/media_time.dart';
 import '../../editor/domain/overlay.dart';
 import '../../core/features/contracts/overlay_content_codec.dart';
+import 'overlay_motion_codec.dart';
 
 /// JSON form of an [Overlay]: text and pictures are built in; any other kind
 /// goes through the [OverlayContentCodecs] of the enabled features, and a kind
@@ -17,6 +18,9 @@ abstract final class OverlayCodec {
     'centerY': overlay.placement.centerY,
     'scale': overlay.placement.scale,
     'rotationDegrees': overlay.placement.rotationDegrees,
+    'motion': ?(overlay.motion.isNone
+        ? null
+        : OverlayMotionCodec.encode(overlay.motion)),
     ...switch (overlay.content) {
       TextContent(
         :final text,
@@ -92,6 +96,7 @@ abstract final class OverlayCodec {
         scale: (json['scale'] as num).toDouble(),
         rotationDegrees: (json['rotationDegrees'] as num).toDouble(),
       ),
+      motion: OverlayMotionCodec.decode(json['motion']),
     );
   }
 
@@ -104,6 +109,7 @@ abstract final class OverlayCodec {
     'centerY',
     'scale',
     'rotationDegrees',
+    'motion',
   };
 
   static OverlayContent _decodeKind(

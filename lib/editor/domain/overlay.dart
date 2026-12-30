@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'clip.dart';
+import 'overlay_motion.dart';
 
 /// Families of [OverlayFont], for browsing them.
 enum OverlayFontGroup {
@@ -272,6 +273,7 @@ class Overlay {
     required this.startUs,
     required this.durationUs,
     this.placement = const OverlayPlacement(),
+    this.motion = OverlayMotion.none,
   }) {
     if (startUs.isNegative || !durationUs.isPositive) {
       throw ArgumentError('Invalid overlay range $startUs + $durationUs');
@@ -284,6 +286,9 @@ class Overlay {
   final TimelineUs durationUs;
   final OverlayPlacement placement;
 
+  /// How it enters and leaves; none by default.
+  final OverlayMotion motion;
+
   TimelineUs get endUs => startUs + durationUs;
 
   Overlay copyWith({
@@ -292,12 +297,14 @@ class Overlay {
     TimelineUs? startUs,
     TimelineUs? durationUs,
     OverlayPlacement? placement,
+    OverlayMotion? motion,
   }) => Overlay(
     id: id ?? this.id,
     content: content ?? this.content,
     startUs: startUs ?? this.startUs,
     durationUs: durationUs ?? this.durationUs,
     placement: placement ?? this.placement,
+    motion: motion ?? this.motion,
   );
 
   @override
@@ -307,10 +314,12 @@ class Overlay {
       other.content == content &&
       other.startUs == startUs &&
       other.durationUs == durationUs &&
-      other.placement == placement;
+      other.placement == placement &&
+      other.motion == motion;
 
   @override
-  int get hashCode => Object.hash(id, content, startUs, durationUs, placement);
+  int get hashCode =>
+      Object.hash(id, content, startUs, durationUs, placement, motion);
 }
 
 /// [overlays] in the order they are painted, hit-tested (last = topmost) and

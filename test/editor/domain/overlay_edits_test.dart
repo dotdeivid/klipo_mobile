@@ -1,5 +1,6 @@
 import 'package:klipo_mobile/editor/domain/media_time.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:klipo_mobile/editor/domain/overlay_motion.dart';
 import 'package:klipo_mobile/editor/domain/project.dart';
 import 'package:klipo_mobile/editor/domain/project_edits.dart';
 
@@ -125,5 +126,55 @@ void main() {
       1500000,
       reason: 'trimming the start advances the source',
     );
+  });
+
+  test('overlay motion follows split, trim and duplicate', () {
+    // 'a' lasts [1 s, 4 s) with a 1 s entry and a 1.5 s exit.
+    const entry = MotionEdge(OverlayMotionKind.slide, 1000000);
+    const exit = MotionEdge(OverlayMotionKind.zoomOut, 1500000);
+    final base = Project([fakeClip()]).copyWith(
+      overlays: [
+        fakeOverlay(
+          id: 'a',
+          motion: const OverlayMotion(entry: entry, exit: exit),
+        ),
+      ],
+    );
+    var n = 0;
+    String newId() => 'm${n++}';
+    OverlayMotion motionOf(Project p, String id) => p.findOverlay(id)!.motion;
+
+    final split = base.splitOverlayAt('a', TimelineUs(2500000), newId: newId);
+    final cases = <String, (OverlayMotion, OverlayMotion)>{
+      'split: entry on the first half, exit on the second': (
+        motionOf(split, 'a'),
+        const OverlayMotion(entry: entry),
+      ),
+      'split: the second half has the exit': (
+        motionOf(split, 'm0'),
+        const OverlayMotion(exit: exit),
+      ),
+      'trim end shrinks the exit first': (
+        motionOf(base.trimOverlayEnd('a', TimelineUs(2500000)), 'a'),
+        const OverlayMotion(
+          entry: entry,
+          exit: MotionEdge(OverlayMotionKind.zoomOut, 500000),
+        ),
+      ),
+      'trim start shrinks what no longer fits': (
+        motionOf(base.trimOverlayStart('a', TimelineUs(3000000)), 'a'),
+        const OverlayMotion(
+          entry: MotionEdge(OverlayMotionKind.slide, 1000000),
+        ),
+      ),
+      'duplicate copies both': (
+        motionOf(base.duplicateOverlay('a', newId: newId), 'm1'),
+        const OverlayMotion(entry: entry, exit: exit),
+      ),
+    };
+    for (final MapEntry(key: name, value: (actual, expected))
+        in cases.entries) {
+      expect(actual, expected, reason: name);
+    }
   });
 }
