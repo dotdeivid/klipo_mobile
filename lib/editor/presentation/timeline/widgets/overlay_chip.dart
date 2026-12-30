@@ -38,6 +38,7 @@ class OverlayChip extends ConsumerWidget {
         : 6.0;
     final label = kind?.labelOf(content) ?? 'No disponible';
     final fill = kind?.buildChipFill(context, content);
+    final badge = kind?.buildChipBadge(context, content);
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -65,7 +66,9 @@ class OverlayChip extends ConsumerWidget {
                             color: scheme.onSecondaryContainer,
                           ),
                           const SizedBox(width: 4),
-                          Expanded(
+                          // Loose: a badge follows the label, not the far end
+                          // of a long chip.
+                          Flexible(
                             child: Text(
                               label,
                               maxLines: 1,
@@ -77,6 +80,10 @@ class OverlayChip extends ConsumerWidget {
                               ),
                             ),
                           ),
+                          if (badge != null) ...[
+                            const SizedBox(width: 6),
+                            badge,
+                          ],
                         ],
                       ),
                     ),

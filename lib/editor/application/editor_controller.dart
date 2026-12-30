@@ -91,6 +91,20 @@ class EditorController extends Notifier<EditorState> {
     );
   }
 
+  /// Applies [change] to the project of every undo and redo step, with no
+  /// step of its own: for what is found out later rather than edited (the
+  /// word times of lyrics), so undoing keeps it. Returns false, changing
+  /// nothing, while a trim is in progress: try again once it ends.
+  bool amend(Project Function(Project project) change) {
+    if (state.trim != null) return false;
+    state = EditorState(
+      history: state.history.amend(change),
+      selection: state.selection,
+      focusUs: state.focusUs,
+    );
+    return true;
+  }
+
   void undo() {
     if (state.canUndo) _moveTo(state.history.undo());
   }

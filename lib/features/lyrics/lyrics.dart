@@ -9,6 +9,8 @@
 // To remove this module: delete this folder and its entry in lib/main.dart.
 // To turn it off without deleting it: --dart-define=KLIPO_DISABLED_FEATURES=<id>.
 
+import 'application/lyrics_sync.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -27,6 +29,8 @@ import 'lyrics_text_sheet.dart';
 
 final lyricsFeature = KlipoFeature(
   id: 'lyrics',
+  // Word times for lyrics that lack them, found in the background.
+  init: (container) async => container.read(lyricsSyncProvider),
   overlayKinds: [lyricsOverlayKind],
   editorTools: [
     EditorTool(

@@ -34,6 +34,18 @@ void main() {
       reason: 'same state',
     );
 
+    // An amendment reaches every step and adds none.
+    final amended = History('a')
+        .commit('b')
+        .commit('c')
+        .undo()
+        .amend((v) => '$v!');
+    expect(
+      (amended.present, amended.undo().present, amended.redo().present),
+      ('b!', 'a!', 'c!'),
+    );
+    expect(amended.undo().canUndo, isFalse, reason: 'no step of its own');
+
     var limited = History(0, limit: 2);
     for (var i = 1; i <= 5; i++) {
       limited = limited.commit(i);

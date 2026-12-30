@@ -71,8 +71,10 @@ class OverlayKind<T extends OverlayContent> {
     this.editToolId,
     this.followsPlayback = true,
     Widget Function(BuildContext context, T content)? chipFill,
+    Widget Function(BuildContext context, T content)? chipBadge,
     OverlayExporter Function(Ref ref)? exporter,
   }) : _chipFill = chipFill,
+       _chipBadge = chipBadge,
        _chipLabel = chipLabel,
        _measure = measure,
        _preview = preview,
@@ -100,6 +102,7 @@ class OverlayKind<T extends OverlayContent> {
   final String splitMessage;
 
   final Widget Function(BuildContext context, T content)? _chipFill;
+  final Widget Function(BuildContext context, T content)? _chipBadge;
   final String Function(T content) _chipLabel;
   final Size Function(T content, Size canvas, double scale, CacheScope caches)
   _measure;
@@ -115,6 +118,12 @@ class OverlayKind<T extends OverlayContent> {
   /// thumbnails), or null when the chip shows the icon and label.
   Widget? buildChipFill(BuildContext context, OverlayContent content) =>
       _chipFill?.call(context, content as T);
+
+  /// What follows the chip's label, such as the state of work on [content]
+  /// (an empty widget when there is none), or null when the kind shows
+  /// nothing there.
+  Widget? buildChipBadge(BuildContext context, OverlayContent content) =>
+      _chipBadge?.call(context, content as T);
 
   /// The size of [content]'s box on [canvas], at [scale].
   Size sizeOf(

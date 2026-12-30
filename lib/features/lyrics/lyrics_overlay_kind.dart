@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/features/contracts/overlay_content_codec.dart';
@@ -7,6 +8,7 @@ import '../../editor/domain/overlay.dart';
 import 'application/lyrics_caches.dart';
 import 'application/lyrics_frame.dart';
 import 'application/lyrics_frame_painter.dart';
+import 'application/lyrics_sync.dart';
 import 'domain/lyrics_content.dart';
 import 'domain/lyrics_style.dart';
 import 'export/lyrics_export.dart';
@@ -57,6 +59,7 @@ final lyricsOverlayKind = OverlayKind<LyricsContent>(
   icon: Icons.lyrics_outlined,
   splitMessage: 'Mové el cursor dentro de la letra para dividirla.',
   chipLabel: _chipLabel,
+  chipBadge: (context, content) => _SyncBadge(content.lrc),
   measure: (content, canvas, scale, caches) =>
       LyricsCaches.of(caches)
           .layoutOf(content)
@@ -109,4 +112,31 @@ String _chipLabel(LyricsContent content) {
     if (line.text.isNotEmpty) return 'Letra · ${line.text}';
   }
   return 'Letra';
+}
+
+/// "Sincronizando…" while the words of these lyrics are being timed.
+class _SyncBadge extends ConsumerWidget {
+  const _SyncBadge(this.lrc);
+
+  final String lrc;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final syncing = ref.watch(
+      lyricsSyncProvider.select((s) => s.contains(lrc)),
+    );
+    if (!syncing) return const SizedBox.shrink();
+    final color = Theme.of(context).colorScheme.onSecondaryContainer;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox.square(
+          dimension: 9,
+          child: CircularProgressIndicator(strokeWidth: 1.5, color: color),
+        ),
+        const SizedBox(width: 4),
+        Text('Sincronizando…', style: TextStyle(fontSize: 11, color: color)),
+      ],
+    );
+  }
 }
