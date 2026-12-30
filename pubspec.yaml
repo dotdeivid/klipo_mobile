@@ -10,6 +10,7 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_riverpod: ^3.5.0
+  lottie: ^3.8.2
   material_ui: ^1.1.0
 
 dev_dependencies:
@@ -27,6 +28,7 @@ flutter:
     - assets/filters/sample.jpg
     - assets/filters/luts/
     - assets/filters/thumbs/
+    - assets/stickers/noto/
   fonts:
     - family: Poppins
       fonts:
