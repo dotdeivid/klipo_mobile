@@ -40,7 +40,9 @@ class ClipMessage {
     required this.fadeInUs,
     required this.fadeOutUs,
     required this.zoomInUs,
+    required this.zoomInScale,
     required this.zoomOutUs,
+    required this.zoomOutScale,
     required this.blurInUs,
     required this.blurOutUs,
     required this.speed,
@@ -77,10 +79,13 @@ class ClipMessage {
   int fadeInUs;
   int fadeOutUs;
 
-  /// Zoom and blur of the clip's transitions at its start and end, in
-  /// timeline time; 0 means none.
+  /// Zoom and blur at the clip's start and end, in timeline time; 0 means
+  /// none. A zoom scales the frame about its centre from [zoomInScale] to 1x
+  /// at the start and from 1x to [zoomOutScale] at the end.
   int zoomInUs;
+  double zoomInScale;
   int zoomOutUs;
+  double zoomOutScale;
   int blurInUs;
   int blurOutUs;
 
@@ -301,6 +306,7 @@ class ExportTargetMessage {
     this.outputWidth = 0,
     this.outputHeight = 0,
     this.pixelRatio = 1,
+    this.audioOnly = false,
   });
 
   /// Wanted short side in pixels (never scales up); 0 keeps the native size.
@@ -325,6 +331,10 @@ class ExportTargetMessage {
 
   /// Name in the gallery; empty picks a timestamped name.
   String fileName;
+
+  /// Writes only the mixed sound, as AAC in an .m4a saved to Music; the
+  /// frame and video options are ignored.
+  bool audioOnly;
 }
 
 /// What of a clip can change while the preview plays, without loading it
@@ -335,7 +345,9 @@ class ClipLiveMessage {
     required this.fadeInUs,
     required this.fadeOutUs,
     required this.zoomInUs,
+    required this.zoomInScale,
     required this.zoomOutUs,
+    required this.zoomOutScale,
     required this.blurInUs,
     required this.blurOutUs,
     this.lutAsset,
@@ -349,7 +361,9 @@ class ClipLiveMessage {
   int fadeInUs;
   int fadeOutUs;
   int zoomInUs;
+  double zoomInScale;
   int zoomOutUs;
+  double zoomOutScale;
   int blurInUs;
   int blurOutUs;
 

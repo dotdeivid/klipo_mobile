@@ -187,7 +187,9 @@ class ClipMessage {
     required this.fadeInUs,
     required this.fadeOutUs,
     required this.zoomInUs,
+    required this.zoomInScale,
     required this.zoomOutUs,
+    required this.zoomOutScale,
     required this.blurInUs,
     required this.blurOutUs,
     required this.speed,
@@ -230,11 +232,16 @@ class ClipMessage {
 
   int fadeOutUs;
 
-  /// Zoom and blur of the clip's transitions at its start and end, in
-  /// timeline time; 0 means none.
+  /// Zoom and blur at the clip's start and end, in timeline time; 0 means
+  /// none. A zoom scales the frame about its centre from [zoomInScale] to 1x
+  /// at the start and from 1x to [zoomOutScale] at the end.
   int zoomInUs;
 
+  double zoomInScale;
+
   int zoomOutUs;
+
+  double zoomOutScale;
 
   int blurInUs;
 
@@ -282,7 +289,9 @@ class ClipMessage {
       fadeInUs,
       fadeOutUs,
       zoomInUs,
+      zoomInScale,
       zoomOutUs,
+      zoomOutScale,
       blurInUs,
       blurOutUs,
       speed,
@@ -315,16 +324,18 @@ class ClipMessage {
       fadeInUs: result[10]! as int,
       fadeOutUs: result[11]! as int,
       zoomInUs: result[12]! as int,
-      zoomOutUs: result[13]! as int,
-      blurInUs: result[14]! as int,
-      blurOutUs: result[15]! as int,
-      speed: result[16]! as double,
-      durationUs: result[17]! as int,
-      maxSpeed: result[18]! as double,
-      speedSteps: (result[19]! as List<Object?>).cast<SpeedStepMessage>(),
-      timelineStartUs: result[20]! as int,
-      lutAsset: result[21] as String?,
-      adjust: result[22] as AdjustMessage?,
+      zoomInScale: result[13]! as double,
+      zoomOutUs: result[14]! as int,
+      zoomOutScale: result[15]! as double,
+      blurInUs: result[16]! as int,
+      blurOutUs: result[17]! as int,
+      speed: result[18]! as double,
+      durationUs: result[19]! as int,
+      maxSpeed: result[20]! as double,
+      speedSteps: (result[21]! as List<Object?>).cast<SpeedStepMessage>(),
+      timelineStartUs: result[22]! as int,
+      lutAsset: result[23] as String?,
+      adjust: result[24] as AdjustMessage?,
     );
   }
 
@@ -350,7 +361,9 @@ class ClipMessage {
         _deepEquals(fadeInUs, other.fadeInUs) &&
         _deepEquals(fadeOutUs, other.fadeOutUs) &&
         _deepEquals(zoomInUs, other.zoomInUs) &&
+        _deepEquals(zoomInScale, other.zoomInScale) &&
         _deepEquals(zoomOutUs, other.zoomOutUs) &&
+        _deepEquals(zoomOutScale, other.zoomOutScale) &&
         _deepEquals(blurInUs, other.blurInUs) &&
         _deepEquals(blurOutUs, other.blurOutUs) &&
         _deepEquals(speed, other.speed) &&
@@ -368,7 +381,7 @@ class ClipMessage {
 
   @override
   String toString() {
-    return 'ClipMessage(sourceUri: $sourceUri, sourceDurationUs: $sourceDurationUs, startUs: $startUs, endUs: $endUs, volume: $volume, scale: $scale, rotationDegrees: $rotationDegrees, offsetX: $offsetX, offsetY: $offsetY, isImage: $isImage, fadeInUs: $fadeInUs, fadeOutUs: $fadeOutUs, zoomInUs: $zoomInUs, zoomOutUs: $zoomOutUs, blurInUs: $blurInUs, blurOutUs: $blurOutUs, speed: $speed, durationUs: $durationUs, maxSpeed: $maxSpeed, speedSteps: $speedSteps, timelineStartUs: $timelineStartUs, lutAsset: $lutAsset, adjust: $adjust)';
+    return 'ClipMessage(sourceUri: $sourceUri, sourceDurationUs: $sourceDurationUs, startUs: $startUs, endUs: $endUs, volume: $volume, scale: $scale, rotationDegrees: $rotationDegrees, offsetX: $offsetX, offsetY: $offsetY, isImage: $isImage, fadeInUs: $fadeInUs, fadeOutUs: $fadeOutUs, zoomInUs: $zoomInUs, zoomInScale: $zoomInScale, zoomOutUs: $zoomOutUs, zoomOutScale: $zoomOutScale, blurInUs: $blurInUs, blurOutUs: $blurOutUs, speed: $speed, durationUs: $durationUs, maxSpeed: $maxSpeed, speedSteps: $speedSteps, timelineStartUs: $timelineStartUs, lutAsset: $lutAsset, adjust: $adjust)';
   }
 }
 
@@ -988,6 +1001,7 @@ class ExportTargetMessage {
     this.frameRate = 30,
     this.quality = ExportQualityMessage.recommended,
     required this.fileName,
+    this.audioOnly = false,
   });
 
   /// Wanted short side in pixels (never scales up); 0 keeps the native size.
@@ -1014,6 +1028,10 @@ class ExportTargetMessage {
   /// Name in the gallery; empty picks a timestamped name.
   String fileName;
 
+  /// Writes only the mixed sound, as AAC in an .m4a saved to Music; the
+  /// frame and video options are ignored.
+  bool audioOnly;
+
   List<Object?> _toList() {
     return <Object?>[
       targetShortSide,
@@ -1023,6 +1041,7 @@ class ExportTargetMessage {
       frameRate,
       quality,
       fileName,
+      audioOnly,
     ];
   }
 
@@ -1040,6 +1059,7 @@ class ExportTargetMessage {
       frameRate: result[4]! as int,
       quality: result[5]! as ExportQualityMessage,
       fileName: result[6]! as String,
+      audioOnly: result[7]! as bool,
     );
   }
 
@@ -1058,7 +1078,8 @@ class ExportTargetMessage {
         _deepEquals(pixelRatio, other.pixelRatio) &&
         _deepEquals(frameRate, other.frameRate) &&
         _deepEquals(quality, other.quality) &&
-        _deepEquals(fileName, other.fileName);
+        _deepEquals(fileName, other.fileName) &&
+        _deepEquals(audioOnly, other.audioOnly);
   }
 
   @override
@@ -1067,7 +1088,7 @@ class ExportTargetMessage {
 
   @override
   String toString() {
-    return 'ExportTargetMessage(targetShortSide: $targetShortSide, outputWidth: $outputWidth, outputHeight: $outputHeight, pixelRatio: $pixelRatio, frameRate: $frameRate, quality: $quality, fileName: $fileName)';
+    return 'ExportTargetMessage(targetShortSide: $targetShortSide, outputWidth: $outputWidth, outputHeight: $outputHeight, pixelRatio: $pixelRatio, frameRate: $frameRate, quality: $quality, fileName: $fileName, audioOnly: $audioOnly)';
   }
 }
 
@@ -1079,7 +1100,9 @@ class ClipLiveMessage {
     required this.fadeInUs,
     required this.fadeOutUs,
     required this.zoomInUs,
+    required this.zoomInScale,
     required this.zoomOutUs,
+    required this.zoomOutScale,
     required this.blurInUs,
     required this.blurOutUs,
     this.lutAsset,
@@ -1096,7 +1119,11 @@ class ClipLiveMessage {
 
   int zoomInUs;
 
+  double zoomInScale;
+
   int zoomOutUs;
+
+  double zoomOutScale;
 
   int blurInUs;
 
@@ -1114,7 +1141,9 @@ class ClipLiveMessage {
       fadeInUs,
       fadeOutUs,
       zoomInUs,
+      zoomInScale,
       zoomOutUs,
+      zoomOutScale,
       blurInUs,
       blurOutUs,
       lutAsset,
@@ -1133,11 +1162,13 @@ class ClipLiveMessage {
       fadeInUs: result[1]! as int,
       fadeOutUs: result[2]! as int,
       zoomInUs: result[3]! as int,
-      zoomOutUs: result[4]! as int,
-      blurInUs: result[5]! as int,
-      blurOutUs: result[6]! as int,
-      lutAsset: result[7] as String?,
-      adjust: result[8] as AdjustMessage?,
+      zoomInScale: result[4]! as double,
+      zoomOutUs: result[5]! as int,
+      zoomOutScale: result[6]! as double,
+      blurInUs: result[7]! as int,
+      blurOutUs: result[8]! as int,
+      lutAsset: result[9] as String?,
+      adjust: result[10] as AdjustMessage?,
     );
   }
 
@@ -1154,7 +1185,9 @@ class ClipLiveMessage {
         _deepEquals(fadeInUs, other.fadeInUs) &&
         _deepEquals(fadeOutUs, other.fadeOutUs) &&
         _deepEquals(zoomInUs, other.zoomInUs) &&
+        _deepEquals(zoomInScale, other.zoomInScale) &&
         _deepEquals(zoomOutUs, other.zoomOutUs) &&
+        _deepEquals(zoomOutScale, other.zoomOutScale) &&
         _deepEquals(blurInUs, other.blurInUs) &&
         _deepEquals(blurOutUs, other.blurOutUs) &&
         _deepEquals(lutAsset, other.lutAsset) &&
@@ -1167,7 +1200,7 @@ class ClipLiveMessage {
 
   @override
   String toString() {
-    return 'ClipLiveMessage(volume: $volume, fadeInUs: $fadeInUs, fadeOutUs: $fadeOutUs, zoomInUs: $zoomInUs, zoomOutUs: $zoomOutUs, blurInUs: $blurInUs, blurOutUs: $blurOutUs, lutAsset: $lutAsset, adjust: $adjust)';
+    return 'ClipLiveMessage(volume: $volume, fadeInUs: $fadeInUs, fadeOutUs: $fadeOutUs, zoomInUs: $zoomInUs, zoomInScale: $zoomInScale, zoomOutUs: $zoomOutUs, zoomOutScale: $zoomOutScale, blurInUs: $blurInUs, blurOutUs: $blurOutUs, lutAsset: $lutAsset, adjust: $adjust)';
   }
 }
 

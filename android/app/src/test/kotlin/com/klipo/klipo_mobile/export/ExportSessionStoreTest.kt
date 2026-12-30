@@ -46,4 +46,18 @@ class ExportSessionStoreTest {
         assertTrue("the next session starts clean", store.tryStart(request))
         assertTrue(store.state.value.outcomes.isEmpty())
     }
+
+    @Test
+    fun audioOnly_survivesFinishSoTheResultNotificationKnowsTheKind() {
+        listOf(
+            listOf(ExportTarget(audioOnly = true)) to true,
+            listOf(ExportTarget(audioOnly = true), ExportTarget()) to false,
+            listOf(ExportTarget()) to false,
+        ).forEach { (targets, expected) ->
+            val store = ExportSessionStore()
+            assertTrue(store.tryStart(ExportRequest(emptyList(), emptyList(), targets = targets)))
+            store.finish()
+            assertEquals(targets.toString(), expected, store.state.value.audioOnly)
+        }
+    }
 }

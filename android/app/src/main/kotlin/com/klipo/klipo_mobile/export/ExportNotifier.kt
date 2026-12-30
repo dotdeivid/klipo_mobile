@@ -26,7 +26,11 @@ internal class ExportNotifier(private val context: Context) {
             .setContentTitle(
                 when {
                     percent == null -> context.getString(R.string.export_saving)
+                    // No request: cancelled before the service started, nothing to name yet.
+                    state.request == null -> context.getString(R.string.export_preparing)
                     total > 1 -> context.getString(R.string.export_progress_batch, state.index + 1, total, label(state))
+                    state.request?.targets?.getOrNull(state.index)?.audioOnly == true ->
+                        context.getString(R.string.export_progress_audio)
                     else -> context.getString(R.string.export_progress_single)
                 },
             )
@@ -47,8 +51,8 @@ internal class ExportNotifier(private val context: Context) {
     /** One summary notification for the whole batch: saved if any output was, else failed; none when all were cancelled. */
     fun showResult(state: ExportSessionState) {
         when {
-            state.savedCount > 0 -> notifyResultIfInBackground(context.getString(if (state.savedCount > 1) R.string.export_saved_many else R.string.export_saved_one))
-            state.failedCount > 0 -> notifyResultIfInBackground(context.getString(R.string.export_failed))
+            state.savedCount > 0 -> notifyResultIfInBackground(context.getString(savedTitle(state)))
+            state.failedCount > 0 -> notifyResultIfInBackground(context.getString(if (isAudio(state)) R.string.export_failed_audio else R.string.export_failed))
         }
     }
 
@@ -64,6 +68,15 @@ internal class ExportNotifier(private val context: Context) {
             .setContentIntent(openAppIntent())
             .build()
         manager().notify(RESULT_NOTIFICATION_ID, notification)
+    }
+
+    // The session flag, not the request: the request is already cleared when the result is shown.
+    private fun isAudio(state: ExportSessionState) = state.audioOnly
+
+    private fun savedTitle(state: ExportSessionState) = when {
+        isAudio(state) -> R.string.export_saved_audio
+        state.savedCount > 1 -> R.string.export_saved_many
+        else -> R.string.export_saved_one
     }
 
     private fun label(state: ExportSessionState): String {

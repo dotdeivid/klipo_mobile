@@ -11,12 +11,19 @@ abstract final class ClipTransitionCodec {
       },
   };
 
-  static ClipTransition? decode(Map<String, Object?> json) {
+  /// [halved] reads a duration that counted both sides of the cut together.
+  static ClipTransition? decode(
+    Map<String, Object?> json, {
+    bool halved = false,
+  }) {
     final data = json['transition'];
     if (data is! Map) return null;
     final type = TransitionType.values.asNameMap()[data['type']];
     final durationUs = data['durationUs'];
     if (type == null || durationUs is! int || durationUs <= 0) return null;
-    return ClipTransition(type: type, durationUs: durationUs);
+    return ClipTransition(
+      type: type,
+      durationUs: halved ? durationUs ~/ 2 : durationUs,
+    );
   }
 }

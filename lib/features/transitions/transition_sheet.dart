@@ -21,6 +21,7 @@ Future<void> showTransitionSheet(
 ) {
   return showEditorPanel<void>(
     context,
+    id: ('transition', clipId),
     builder: (context) => _TransitionSheet(clipId: clipId),
   );
 }
@@ -29,6 +30,7 @@ Future<void> showTransitionSheet(
 const _types = [
   (TransitionType.fadeBlack, 'Fade to black'),
   (TransitionType.zoom, 'Zoom'),
+  (TransitionType.zoomOut, 'Zoom out'),
   (TransitionType.blur, 'Blur'),
 ];
 
@@ -46,7 +48,14 @@ class _TransitionSheet extends ConsumerStatefulWidget {
 
 class _TransitionSheetState extends ConsumerState<_TransitionSheet>
     with LivePreviewDraft<_TransitionSheet, int> {
-  late final PlaybackController _playback = ref.read(playbackProvider.notifier);
+  // Read eagerly: the deferred restore after dispose cannot touch `ref`.
+  late final PlaybackController _playback;
+
+  @override
+  void initState() {
+    super.initState();
+    _playback = ref.read(playbackProvider.notifier);
+  }
 
   /// Previews the transition of the clip with [durationUs].
   @override
@@ -110,7 +119,7 @@ class _TransitionSheetState extends ConsumerState<_TransitionSheet>
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: Text(
-              'Los clips son demasiado cortos',
+              'No hay lugar: los clips son cortos o sus otras transiciones lo ocupan',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),

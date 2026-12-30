@@ -24,14 +24,20 @@ class ExportBatch {
     this.saved = const [],
     this.failed = const [],
     this.warnings = const [],
+    this.audioOnly = false,
   });
 
   /// A batch about to run: one output per entry of [resolutions], named by
   /// the same position of [fileNames].
   factory ExportBatch.start(
     List<ExportResolution> resolutions,
-    List<String> fileNames,
-  ) => ExportBatch._(resolutions: resolutions, fileNames: fileNames);
+    List<String> fileNames, {
+    bool audioOnly = false,
+  }) => ExportBatch._(
+    resolutions: resolutions,
+    fileNames: fileNames,
+    audioOnly: audioOnly,
+  );
 
   /// The batch a native session already running reports (e.g. after the app
   /// was reopened), with the progress of its current output. The outputs that
@@ -43,6 +49,7 @@ class ExportBatch {
       resolutions: resolutions,
       fileNames: fileNames,
       index: status.index.clamp(0, resolutions.length - 1),
+      audioOnly: status.audioOnly,
     );
     final outcomes = status.outcomes;
     for (final outcome in outcomes) {
@@ -75,6 +82,9 @@ class ExportBatch {
   final List<ExportFailure> failed;
   final List<ExportWarning> warnings;
 
+  /// The outputs are sound files, not videos.
+  final bool audioOnly;
+
   int get total => resolutions.length;
 
   /// The state while the current output is at [percent].
@@ -83,6 +93,7 @@ class ExportBatch {
     index: index,
     total: total,
     resolution: resolutions[index],
+    audioOnly: audioOnly,
   );
 
   /// The batch once the user asked to cancel it.
@@ -147,6 +158,7 @@ class ExportBatch {
             : failed.isEmpty
             ? const EngineFailure(EngineFailureKind.exportFailed)
             : failed.last.failure,
+        audioOnly: audioOnly,
       );
     }
     return ExportDone(
@@ -157,6 +169,7 @@ class ExportBatch {
           if (f.failure.kind != EngineFailureKind.cancelled) f,
       ],
       cancelled: cancelled,
+      audioOnly: audioOnly,
     );
   }
 
@@ -168,6 +181,7 @@ class ExportBatch {
     saved: saved,
     failed: failed,
     warnings: warnings,
+    audioOnly: audioOnly,
   );
 
   ExportBatch _copy({
@@ -183,5 +197,6 @@ class ExportBatch {
     saved: saved ?? this.saved,
     failed: failed ?? this.failed,
     warnings: warnings ?? this.warnings,
+    audioOnly: audioOnly,
   );
 }

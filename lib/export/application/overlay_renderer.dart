@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'dart:ui' show Size;
 
@@ -79,8 +80,8 @@ Future<String> renderOverlayPng(
   layout.paint(canvas);
   layout.dispose();
   final key = stableHash(
-    '${content.text}|${content.font.name}|${content.sizeFraction}|'
-    '${content.color}|${content.background}|'
+    '${content.text}|${content.font.name}|${content.weight.name}|'
+    '${content.sizeFraction}|${content.color}|${content.background}|'
     '${canvasPx.width}x${canvasPx.height}',
   );
   final path = await writeOverlayPng(
@@ -112,11 +113,6 @@ Future<String> writeOverlayPng(
   Directory? directory,
   OverlayPngCache png,
 ) async {
-  final image = await picture.toImage(width, height);
-  final data = await image.toByteData(format: ui.ImageByteFormat.png);
-  image.dispose();
-  picture.dispose();
-  if (data == null) throw StateError('Could not encode the overlay as PNG');
   // On Android the system temp directory is the app's own cache folder.
   final folder =
       directory ?? Directory('${Directory.systemTemp.path}/klipo_overlays');
@@ -124,9 +120,37 @@ Future<String> writeOverlayPng(
   if (png.takePrune()) await _pruneOld(folder);
   final file = File('${folder.path}/$name.png');
   _usedThisSession.add(file.path);
-  await file.writeAsBytes(data.buffer.asUint8List(), flush: true);
+  // The name depends on everything drawn, so an existing file is the same
+  // bitmap: skip the GPU readback, the encoding and the write.
+  if (await file.exists() && await file.length() > 0) {
+    picture.dispose();
+    return file.path;
+  }
+  final image = await picture.toImage(width, height);
+  final data = await image.toByteData(format: ui.ImageByteFormat.png);
+  image.dispose();
+  picture.dispose();
+  if (data == null) throw StateError('Could not encode the overlay as PNG');
+  // Written aside and renamed, so a crash never leaves a half PNG that a
+  // later export would reuse.
+  // The temp name is unique per write, so concurrent writes of the same
+  // name never share a file; losing the rename race is fine because the
+  // winner wrote the same bitmap.
+  final partial = File('${file.path}.${_tempCounter++}.tmp');
+  await partial.writeAsBytes(data.buffer.asUint8List(), flush: true);
+  try {
+    await partial.rename(file.path);
+  } on FileSystemException {
+    if (await file.exists() && await file.length() > 0) {
+      if (await partial.exists()) await partial.delete();
+    } else {
+      rethrow;
+    }
+  }
   return file.path;
 }
+
+int _tempCounter = 0;
 
 /// Deletes PNGs of past sessions older than an hour, once per cache. Files
 /// this process wrote or reused are kept, whatever their age.
@@ -143,4 +167,47 @@ Future<void> _pruneOld(Directory folder) async {
   } on FileSystemException {
     // Cleaning up is best effort.
   }
+}
+
+/// Draws the picture encoded in [bytes] to fill a [width] x [height] PNG
+/// (cropped to cover it, centered) written to the app cache, and returns its
+/// path: the piece of a picture overlay that moves. [name] should come from
+/// [stableHash] of everything that is drawn.
+Future<String> renderPicturePng(
+  Uint8List bytes,
+  int width,
+  int height,
+  String name,
+  OverlayPngCache png, {
+  Directory? directory,
+}) async {
+  final codec = await ui.instantiateImageCodec(bytes);
+  final image = (await codec.getNextFrame()).image;
+  codec.dispose();
+  final source = ui.Size(image.width.toDouble(), image.height.toDouble());
+  final target = ui.Size(width.toDouble(), height.toDouble());
+  // The largest centered part of the picture with the target's proportions.
+  final fit = source.width / source.height > target.width / target.height
+      ? ui.Size(source.height * target.width / target.height, source.height)
+      : ui.Size(source.width, source.width * target.height / target.width);
+  final recorder = ui.PictureRecorder();
+  ui.Canvas(recorder).drawImageRect(
+    image,
+    ui.Rect.fromCenter(
+      center: source.center(ui.Offset.zero),
+      width: fit.width,
+      height: fit.height,
+    ),
+    ui.Offset.zero & target,
+    ui.Paint()..filterQuality = ui.FilterQuality.high,
+  );
+  image.dispose();
+  return writeOverlayPng(
+    recorder.endRecording(),
+    width,
+    height,
+    name,
+    directory,
+    png,
+  );
 }

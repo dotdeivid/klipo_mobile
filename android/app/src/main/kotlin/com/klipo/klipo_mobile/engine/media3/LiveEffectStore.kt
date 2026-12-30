@@ -64,6 +64,10 @@ internal class LiveEffectStore {
 
     fun audioGain(index: Int): Float = snapshot.audios.getOrNull(index)?.volume ?: 1f
 
+    fun audioFadeInUs(index: Int) = snapshot.audios.getOrNull(index)?.fadeInUs ?: 0L
+
+    fun audioFadeOutUs(index: Int) = snapshot.audios.getOrNull(index)?.fadeOutUs ?: 0L
+
     fun filter(index: Int): String? = snapshot.clips.getOrNull(index)?.lutAsset
 
     fun adjust(index: Int): ColorAdjust = snapshot.clips.getOrNull(index)?.adjust ?: ColorAdjust.NEUTRAL
@@ -76,6 +80,10 @@ internal class LiveEffectStore {
 
     fun zoomOutUs(index: Int) = snapshot.clips.getOrNull(index)?.zoomOutUs ?: 0L
 
+    fun zoomInScale(index: Int) = snapshot.clips.getOrNull(index)?.zoomInScale ?: 1f
+
+    fun zoomOutScale(index: Int) = snapshot.clips.getOrNull(index)?.zoomOutScale ?: 1f
+
     fun blurInUs(index: Int) = snapshot.clips.getOrNull(index)?.blurInUs ?: 0L
 
     fun blurOutUs(index: Int) = snapshot.clips.getOrNull(index)?.blurOutUs ?: 0L
@@ -87,7 +95,9 @@ internal class LiveEffectStore {
         fadeInUs = fadeInUs,
         fadeOutUs = fadeOutUs,
         zoomInUs = zoomInUs,
+        zoomInScale = zoomInScale,
         zoomOutUs = zoomOutUs,
+        zoomOutScale = zoomOutScale,
         blurInUs = blurInUs,
         blurOutUs = blurOutUs,
     )

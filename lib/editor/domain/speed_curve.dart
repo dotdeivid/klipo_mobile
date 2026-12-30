@@ -2,17 +2,23 @@ import 'dart:math' as math;
 
 import 'media_time.dart';
 
-/// How a clip's speed varies along it. The body plays at [bodySpeed]: the
-/// ramp in's speed when there is one, else the clip's general [speed]. A ramp
-/// in goes linearly from [rampInStartSpeed] (1x unless it is the second part
-/// of a split inside a ramp) to [rampInSpeed] over [rampInUs] of timeline at
-/// the start; a ramp out goes from the body speed to [rampOutSpeed] over the
-/// last [rampOutUs]. Specific settings (the ramps) override the general
-/// speed. With no ramps the curve is the plain constant [speed].
+/// Length of the transition between a speed effect's chosen speed and the
+/// clip's general speed (it shrinks when the clip is too short for it).
+const speedFadeUs = 1000000;
+
+/// How a clip's speed varies along it. The body always plays at the clip's
+/// general [speed]; the speed effects only govern their own seconds.
 ///
-/// Source use of a ramp of length D between speeds a and b is D * (a + b) / 2,
-/// so the timeline duration of [sourceSpanUs] is
-/// `din + dout + (span - din (v0 + vin) / 2 - dout (body + vout) / 2) / body`.
+/// A ramp in starts the clip at [rampInSpeed], holds it for [rampInUs] of
+/// timeline, then goes linearly to [speed] over [rampInFadeUs]. A ramp out
+/// goes linearly from [speed] to [rampOutSpeed] over [rampOutFadeUs] and
+/// holds it for the last [rampOutUs]. A ramp is off when both its hold and
+/// its transition are 0. (A part of a split inside a ramp has what is left
+/// of it: a transition from the speed of the cut, with no hold.)
+///
+/// The curve is a chain of linear pieces (hold, transition, body, ...). The
+/// source use of a piece of length D from a to b is D * (a + b) / 2, and the
+/// body takes whatever source the others leave.
 ///
 /// The engine plays the same curve as steps of at most [stepUs] of timeline
 /// at the midpoint speed, which consumes exactly the same source per step
@@ -24,12 +30,21 @@ class SpeedCurve {
     required this.speed,
     int rampInUs = 0,
     this.rampInSpeed = 1,
-    this.rampInStartSpeed = 1,
+    int? rampInFadeUs,
     int rampOutUs = 0,
     this.rampOutSpeed = 1,
+    int? rampOutFadeUs,
   }) : sourceSpanUs = sourceSpan.us,
        rampInUs = math.max(0, rampInUs),
-       rampOutUs = math.max(0, rampOutUs);
+       rampOutUs = math.max(0, rampOutUs),
+       rampInFadeUs = math.max(
+         0,
+         rampInFadeUs ?? (rampInUs > 0 ? speedFadeUs : 0),
+       ),
+       rampOutFadeUs = math.max(
+         0,
+         rampOutFadeUs ?? (rampOutUs > 0 ? speedFadeUs : 0),
+       );
 
   /// Longest step of the engine's stepped ramps.
   static const stepUs = 100000;
@@ -42,104 +57,143 @@ class SpeedCurve {
 
   /// The clip's general speed.
   final double speed;
+
+  /// How long the ramp in holds [rampInSpeed], then the transition to
+  /// [speed].
   final int rampInUs;
   final double rampInSpeed;
+  final int rampInFadeUs;
 
-  /// Speed the ramp in starts from.
-  final double rampInStartSpeed;
+  /// The transition from [speed] to [rampOutSpeed], then how long it is
+  /// held.
   final int rampOutUs;
   final double rampOutSpeed;
+  final int rampOutFadeUs;
 
-  bool get hasRamps => rampInUs > 0 || rampOutUs > 0;
+  bool get hasRampIn => rampInUs > 0 || rampInFadeUs > 0;
+  bool get hasRampOut => rampOutUs > 0 || rampOutFadeUs > 0;
+  bool get hasRamps => hasRampIn || hasRampOut;
 
-  /// Speed of the middle of the clip.
-  double get bodySpeed => rampInUs > 0 ? rampInSpeed : speed;
+  /// Speed of the middle of the clip: always the general speed.
+  double get bodySpeed => speed;
 
-  /// Source consumed by the ramps.
-  double get _inSourceUs => rampInUs * (rampInStartSpeed + rampInSpeed) / 2;
-  double get _outSourceUs => rampOutUs * (bodySpeed + rampOutSpeed) / 2;
+  late final List<_Piece> _pieces = _buildPieces();
 
-  /// Source use of ramps of [inUs] and [outUs] on a clip at [speed].
-  static double rampsSourceUs({
-    required double speed,
-    required int inUs,
-    required double inSpeed,
-    double inStartSpeed = 1,
-    required int outUs,
-    required double outSpeed,
-  }) {
-    final body = inUs > 0 ? inSpeed : speed;
-    return inUs * (inStartSpeed + inSpeed) / 2 + outUs * (body + outSpeed) / 2;
+  List<_Piece> _buildPieces() {
+    final start = <_Piece>[
+      if (rampInUs > 0) _Piece(rampInUs.toDouble(), rampInSpeed, rampInSpeed),
+      if (rampInFadeUs > 0) _Piece(rampInFadeUs.toDouble(), rampInSpeed, speed),
+    ];
+    final end = <_Piece>[
+      if (rampOutFadeUs > 0)
+        _Piece(rampOutFadeUs.toDouble(), speed, rampOutSpeed),
+      if (rampOutUs > 0)
+        _Piece(rampOutUs.toDouble(), rampOutSpeed, rampOutSpeed),
+    ];
+    final used = [...start, ...end].fold<double>(0, (s, p) => s + p.source);
+    final body = math.max(0.0, sourceSpanUs - used);
+    return [...start, if (body > 0) _Piece(body / speed, speed, speed), ...end];
   }
 
-  /// The ramps that fit in a clip of [sourceSpanUs]: both are shortened in the
-  /// same proportion when their source use exceeds the span.
-  static (int, int) clampRamps({
+  /// Source use of a ramp that holds [holdSpeed] for [holdUs] and changes
+  /// over [fadeUs] between it and [speed].
+  static double rampSourceUs({
+    required double speed,
+    required int holdUs,
+    required double holdSpeed,
+    required int fadeUs,
+  }) => holdUs * holdSpeed + fadeUs * (holdSpeed + speed) / 2;
+
+  /// The ramps that fit in a clip of [sourceSpan]: when their source use
+  /// exceeds the span the transitions shrink first (together, in the same
+  /// proportion), then the holds. Returns (in hold, in transition, out hold,
+  /// out transition).
+  static (int, int, int, int) fitRamps({
     required SourceUs sourceSpan,
     required double speed,
     required int inUs,
     required double inSpeed,
-    double inStartSpeed = 1,
+    required int inFadeUs,
     required int outUs,
     required double outSpeed,
+    required int outFadeUs,
   }) {
-    var rampIn = math.max(0, inUs);
-    var rampOut = math.max(0, outUs);
-    final used = rampsSourceUs(
-      speed: speed,
-      inUs: rampIn,
-      inSpeed: inSpeed,
-      inStartSpeed: inStartSpeed,
-      outUs: rampOut,
-      outSpeed: outSpeed,
-    );
-    if (used > sourceSpan.us) {
-      final scale = sourceSpan.us / used;
-      rampIn = (rampIn * scale).floor();
-      rampOut = (rampOut * scale).floor();
+    var holdIn = math.max(0, inUs);
+    var holdOut = math.max(0, outUs);
+    var fadeIn = math.max(0, inFadeUs);
+    var fadeOut = math.max(0, outFadeUs);
+    final holds = holdIn * inSpeed + holdOut * outSpeed;
+    final fades =
+        fadeIn * (inSpeed + speed) / 2 + fadeOut * (outSpeed + speed) / 2;
+    final excess = holds + fades - sourceSpan.us;
+    if (excess <= 0) return (holdIn, fadeIn, holdOut, fadeOut);
+    if (excess <= fades + 1) {
+      final scale = fades > 0 ? math.max(0.0, (fades - excess) / fades) : 0.0;
+      fadeIn = (fadeIn * scale).floor();
+      fadeOut = (fadeOut * scale).floor();
+    } else {
+      final scale = sourceSpan.us / holds;
+      holdIn = (holdIn * scale).floor();
+      holdOut = (holdOut * scale).floor();
+      fadeIn = 0;
+      fadeOut = 0;
     }
-    return (rampIn, rampOut);
+    return (holdIn, fadeIn, holdOut, fadeOut);
   }
 
-  /// Longest ramp in (at [inSpeed]) next to a ramp out of [outUs].
+  /// Longest ramp in hold (at [inSpeed]) next to a ramp out; the
+  /// transitions give way first.
   static int maxRampInUs({
     required SourceUs sourceSpan,
+    required double speed,
     required double inSpeed,
-    double inStartSpeed = 1,
     required int outUs,
     required double outSpeed,
+    required int outFadeUs,
   }) {
-    final room = sourceSpan.us - outUs * (inSpeed + outSpeed) / 2;
-    return math.max(0, (2 * room / (inStartSpeed + inSpeed)).floor());
+    final room =
+        sourceSpan.us -
+        rampSourceUs(
+          speed: speed,
+          holdUs: outUs,
+          holdSpeed: outSpeed,
+          fadeUs: outFadeUs,
+        );
+    return math.max(0, (room / inSpeed).floor());
   }
 
-  /// Longest ramp out (to [outSpeed]) next to a ramp in of [inUs].
+  /// Longest ramp out hold (at [outSpeed]) next to a ramp in.
   static int maxRampOutUs({
     required SourceUs sourceSpan,
     required double speed,
     required int inUs,
     required double inSpeed,
-    double inStartSpeed = 1,
+    required int inFadeUs,
     required double outSpeed,
   }) {
-    final body = inUs > 0 ? inSpeed : speed;
-    final room = sourceSpan.us - inUs * (inStartSpeed + inSpeed) / 2;
-    return math.max(0, (2 * room / (body + outSpeed)).floor());
+    final room =
+        sourceSpan.us -
+        rampSourceUs(
+          speed: speed,
+          holdUs: inUs,
+          holdSpeed: inSpeed,
+          fadeUs: inFadeUs,
+        );
+    return math.max(0, (room / outSpeed).floor());
   }
 
   /// Speed at [timelineUs] from the clip's start: what a cut there must
   /// carry on so both parts keep this curve.
   double speedAt(int timelineUs) {
-    if (rampInUs > 0 && timelineUs < rampInUs) {
-      return rampInStartSpeed +
-          (rampInSpeed - rampInStartSpeed) * timelineUs / rampInUs;
+    if (!hasRamps) return speed;
+    var start = 0.0;
+    for (final piece in _pieces) {
+      if (timelineUs < start + piece.durationUs) {
+        return piece.speedAt(timelineUs - start);
+      }
+      start += piece.durationUs;
     }
-    final outStartUs = _exactDurationUs - rampOutUs;
-    if (rampOutUs > 0 && timelineUs > outStartUs) {
-      final progress = (timelineUs - outStartUs) / rampOutUs;
-      return bodySpeed + (rampOutSpeed - bodySpeed) * math.min(1, progress);
-    }
-    return bodySpeed;
+    return _pieces.last.to;
   }
 
   /// Length on the timeline.
@@ -153,9 +207,7 @@ class SpeedCurve {
   }
 
   double get _exactDurationUs =>
-      rampInUs +
-      rampOutUs +
-      (sourceSpanUs - _inSourceUs - _outSourceUs) / bodySpeed;
+      _pieces.fold<double>(0, (sum, p) => sum + p.durationUs);
 
   /// Source time, from the clip's start, covered by [timelineUs].
   SourceUs sourceAt(TimelineUs timeline) {
@@ -185,10 +237,9 @@ class SpeedCurve {
   /// a dragged trim handle back to source.
   double timelineOffsetOf(double sourceUs) {
     if (!hasRamps) return sourceUs / speed;
-    if (sourceUs < 0) return sourceUs / speedAt(0);
+    if (sourceUs < 0) return sourceUs / _pieces.first.from;
     if (sourceUs > sourceSpanUs) {
-      final edge = rampOutUs > 0 ? rampOutSpeed : bodySpeed;
-      return _exactDurationUs + (sourceUs - sourceSpanUs) / edge;
+      return _exactDurationUs + (sourceUs - sourceSpanUs) / _pieces.last.to;
     }
     return _timelineAtExact(sourceUs);
   }
@@ -196,70 +247,62 @@ class SpeedCurve {
   /// Inverse of [timelineOffsetOf].
   double sourceOffsetOf(double timelineUs) {
     if (!hasRamps) return timelineUs * speed;
-    if (timelineUs < 0) return timelineUs * speedAt(0);
+    if (timelineUs < 0) return timelineUs * _pieces.first.from;
     final total = _exactDurationUs;
     if (timelineUs > total) {
-      final edge = rampOutUs > 0 ? rampOutSpeed : bodySpeed;
-      return sourceSpanUs + (timelineUs - total) * edge;
+      return sourceSpanUs + (timelineUs - total) * _pieces.last.to;
     }
     return _sourceAtExact(timelineUs);
   }
 
   double _sourceAtExact(double t) {
-    final total = _exactDurationUs;
-    final outStart = total - rampOutUs;
-    final body = bodySpeed;
-    if (t < rampInUs) {
-      return rampInStartSpeed * t +
-          (rampInSpeed - rampInStartSpeed) * t * t / (2 * rampInUs);
-    } else if (t <= outStart) {
-      return _inSourceUs + body * (t - rampInUs);
+    var start = 0.0;
+    var source = 0.0;
+    for (final piece in _pieces) {
+      if (t <= start + piece.durationUs) {
+        return math.min(
+          sourceSpanUs.toDouble(),
+          source + piece.sourceAt(t - start),
+        );
+      }
+      start += piece.durationUs;
+      source += piece.source;
     }
-    final tau = t - outStart;
-    return sourceSpanUs -
-        _outSourceUs +
-        body * tau +
-        (rampOutSpeed - body) * tau * tau / (2 * rampOutUs);
+    return sourceSpanUs.toDouble();
   }
 
   double _timelineAtExact(double s) {
-    final body = bodySpeed;
-    final outSourceStart = sourceSpanUs - _outSourceUs;
-    if (s < _inSourceUs) {
-      // Solves v0 t + (vin - v0) t^2 / (2 din) = s.
-      final v0 = rampInStartSpeed;
-      final a = (rampInSpeed - v0) / (2 * rampInUs);
-      return 2 * s / (v0 + math.sqrt(v0 * v0 + 4 * a * s));
-    } else if (s <= outSourceStart) {
-      return rampInUs + (s - _inSourceUs) / body;
+    var start = 0.0;
+    var source = 0.0;
+    for (final piece in _pieces) {
+      if (s <= source + piece.source) {
+        return start + piece.timelineAt(s - source);
+      }
+      start += piece.durationUs;
+      source += piece.source;
     }
-    // Solves body tau + (vout - body) tau^2 / (2 dout) = s - outSourceStart.
-    final b = (rampOutSpeed - body) / (2 * rampOutUs);
-    final rest = s - outSourceStart;
-    final tau = 2 * rest / (body + math.sqrt(body * body + 4 * b * rest));
-    return _exactDurationUs - rampOutUs + tau;
+    return start;
   }
 
   /// The curve as the engine plays it: consecutive pieces of constant
-  /// [SpeedStep.speed], each [SpeedStep.sourceUs] long in source time. Ramps
-  /// are cut in steps of at most [stepUs] of timeline, at the midpoint speed.
+  /// [SpeedStep.speed], each [SpeedStep.sourceUs] long in source time.
+  /// Transitions are cut in steps of at most [stepUs] of timeline, at the
+  /// midpoint speed.
   List<SpeedStep> get steps {
     if (!hasRamps) return [SpeedStep(speed, sourceSpanUs.toDouble())];
     final result = <SpeedStep>[];
-    void ramp(int lengthUs, double from, double to) {
-      if (lengthUs <= 0) return;
-      final count = (lengthUs / stepUs).ceil();
-      final stepLengthUs = lengthUs / count;
+    for (final piece in _pieces) {
+      if (piece.from == piece.to) {
+        result.add(SpeedStep(piece.from, piece.source));
+        continue;
+      }
+      final count = (piece.durationUs / stepUs).ceil();
+      final stepLengthUs = piece.durationUs / count;
       for (var i = 0; i < count; i++) {
-        final mid = from + (to - from) * (i + 0.5) / count;
+        final mid = piece.from + (piece.to - piece.from) * (i + 0.5) / count;
         result.add(SpeedStep(mid, stepLengthUs * mid));
       }
     }
-
-    ramp(rampInUs, rampInStartSpeed, rampInSpeed);
-    final middleSource = sourceSpanUs - _inSourceUs - _outSourceUs;
-    if (middleSource > 0) result.add(SpeedStep(bodySpeed, middleSource));
-    ramp(rampOutUs, bodySpeed, rampOutSpeed);
     return result;
   }
 
@@ -282,13 +325,39 @@ class SpeedCurve {
   }
 
   /// Fastest speed anywhere along the clip.
-  double get maxSpeed => math.max(
-    bodySpeed,
-    math.max(
-      rampInUs > 0 ? math.max(rampInSpeed, rampInStartSpeed) : 0,
-      rampOutUs > 0 ? rampOutSpeed : 0,
-    ),
-  );
+  double get maxSpeed => hasRamps
+      ? _pieces.fold<double>(
+          speed,
+          (m, p) => math.max(m, math.max(p.from, p.to)),
+        )
+      : speed;
+}
+
+/// A linear piece of the curve: [durationUs] of timeline going from [from]
+/// to [to].
+class _Piece {
+  const _Piece(this.durationUs, this.from, this.to);
+
+  final double durationUs;
+  final double from;
+  final double to;
+
+  double get source => durationUs * (from + to) / 2;
+
+  double speedAt(double t) =>
+      durationUs <= 0 ? to : from + (to - from) * t / durationUs;
+
+  /// Source covered by the first [t] of the piece.
+  double sourceAt(double t) =>
+      from * t + (to - from) * t * t / (2 * durationUs);
+
+  /// Timeline taken by the first [s] of source of the piece: solves
+  /// from t + (to - from) t^2 / (2 D) = s.
+  double timelineAt(double s) {
+    if (from == to) return s / from;
+    final a = (to - from) / (2 * durationUs);
+    return 2 * s / (from + math.sqrt(from * from + 4 * a * s));
+  }
 }
 
 /// Where a constant-speed step of the engine's speed provider starts.

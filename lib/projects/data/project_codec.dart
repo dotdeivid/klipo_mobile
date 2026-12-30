@@ -16,8 +16,16 @@ abstract final class ProjectCodec {
   /// have none); 8 added the speed a ramp in starts from (older ones start
   /// at 1x); 9 added clip filters, color adjustments and transitions (older
   /// ones have none); 10 lets an audio start before 0 (older ones never do);
-  /// 11 added overlays of kinds features add (lyrics).
-  static const version = 11;
+  /// 11 added overlays of kinds features add (lyrics); 12 made a
+  /// transition's duration count on each side of the cut (older ones count
+  /// both sides together, so they read halved); 13 added the zoom of clips
+  /// at their ends (older ones have none); 14 added the entry and exit
+  /// effects of overlays (older ones have none); 15 added sticker overlays
+  /// (older apps keep them as unknown content).
+  static const version = 15;
+
+  /// First version whose transitions count their duration on each side.
+  static const _perSideTransitions = 12;
 
   /// [codecs] read and write the overlay kinds features add.
   static Map<String, Object?> encode(
@@ -58,7 +66,10 @@ abstract final class ProjectCodec {
         project: Project(
           [
             for (final clip in json['clips'] as List<Object?>)
-              ClipCodec.decodeVisual(clip as Map<String, Object?>),
+              ClipCodec.decodeVisual(
+                clip as Map<String, Object?>,
+                halveTransition: fileVersion < _perSideTransitions,
+              ),
           ],
           CanvasFormat.values.firstWhere(
             (format) => format.name == canvasName,

@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'theme_mode_controller.dart';
+import 'settings_store_provider.dart';
 
 /// Whether the editor puts its timeline and tools beside the video instead
 /// of under it. Only tablets in landscape offer it; remembered.

@@ -8,7 +8,6 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import android.provider.MediaStore
@@ -16,7 +15,36 @@ import java.io.File
 import java.io.IOException
 
 /**
- * Where the export writes, and how it becomes a gallery video.
+ * What an output is in MediaStore: a video in Movies or a sound in Music. Pure data, so the choice is testable
+ * without a device.
+ */
+internal data class OutputSpec(
+    val mimeType: String,
+    /** Folder under the volume root the entry is saved in. */
+    val relativePath: String,
+    /** Extension of the temporary file Android 10 writes first. */
+    val tempExtension: String,
+    val isAudio: Boolean,
+) {
+    /** The MediaStore table of this kind of output. */
+    fun collection(): Uri = if (isAudio) {
+        MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+    } else {
+        MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+    }
+
+    companion object {
+        // The values of Environment.DIRECTORY_MOVIES and DIRECTORY_MUSIC, spelled out so the spec works in JVM tests,
+        // where the Android stubs do not hold them.
+        val VIDEO = OutputSpec("video/mp4", "Movies", "mp4", isAudio = false)
+        val AUDIO = OutputSpec("audio/mp4", "Music", "m4a", isAudio = true)
+
+        fun of(audioOnly: Boolean) = if (audioOnly) AUDIO else VIDEO
+    }
+}
+
+/**
+ * Where the export writes, and how it becomes a gallery video (or a sound in Music).
  *
  * On Android 11+ the encoder writes straight into a hidden gallery entry,
  * so the video is never copied (that matters for multi-GB files). Android 10
@@ -60,14 +88,18 @@ internal sealed class ExportOutput {
         }
     }
 
-    private class ViaTempFile(private val context: Context, private val displayName: String) : ExportOutput() {
-        private val file = File(tempDirectory(context).apply { mkdirs() }, "export.mp4")
+    private class ViaTempFile(
+        private val context: Context,
+        private val displayName: String,
+        private val spec: OutputSpec,
+    ) : ExportOutput() {
+        private val file = File(tempDirectory(context).apply { mkdirs() }, "export.${spec.tempExtension}")
         override val path: String = file.path
         override val copies = 2
 
         override fun publish(): Uri {
             val resolver = context.contentResolver
-            val uri = insertPending(context, displayName)
+            val uri = insertPending(context, displayName, spec)
             try {
                 val output = resolver.openOutputStream(uri) ?: throw IOException("Cannot write the gallery entry")
                 output.use { out -> file.inputStream().use { it.copyTo(out) } }
@@ -89,9 +121,9 @@ internal sealed class ExportOutput {
     companion object {
         private const val TAG = "ExportOutput"
 
-        fun create(context: Context, displayName: String): ExportOutput {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return ViaTempFile(context, displayName)
-            val uri = insertPending(context, displayName)
+        fun create(context: Context, displayName: String, spec: OutputSpec = OutputSpec.VIDEO): ExportOutput {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return ViaTempFile(context, displayName, spec)
+            val uri = insertPending(context, displayName, spec)
             val descriptor = try {
                 context.contentResolver.openFileDescriptor(uri, "rw")
             } catch (e: Exception) {
@@ -100,7 +132,7 @@ internal sealed class ExportOutput {
             }
             if (descriptor == null) {
                 context.contentResolver.delete(uri, null, null)
-                return ViaTempFile(context, displayName)
+                return ViaTempFile(context, displayName, spec)
             }
             return Direct(context, uri, descriptor)
         }
@@ -119,32 +151,37 @@ internal sealed class ExportOutput {
          * before a batch starts, when none of this app's outputs is being written. Best effort: never throws.
          */
         fun deleteStalePending(context: Context) {
-            runCatching {
-                val resolver = context.contentResolver
-                val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                val ids = mutableListOf<Long>()
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    val args = Bundle().apply {
-                        putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_ONLY)
-                        putString(ContentResolver.QUERY_ARG_SQL_SELECTION, "${MediaStore.MediaColumns.OWNER_PACKAGE_NAME} = ?")
-                        putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf(context.packageName))
-                    }
-                    resolver.query(collection, arrayOf(MediaStore.Video.Media._ID), args, null)?.use { collectIds(it, ids) }
-                } else {
-                    // Android 10 has no owner column, but hides the pending entries of other apps; ours are
-                    // the ones in the Movies folder.
-                    @Suppress("DEPRECATION")
-                    val pending = MediaStore.setIncludePending(collection)
-                    val selection = "${MediaStore.Video.Media.IS_PENDING} = 1 AND ${MediaStore.Video.Media.RELATIVE_PATH} LIKE ?"
-                    resolver.query(pending, arrayOf(MediaStore.Video.Media._ID), selection, arrayOf("${Environment.DIRECTORY_MOVIES}/%"), null)
-                        ?.use { collectIds(it, ids) }
+            for (spec in listOf(OutputSpec.VIDEO, OutputSpec.AUDIO)) {
+                runCatching { deleteStalePending(context, spec) }
+                    .onFailure { Log.w(TAG, "Cannot clean the stale pending entries", it) }
+            }
+        }
+
+        private fun deleteStalePending(context: Context, spec: OutputSpec) {
+            val resolver = context.contentResolver
+            val collection = spec.collection()
+            val ids = mutableListOf<Long>()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val args = Bundle().apply {
+                    putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_ONLY)
+                    putString(ContentResolver.QUERY_ARG_SQL_SELECTION, "${MediaStore.MediaColumns.OWNER_PACKAGE_NAME} = ?")
+                    putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf(context.packageName))
                 }
-                for (id in ids) {
-                    val uri = ContentUris.withAppendedId(collection, id)
-                    runCatching { resolver.delete(uri, null, null) }
-                        .onFailure { Log.w(TAG, "Cannot delete a stale pending entry", it) }
-                }
-            }.onFailure { Log.w(TAG, "Cannot clean the stale pending entries", it) }
+                resolver.query(collection, arrayOf(MediaStore.MediaColumns._ID), args, null)?.use { collectIds(it, ids) }
+            } else {
+                // Android 10 has no owner column, but hides the pending entries of other apps; ours are
+                // the ones in the output's folder (Movies or Music).
+                @Suppress("DEPRECATION")
+                val pending = MediaStore.setIncludePending(collection)
+                val selection = "${MediaStore.MediaColumns.IS_PENDING} = 1 AND ${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
+                resolver.query(pending, arrayOf(MediaStore.MediaColumns._ID), selection, arrayOf("${spec.relativePath}/%"), null)
+                    ?.use { collectIds(it, ids) }
+            }
+            for (id in ids) {
+                val uri = ContentUris.withAppendedId(collection, id)
+                runCatching { resolver.delete(uri, null, null) }
+                    .onFailure { Log.w(TAG, "Cannot delete a stale pending entry", it) }
+            }
         }
 
         private fun collectIds(cursor: Cursor, into: MutableList<Long>) {
@@ -152,18 +189,17 @@ internal sealed class ExportOutput {
         }
 
         /** A gallery entry hidden from other apps until [published]. */
-        private fun insertPending(context: Context, displayName: String): Uri {
+        private fun insertPending(context: Context, displayName: String, spec: OutputSpec): Uri {
             val values = ContentValues().apply {
-                put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
-                put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES)
-                put(MediaStore.Video.Media.IS_PENDING, 1)
+                put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+                put(MediaStore.MediaColumns.MIME_TYPE, spec.mimeType)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, spec.relativePath)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
-            val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-            return context.contentResolver.insert(collection, values)
+            return context.contentResolver.insert(spec.collection(), values)
                 ?: throw IOException("Cannot create the gallery entry")
         }
 
-        private fun published() = ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }
+        private fun published() = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
     }
 }

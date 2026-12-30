@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:klipo_mobile/editor/domain/overlay.dart';
 import 'package:klipo_mobile/export/application/overlay_png_cache.dart';
 import 'package:klipo_mobile/features/lyrics/application/lyrics_caches.dart';
 import 'package:klipo_mobile/features/lyrics/application/lyrics_piece.dart';
@@ -26,6 +27,21 @@ void main() {
       ];
       // The waiting dots, the cursor and each line never share (and overwrite) a file.
       expect(paths.toSet(), hasLength(4));
+
+      // Weight and background change the drawing, so they change the file.
+      for (final other in [
+        content.copyWith(weight: OverlayWeight.regular),
+        content.copyWith(background: 0xFF000000),
+      ]) {
+        final otherPath = await renderLyricsPiecePng(
+          LyricsCaches.of(caches).layoutOf(other),
+          0,
+          40,
+          png,
+          directory: folder,
+        );
+        expect(otherPath, isNot(paths[2]));
+      }
     });
   });
 }

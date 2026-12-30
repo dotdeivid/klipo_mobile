@@ -1,4 +1,4 @@
-// Optional feature module: fades and speed ramps of a clip.
+// Optional feature module: fades, zooms and speed ramps of a clip.
 //
 // The core only knows the `KlipoFeature` contributions (lib/core/features/).
 // To remove this module: delete this folder and its entry in lib/main.dart.

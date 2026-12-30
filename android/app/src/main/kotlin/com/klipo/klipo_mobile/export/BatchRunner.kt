@@ -84,7 +84,7 @@ internal class BatchRunner(
             withContext(Dispatchers.IO) {
                 val sources = request.clips.filterNot { it.isImage }.map { it.sourceUri }.distinct()
                 val durations = sources.associateWith { inspector.probe(it).durationUs }
-                val outputs = request.targets.map { (it.frame?.pixelRatio ?: 1.0) to it.options.quality.factor }
+                val outputs = request.targets.map { (if (it.audioOnly) 0.0 else it.frame?.pixelRatio ?: 1.0) to it.options.quality.factor }
                 // Android 10 writes through a temporary copy (see ExportOutput).
                 val copies = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) 1 else 2
                 ExportStorage.hasRoomForAll(context, request.clips, request.audios, durations, outputs, copies)
@@ -117,13 +117,14 @@ internal class BatchRunner(
         try {
             ExportStorage.clearTemp(context)
             val created = withContext(Dispatchers.IO) {
-                val created = ExportOutput.create(context, target.fileName ?: displayName())
+                val created = ExportOutput.create(context, target.fileName ?: displayName(target.audioOnly), OutputSpec.of(target.audioOnly))
                 // Anything failing before the output is handed over must not leave its pending row and open file.
                 try {
                     val sources = clips.filterNot { it.isImage }.map { it.sourceUri }.distinct()
                     val infos = sources.associateWith { inspector.probe(it) }
                     val durations = infos.mapValues { it.value.durationUs }
-                    val ratio = target.frame?.pixelRatio ?: 1.0
+                    // An audio-only output writes no video.
+                    val ratio = if (target.audioOnly) 0.0 else target.frame?.pixelRatio ?: 1.0
                     if (!ExportStorage.hasRoomFor(context, clips, request.audios, durations, created.copies, ratio, target.options.quality.factor)) {
                         throw EngineException(EngineErrorCode.NO_SPACE, "Not enough free space")
                     }
@@ -137,7 +138,11 @@ internal class BatchRunner(
             if (store.state.value.targetEnded) {
                 discardOutput()
             } else {
-                job = exporter.startExport(clips, request.audios, target.frame, target.options, request.overlays, created.path, Listener(created))
+                job = if (target.audioOnly) {
+                    exporter.startAudioExport(request.audios, created.path, Listener(created))
+                } else {
+                    exporter.startExport(clips, request.audios, target.frame, target.options, request.overlays, created.path, Listener(created))
+                }
             }
         } catch (e: EngineException) {
             Log.w(TAG, "Export of output ${store.state.value.index + 1} failed", e)
@@ -239,8 +244,10 @@ internal class BatchRunner(
         }
     }
 
-    private fun displayName(): String =
-        "Klipo_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".mp4"
+    private fun displayName(audioOnly: Boolean): String {
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        return if (audioOnly) "Klipo_audio_$stamp.m4a" else "Klipo_$stamp.mp4"
+    }
 
     private companion object {
         const val TAG = "BatchRunner"

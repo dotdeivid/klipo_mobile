@@ -21,17 +21,34 @@ class PlaybackPlan {
     List<VisualPlaybackItem> items, [
     List<AudioPlaybackItem> audioItems = const [],
   ]) : items = List.unmodifiable(items),
-       audioItems = List.unmodifiable(audioItems);
+       audioItems = List.unmodifiable(audioItems),
+       _visualStarts = null,
+       _soundStarts = null;
+
+  PlaybackPlan._(
+    List<VisualPlaybackItem> items,
+    List<AudioPlaybackItem> audioItems,
+    this._visualStarts,
+    this._soundStarts,
+  ) : items = List.unmodifiable(items),
+      audioItems = List.unmodifiable(audioItems);
 
   /// For the preview, which draws each clip's transform itself and applies
   /// the project's video mute live: items carry neither, so moving a clip or
   /// muting does not reload the player.
-  factory PlaybackPlan.of(Project project) => PlaybackPlan._build(
-    project.clipsAsPlayed,
-    merge: true,
-    spans: project.transitionSpans,
-    audios: project.audios,
-  );
+  ///
+  /// With [keepCutsOf] (the plan the player holds while a slider is dragged),
+  /// clips that plan keeps apart stay apart even if the draft makes them
+  /// equal again, so crossing a neighbour's value does not change the
+  /// playlist: the drag stays a live edit instead of reloading the player.
+  factory PlaybackPlan.of(Project project, {PlaybackPlan? keepCutsOf}) =>
+      PlaybackPlan._build(
+        project.clipsAsPlayed,
+        merge: true,
+        spans: project.transitionSpans,
+        audios: project.audios,
+        keep: keepCutsOf,
+      );
 
   /// For the export: contiguous clips are joined only when they are placed
   /// the same way, and each item carries its transform.
@@ -56,6 +73,7 @@ class PlaybackPlan {
     bool videoMuted = false,
     List<AudioClip> audios = const [],
     List<TransitionSpans> spans = const [],
+    PlaybackPlan? keep,
   }) {
     final visuals = [
       for (
@@ -81,33 +99,69 @@ class PlaybackPlan {
         if ((audio.timelineStartUs + audio.durationUs).isPositive)
           AudioPlaybackItem.fromClip(audioFromZero(audio)),
     ];
-    return PlaybackPlan(merge ? _merged(visuals, withTransforms) : visuals, [
-      for (final item in merge ? _merged(sounds, withTransforms) : sounds)
-        ?_withinVideo(item, videoEndUs),
-    ]);
+    final visualStarts = <int>{};
+    final soundStarts = <int>{};
+    final keptVisuals = keep?._visualStarts;
+    final keptSounds = keep?._soundStarts;
+    final mergedVisuals = merge
+        ? _merged(
+            visuals,
+            withTransforms,
+            visualStarts,
+            keptVisuals?.length == visuals.length ? keptVisuals : null,
+          )
+        : visuals;
+    final mergedSounds = merge
+        ? _merged(
+            sounds,
+            withTransforms,
+            soundStarts,
+            keptSounds?.length == sounds.length ? keptSounds : null,
+          )
+        : sounds;
+    return PlaybackPlan._(
+      mergedVisuals,
+      [for (final item in mergedSounds) ?_withinVideo(item, videoEndUs)],
+      merge
+          ? visuals.indexed.map((e) => visualStarts.contains(e.$1)).toList()
+          : null,
+      merge
+          ? sounds.indexed.map((e) => soundStarts.contains(e.$1)).toList()
+          : null,
+    );
   }
 
+  /// For each item before joining, whether it starts an item of the plan.
+  final List<bool>? _visualStarts;
+  final List<bool>? _soundStarts;
+
   /// [items] with each one that [PlaybackItem.canMergeWith] the previous
-  /// joined into it.
+  /// joined into it, except where [kept] says the item starts one. Adds to
+  /// [starts] the index of each item that starts a joined one.
   static List<T> _merged<T extends PlaybackItem>(
     List<T> items,
     bool withTransforms,
+    Set<int> starts,
+    List<bool>? kept,
   ) {
     final merged = <T>[];
-    for (final item in items) {
+    for (final (index, item) in items.indexed) {
       final last = merged.isEmpty ? null : merged.last;
       if (last != null &&
+          !(kept?[index] ?? false) &&
           last.canMergeWith(item, withTransforms: withTransforms)) {
         merged.last = last.cutAt(
           item.endUs,
           fadeOutUs: item.fades.outUs,
           rampOutUs: item.speed.rampOutUs,
           rampOutSpeed: item.speed.rampOutSpeed,
+          rampOutFadeUs: item.speed.rampOutFadeUs,
           endSpans: item is VisualPlaybackItem
               ? item.spans
               : TransitionSpans.none,
         ) as T;
       } else {
+        starts.add(index);
         merged.add(item);
       }
     }
@@ -124,15 +178,11 @@ class PlaybackPlan {
   );
 
   /// Whether both plans play the same ranges, whatever their volumes,
-  /// filters, adjustments and clip fades: then those can be applied without loading the
-  /// player again. The fades of audios are part of their range.
+  /// filters, adjustments and clip fades (of videos and audios): then those
+  /// can be applied without loading the player again.
   bool sameRangesAs(PlaybackPlan other) =>
       _sameLists(items, other.items, _sameRange) &&
-      _sameLists(
-        audioItems,
-        other.audioItems,
-        (a, b) => _sameRange(a, b) && a.fades == b.fades,
-      );
+      _sameLists(audioItems, other.audioItems, _sameRange);
 
   /// Whether both plans agree on [aspect], item by item.
   bool sameAspect(LiveAspect aspect, PlaybackPlan other) => switch (aspect) {
@@ -146,11 +196,13 @@ class PlaybackPlan {
       other.items,
       (a, b) => a.adjust == b.adjust,
     ),
-    LiveAspect.fades => _sameLists(
-      items,
-      other.items,
-      (a, b) => a.fades == b.fades,
-    ),
+    LiveAspect.fades =>
+      _sameLists(items, other.items, (a, b) => a.fades == b.fades) &&
+          _sameLists(
+            audioItems,
+            other.audioItems,
+            (a, b) => a.fades == b.fades,
+          ),
     LiveAspect.spans => _sameLists(
       items,
       other.items,

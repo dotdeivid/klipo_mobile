@@ -239,13 +239,22 @@ class _TimelineViewState extends ConsumerState<TimelineView>
         listEquals(_layoutRows, rows)) {
       return cached;
     }
-    final layout = TimelineLayout(
-      project: project,
-      rows: rows,
-      pxPerSecond: pxPerSecond,
-      tileExtentPx: TimelineMetrics.stripHeight,
-      trim: trim,
-    );
+    // A pinch frame already built this layout for the gestures: reuse it.
+    final onScreen = cached == null ? null : _scroll.layout;
+    final layout =
+        onScreen != null &&
+            identical(onScreen.project, project) &&
+            identical(onScreen.trim, trim) &&
+            onScreen.pxPerSecond == pxPerSecond &&
+            listEquals(onScreen.rows, rows)
+        ? onScreen
+        : TimelineLayout(
+            project: project,
+            rows: rows,
+            pxPerSecond: pxPerSecond,
+            tileExtentPx: TimelineMetrics.stripHeight,
+            trim: trim,
+          );
     _cachedLayout = layout;
     _layoutProject = project;
     _layoutTrim = trim;

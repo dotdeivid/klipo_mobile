@@ -6,9 +6,12 @@ import '../../../core/cache/cache_providers.dart';
 import '../../../core/cache/cache_scope.dart';
 import '../../../core/features/ui/feature_registry.dart';
 import '../../../core/features/ui/overlay_kind.dart';
+import '../../../overlays/overlay_motion_draft.dart';
+import '../../../overlays/overlay_motion_view.dart';
 import '../../application/editor_controller.dart';
 import '../../application/overlay_geometry.dart';
 import '../../application/overlay_gesture_controller.dart';
+import '../../application/overlay_text_layout.dart';
 import '../../application/playback_controller.dart';
 import '../../application/text_draft_controller.dart';
 import '../../domain/clip.dart';
@@ -43,13 +46,17 @@ class OverlayLayer extends ConsumerWidget {
     final audios = ref.watch(editorProvider.select((s) => s.project.audios));
     final gesture = ref.watch(overlayGestureProvider);
     final draft = ref.watch(textDraftProvider);
+    final motionDraft = ref.watch(overlayMotionDraftProvider);
     final kinds = ref.watch(featureRegistryProvider).overlayKinds;
     final caches = ref.watch(cacheScopeProvider);
     final shown = [
       for (final overlay in overlaysAt(overlays, positionUs))
-        overlay.id == draft?.overlayId
-            ? overlay.copyWith(content: draft!.content)
-            : overlay,
+        overlay.copyWith(
+          content: overlay.id == draft?.overlayId ? draft!.content : null,
+          motion: overlay.id == motionDraft?.overlayId
+              ? motionDraft!.motion
+              : null,
+        ),
       // A new text shows centered, as it will be added, while it is styled.
       if (draft != null &&
           draft.overlayId == null &&
@@ -158,12 +165,32 @@ class _OverlayView extends StatelessWidget {
       audios: audios,
       caches: caches,
     );
+    final content = overlay.content;
     final Widget child = switch (kind) {
       null => const SizedBox.shrink(),
-      // Only content that follows the playback position rebuilds with it.
-      OverlayKind(followsPlayback: true) => Consumer(
-        builder: (context, ref, _) =>
-            preview(ref.watch(playbackPositionProvider)),
+      // Only content that follows the playback position, or that enters or
+      // leaves with an effect, rebuilds with it.
+      _ when kind.followsPlayback || !overlay.motion.isNone => Consumer(
+        builder: (context, ref, _) {
+          final positionUs = ref.watch(playbackPositionProvider);
+          if (overlay.motion.isNone) return preview(positionUs);
+          return OverlayMotionView(
+            motion: overlay.motion,
+            durationUs: overlay.durationUs.us,
+            elapsedUs: (positionUs - overlay.startUs).us,
+            size: box.size,
+            letters: content is domain.TextContent
+                ? OverlayTextLayouts.of(caches)
+                      .layout(
+                        content,
+                        content.sizeFraction * canvas.height * at.scale,
+                      )
+                      .letterRects
+                : const [],
+            piece: (context) =>
+                preview(kind.followsPlayback ? positionUs : TimelineUs.zero),
+          );
+        },
       ),
       _ => preview(TimelineUs.zero),
     };

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'media_time.dart';
 import 'speed_curve.dart';
 
@@ -5,12 +7,13 @@ import 'speed_curve.dart';
 const minClipSpeed = 0.25;
 const maxClipSpeed = 4.0;
 
-/// How fast a clip plays: its general speed ([base]) and the ramps at its
-/// start and end, in timeline time (see [SpeedCurve]); a ramp length of 0
-/// means no ramp. The ramp in goes from [rampInStartSpeed] (1x, unless the
-/// clip is the second part of a split inside a ramp) to [rampInSpeed], and
-/// the ramp out from the body speed to [rampOutSpeed]. The ramp in's speed
-/// takes priority over [base] for the body of the clip.
+/// How fast a clip plays: its general speed ([base]) and the speed effects at
+/// its start and end, in timeline time (see [SpeedCurve]). The clip always
+/// plays at [base] except during an effect: the ramp in starts at
+/// [rampInSpeed], holds it for [rampInUs] and then goes back to [base] over
+/// [rampInFadeUs]; the ramp out goes from [base] to [rampOutSpeed] over
+/// [rampOutFadeUs] and holds it for the last [rampOutUs]. A hold of 0 means
+/// no ramp (the transition then defaults to none too).
 ///
 /// Immutable; the curve of a range of the source comes from [curveFor].
 class ClipSpeed {
@@ -18,26 +21,37 @@ class ClipSpeed {
     this.base = 1,
     this.rampInUs = 0,
     this.rampInSpeed = 1,
-    this.rampInStartSpeed = 1,
+    int? rampInFadeUs,
     this.rampOutUs = 0,
     this.rampOutSpeed = 1,
-  });
+    int? rampOutFadeUs,
+  }) : rampInFadeUs = rampInFadeUs ?? (rampInUs > 0 ? speedFadeUs : 0),
+       rampOutFadeUs = rampOutFadeUs ?? (rampOutUs > 0 ? speedFadeUs : 0);
 
   /// Plain 1x, no ramps.
   static const none = ClipSpeed();
 
   /// The clip's general speed.
   final double base;
+
+  /// Ramp in: seconds held at [rampInSpeed], then seconds to go back to
+  /// [base].
   final int rampInUs;
   final double rampInSpeed;
-  final double rampInStartSpeed;
+  final int rampInFadeUs;
+
+  /// Ramp out: seconds to go from [base] to [rampOutSpeed], then seconds
+  /// held at it.
   final int rampOutUs;
   final double rampOutSpeed;
+  final int rampOutFadeUs;
 
-  bool get hasRamps => rampInUs > 0 || rampOutUs > 0;
+  bool get hasRampIn => rampInUs > 0 || rampInFadeUs > 0;
+  bool get hasRampOut => rampOutUs > 0 || rampOutFadeUs > 0;
+  bool get hasRamps => hasRampIn || hasRampOut;
 
-  /// Speed of the middle of the clip.
-  double get bodySpeed => rampInUs > 0 ? rampInSpeed : base;
+  /// Speed of the middle of the clip: the general one.
+  double get bodySpeed => base;
 
   /// Whether every speed and length is in range.
   bool get isInRange =>
@@ -45,76 +59,144 @@ class ClipSpeed {
       base <= maxClipSpeed &&
       rampInUs >= 0 &&
       rampOutUs >= 0 &&
+      rampInFadeUs >= 0 &&
+      rampOutFadeUs >= 0 &&
       _inRange(rampInSpeed) &&
-      _inRange(rampInStartSpeed) &&
       _inRange(rampOutSpeed);
 
   static bool _inRange(double speed) =>
       speed >= minClipSpeed && speed <= maxClipSpeed;
 
-  /// Whether the ramps use no more than a range of [sourceSpanUs] of source
-  /// (one microsecond of rounding allowed).
-  bool fitsIn(SourceUs sourceSpan) =>
-      SpeedCurve.rampsSourceUs(
+  double get _usedSourceUs =>
+      SpeedCurve.rampSourceUs(
         speed: base,
-        inUs: rampInUs,
-        inSpeed: rampInSpeed,
-        inStartSpeed: rampInStartSpeed,
-        outUs: rampOutUs,
-        outSpeed: rampOutSpeed,
-      ) <=
-      sourceSpan.us + 1;
+        holdUs: rampInUs,
+        holdSpeed: rampInSpeed,
+        fadeUs: rampInFadeUs,
+      ) +
+      SpeedCurve.rampSourceUs(
+        speed: base,
+        holdUs: rampOutUs,
+        holdSpeed: rampOutSpeed,
+        fadeUs: rampOutFadeUs,
+      );
 
-  /// The speed curve of a range of [sourceSpanUs] of the source.
+  /// Whether the ramps use no more than a range of [sourceSpan] of source
+  /// (one microsecond of rounding allowed).
+  bool fitsIn(SourceUs sourceSpan) => _usedSourceUs <= sourceSpan.us + 1;
+
+  /// The speed curve of a range of [sourceSpan] of the source.
   SpeedCurve curveFor(SourceUs sourceSpan) => SpeedCurve(
     sourceSpan: sourceSpan,
     speed: base,
     rampInUs: rampInUs,
     rampInSpeed: rampInSpeed,
-    rampInStartSpeed: rampInStartSpeed,
+    rampInFadeUs: rampInFadeUs,
     rampOutUs: rampOutUs,
     rampOutSpeed: rampOutSpeed,
+    rampOutFadeUs: rampOutFadeUs,
   );
 
-  /// The same speed with ramps shortened in the same proportion until they
-  /// fit in [sourceSpanUs]; a ramp that is off keeps no speed.
+  /// The same speed with the ramps shortened until they fit in [sourceSpan]:
+  /// the transitions first, then the holds; a ramp that is off keeps no
+  /// speed.
   ClipSpeed fitTo(SourceUs sourceSpan) {
-    final (rampIn, rampOut) = SpeedCurve.clampRamps(
+    final (holdIn, fadeIn, holdOut, fadeOut) = SpeedCurve.fitRamps(
       sourceSpan: sourceSpan,
       speed: base,
       inUs: rampInUs,
       inSpeed: rampInSpeed,
-      inStartSpeed: rampInStartSpeed,
+      inFadeUs: rampInFadeUs,
       outUs: rampOutUs,
       outSpeed: rampOutSpeed,
+      outFadeUs: rampOutFadeUs,
     );
+    final inOn = holdIn > 0 || fadeIn > 0;
+    final outOn = holdOut > 0 || fadeOut > 0;
     return ClipSpeed(
       base: base,
-      rampInUs: rampIn,
-      rampInSpeed: rampIn > 0 ? rampInSpeed : 1,
-      rampInStartSpeed: rampIn > 0 ? rampInStartSpeed : 1,
-      rampOutUs: rampOut,
-      rampOutSpeed: rampOut > 0 ? rampOutSpeed : 1,
+      rampInUs: holdIn,
+      rampInSpeed: inOn ? rampInSpeed : 1,
+      rampInFadeUs: fadeIn,
+      rampOutUs: holdOut,
+      rampOutSpeed: outOn ? rampOutSpeed : 1,
+      rampOutFadeUs: fadeOut,
     );
   }
 
-  /// The speed of what is left of a range of [sourceSpanUs] once its first
-  /// [offsetUs] of timeline are cut off: it goes on from the speed the cut
-  /// falls on. A cut inside the ramp in leaves the rest of the ramp, started
-  /// at that speed, so the remaining length does not change.
+  /// The speed of what is left of a range of [sourceSpan] once its first
+  /// [offset] of timeline are cut off: it goes on from the speed the cut
+  /// falls on. A cut inside the ramp in's hold leaves the rest of the hold
+  /// and the whole transition; one inside the transition leaves the rest of
+  /// it, from the speed of the cut. A cut inside the ramp out leaves the
+  /// rest of it, starting its transition at the speed of the cut.
   ClipSpeed tailFrom(TimelineUs offset, SourceUs sourceSpan) {
     final offsetUs = offset.us;
     final curve = curveFor(sourceSpan);
     final cutSpeed = curve.speedAt(offsetUs);
-    final inRampIn = curve.rampInUs > 0 && offsetUs < curve.rampInUs;
-    final inRampOut =
-        curve.rampOutUs > 0 && offsetUs > curve.duration.us - curve.rampOutUs;
-    return copyWith(
-      base: inRampOut ? cutSpeed : curve.bodySpeed,
-      rampInUs: inRampIn ? curve.rampInUs - offsetUs : 0,
-      rampInSpeed: curve.rampInSpeed,
-      rampInStartSpeed: inRampIn ? cutSpeed : 1,
-      rampOutUs: inRampOut ? curve.duration.us - offsetUs : curve.rampOutUs,
+    final totalUs = curve.duration.us;
+    final inEndUs = rampInUs + rampInFadeUs;
+    final outStartUs = totalUs - rampOutUs - rampOutFadeUs;
+    final inRampIn = hasRampIn && offsetUs < inEndUs;
+    final inRampOut = hasRampOut && offsetUs > outStartUs;
+    final inHold = inRampIn && offsetUs < rampInUs;
+    final inOutHold = inRampOut && offsetUs >= totalUs - rampOutUs;
+    return ClipSpeed(
+      base: inRampOut ? cutSpeed : base,
+      rampInUs: inHold ? rampInUs - offsetUs : 0,
+      rampInSpeed: inHold
+          ? rampInSpeed
+          : inRampIn
+          ? cutSpeed
+          : 1,
+      rampInFadeUs: inRampIn ? (inHold ? rampInFadeUs : inEndUs - offsetUs) : 0,
+      rampOutUs: inRampOut
+          ? math.min(rampOutUs, totalUs - offsetUs)
+          : rampOutUs,
+      rampOutSpeed: rampOutSpeed,
+      rampOutFadeUs: inRampOut
+          ? (inOutHold ? 0 : totalUs - rampOutUs - offsetUs)
+          : rampOutFadeUs,
+    );
+  }
+
+  /// The speed of what is left of a range once everything from [offset] of
+  /// timeline on is cut off: the ramp in stays (a cut inside its transition
+  /// ends it at the speed of the cut), a cut inside the ramp out keeps its
+  /// start, ending at the speed of the cut, and one before it drops it.
+  ClipSpeed headTo(TimelineUs offset, SourceUs sourceSpan) {
+    final offsetUs = offset.us;
+    final curve = curveFor(sourceSpan);
+    final cutSpeed = curve.speedAt(offsetUs);
+    final totalUs = curve.duration.us;
+    final inEndUs = rampInUs + rampInFadeUs;
+    final outStartUs = totalUs - rampOutUs - rampOutFadeUs;
+    final inRampIn = hasRampIn && offsetUs < inEndUs;
+    final inRampOut = hasRampOut && offsetUs > outStartUs;
+    final inHold = inRampIn && offsetUs < rampInUs;
+    final outHoldStartUs = totalUs - rampOutUs;
+    final inOutHold = inRampOut && offsetUs >= outHoldStartUs;
+    return ClipSpeed(
+      // A cut inside the ramp in's transition ends it at the speed there.
+      base: inRampIn && !inHold ? cutSpeed : base,
+      rampInUs: inHold ? offsetUs : rampInUs,
+      rampInSpeed: rampInSpeed,
+      rampInFadeUs: inHold
+          ? 0
+          : inRampIn
+          ? offsetUs - rampInUs
+          : rampInFadeUs,
+      rampOutUs: inOutHold ? offsetUs - outHoldStartUs : 0,
+      rampOutSpeed: !inRampOut
+          ? 1
+          : inOutHold
+          ? rampOutSpeed
+          : cutSpeed,
+      rampOutFadeUs: !inRampOut
+          ? 0
+          : inOutHold
+          ? rampOutFadeUs
+          : offsetUs - outStartUs,
     );
   }
 
@@ -122,17 +204,39 @@ class ClipSpeed {
     double? base,
     int? rampInUs,
     double? rampInSpeed,
-    double? rampInStartSpeed,
+    int? rampInFadeUs,
     int? rampOutUs,
     double? rampOutSpeed,
+    int? rampOutFadeUs,
   }) => ClipSpeed(
     base: base ?? this.base,
     rampInUs: rampInUs ?? this.rampInUs,
     rampInSpeed: rampInSpeed ?? this.rampInSpeed,
-    rampInStartSpeed: rampInStartSpeed ?? this.rampInStartSpeed,
+    rampInFadeUs: _fadeFor(
+      rampInUs,
+      rampInFadeUs,
+      this.rampInUs,
+      this.rampInFadeUs,
+    ),
     rampOutUs: rampOutUs ?? this.rampOutUs,
     rampOutSpeed: rampOutSpeed ?? this.rampOutSpeed,
+    rampOutFadeUs: _fadeFor(
+      rampOutUs,
+      rampOutFadeUs,
+      this.rampOutUs,
+      this.rampOutFadeUs,
+    ),
   );
+
+  /// The transition of a ramp whose hold changes to [hold] (when given): the
+  /// one asked for, the current one while the hold stays, none when the ramp
+  /// goes off, the default one when it turns on.
+  static int _fadeFor(int? hold, int? fade, int currentHold, int currentFade) {
+    if (fade != null) return fade;
+    if (hold == null || hold == currentHold) return currentFade;
+    if (hold <= 0) return 0;
+    return currentHold > 0 || currentFade > 0 ? currentFade : speedFadeUs;
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -140,17 +244,19 @@ class ClipSpeed {
       other.base == base &&
       other.rampInUs == rampInUs &&
       other.rampInSpeed == rampInSpeed &&
-      other.rampInStartSpeed == rampInStartSpeed &&
+      other.rampInFadeUs == rampInFadeUs &&
       other.rampOutUs == rampOutUs &&
-      other.rampOutSpeed == rampOutSpeed;
+      other.rampOutSpeed == rampOutSpeed &&
+      other.rampOutFadeUs == rampOutFadeUs;
 
   @override
   int get hashCode => Object.hash(
     base,
     rampInUs,
     rampInSpeed,
-    rampInStartSpeed,
+    rampInFadeUs,
     rampOutUs,
     rampOutSpeed,
+    rampOutFadeUs,
   );
 }

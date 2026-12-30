@@ -45,8 +45,9 @@ Future<String> renderLyricsPiecePng(
   final content = layout.content;
   final key = stableHash(
     '${content.lrc}|${content.style.name}|${content.font.name}|'
-    '${content.sizeFraction}|${content.color}|${content.songOffsetUs}|'
-    '${content.audioId}|$fontSize',
+    '${content.weight.name}|${content.sizeFraction}|${content.color}|'
+    '${content.background}|${content.songOffsetUs}|${content.audioId}|'
+    '$fontSize',
   );
   final name = switch (piece) {
     LyricsPiece.waiting => 'waiting',

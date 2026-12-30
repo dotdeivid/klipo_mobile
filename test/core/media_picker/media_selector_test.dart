@@ -8,7 +8,7 @@ import 'package:klipo_mobile/core/media_picker/media_access.dart';
 import 'package:klipo_mobile/core/media_picker/media_selector.dart';
 import 'package:klipo_mobile/core/media_picker/media_selector_provider.dart';
 import 'package:klipo_mobile/engine/engine_providers.dart';
-import 'package:klipo_mobile/settings/application/theme_mode_controller.dart';
+import 'package:klipo_mobile/settings/application/settings_store_provider.dart';
 import 'package:klipo_mobile/settings/data/settings_store.dart';
 
 class _FakeSystemPicker implements MediaPickerPort {

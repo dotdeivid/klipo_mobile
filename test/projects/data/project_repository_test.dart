@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:klipo_mobile/editor/domain/speed_curve.dart';
 import 'package:klipo_mobile/editor/domain/canvas_format.dart';
 import 'package:klipo_mobile/editor/domain/clip.dart';
 import 'package:klipo_mobile/editor/domain/clip_transform.dart';
@@ -42,7 +43,7 @@ void main() {
             .setSpeed('b', 1.5)
             .setSpeedRamps(
               'b',
-              inUs: 1500000,
+              inUs: 1000000,
               inSpeed: 2,
               outUs: 500000,
               outSpeed: 0.5,
@@ -143,7 +144,7 @@ void main() {
     );
     expect(
       (restored.clips[1].speed.rampInUs, restored.clips[1].speed.rampOutSpeed),
-      (1500000, 0.5),
+      (1000000, 0.5),
       reason: 'version 7 speed ramps',
     );
     expect(
@@ -172,7 +173,8 @@ void main() {
       reason: 'version 1 files open with the original sound and no audios',
     );
 
-    // Version 8 saves the speed a ramp in starts from; version 7 had none.
+    // Speed ramps save their hold and transition; files without a transition
+    // (version 7, 8) read the default one.
     final resumed = VisualClip(
       id: 'r',
       sourceUri: 'u',
@@ -182,7 +184,7 @@ void main() {
       speed: const ClipSpeed(
         rampInUs: 1000000,
         rampInSpeed: 2,
-        rampInStartSpeed: 1.5,
+        rampInFadeUs: 400000,
       ),
     );
     final encoded = ProjectCodec.encode(
@@ -194,18 +196,18 @@ void main() {
     );
     expect(encoded['version'], ProjectCodec.version);
     expect(
-      ProjectCodec.decode(encoded).project.clips.single.speed.rampInStartSpeed,
-      1.5,
+      ProjectCodec.decode(encoded).project.clips.single.speed.rampInFadeUs,
+      400000,
     );
     final v7Clip = Map.of(
       (encoded['clips'] as List).single as Map<String, Object?>,
-    )..remove('speedRampInStartSpeed');
+    )..remove('speedRampInFadeUs');
     final v7 = ProjectCodec.decode({
       ...encoded,
       'version': 7,
       'clips': [v7Clip],
     });
-    expect(v7.project.clips.single.speed.rampInStartSpeed, 1);
+    expect(v7.project.clips.single.speed.rampInFadeUs, speedFadeUs);
 
     // Every kind of clip round-trips and keeps the file's shape: an audio also
     // writes the visual keys older versions require, a clip writes no audio

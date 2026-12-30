@@ -132,6 +132,8 @@ internal class ContainerInfo(
         /** The track's declared bitrate; 0 when unknown. */
         val bitrate: Int,
         val frameRate: Float,
+        /** Whether the track is HDR (PQ or HLG transfer). */
+        val isHdr: Boolean = false,
     )
 
     /** The file's overall bitrate, worked out the first time it is needed (it opens the file again). */
@@ -204,6 +206,9 @@ internal class MediaProber(private val context: Context) {
         )
     }
 
+    /** Whether [uri] has an HDR video track; false for pictures and for anything that cannot be read. */
+    fun isHdr(uri: String): Boolean = runCatching { container(uri).video?.isHdr == true }.getOrDefault(false)
+
     private fun container(uri: String): ContainerInfo {
         containers.get(context, uri)?.let { return it }
         return readContainer(uri).also { containers.put(context, uri, it) }
@@ -251,6 +256,9 @@ internal class MediaProber(private val context: Context) {
             rotationDegrees = ((rotation % 360) + 360) % 360,
             bitrate = if (format.containsKey(MediaFormat.KEY_BIT_RATE)) format.getInteger(MediaFormat.KEY_BIT_RATE) else 0,
             frameRate = frameRateOf(format),
+            isHdr = isHdrTransfer(
+                if (format.containsKey(MediaFormat.KEY_COLOR_TRANSFER)) format.getInteger(MediaFormat.KEY_COLOR_TRANSFER) else null,
+            ),
         )
     }
 
@@ -332,3 +340,7 @@ internal class MediaProber(private val context: Context) {
         const val TAG = "MediaProber"
     }
 }
+
+/** Whether a track's color transfer ([MediaFormat.KEY_COLOR_TRANSFER]) is PQ or HLG. */
+internal fun isHdrTransfer(transfer: Int?): Boolean =
+    transfer == MediaFormat.COLOR_TRANSFER_ST2084 || transfer == MediaFormat.COLOR_TRANSFER_HLG

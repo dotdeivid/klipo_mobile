@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/features/ui/feature_registry.dart';
 import '../../../core/features/ui/klipo_feature.dart';
+import '../../application/editor_controller.dart';
 
 /// The state of the side layout's panel navigator: its [navigatorKey] (it
 /// has a state only while that layout is on screen) and whether a tool panel
@@ -14,6 +17,13 @@ class EditorPanelController {
   final open = ValueNotifier<bool>(false);
 
   bool _disposed = false;
+
+  /// The content of the open panel route, swapped in place when another
+  /// panel opens over it; null while no panel route is up.
+  _PanelContent? _content;
+
+  /// Which tool and selection the next panel comes from (see [pressTool]).
+  Object? _nextId;
 
   /// Late notifications, after [dispose], no longer touch [open].
   void setOpen(bool value) {
@@ -65,16 +75,23 @@ class _PanelObserver extends NavigatorObserver {
 
 /// Opens a tool panel and returns what it pops with, like
 /// [showModalBottomSheet]. In the side layout it opens in the space above the
-/// timeline (replacing any panel already open); otherwise as a bottom sheet.
+/// timeline; a panel already open gets the new content in place, with no
+/// closing and reopening animation (the old one returns null). Otherwise it
+/// opens as a bottom sheet.
+///
+/// [id] names what the panel shows (by default, the tool and selection
+/// [pressTool] opened it from): opening the panel already open does nothing
+/// and returns null, so it keeps its state.
 Future<T?> showEditorPanel<T>(
   BuildContext context, {
   required WidgetBuilder builder,
   bool isScrollControlled = false,
+  Object? id,
 }) {
-  final navigator = ProviderScope.containerOf(context)
-      .read(editorPanelProvider)
-      .navigatorKey
-      .currentState;
+  final panel = ProviderScope.containerOf(context).read(editorPanelProvider);
+  final panelId = id ?? panel._nextId;
+  panel._nextId = null;
+  final navigator = panel.navigatorKey.currentState;
   if (navigator == null) {
     return showModalBottomSheet<T>(
       context: context,
@@ -83,16 +100,85 @@ Future<T?> showEditorPanel<T>(
       builder: builder,
     );
   }
+  final open = panel._content;
+  if (open != null && navigator.canPop()) {
+    if (panelId != null && panelId == open.id) return Future.value();
+    return open.swap<T>(builder, panelId);
+  }
   navigator.popUntil((route) => route.isFirst);
-  return navigator.push<T>(
-    PageRouteBuilder<T>(
-      transitionDuration: const Duration(milliseconds: 150),
-      reverseTransitionDuration: const Duration(milliseconds: 100),
-      pageBuilder: (context, _, _) => _PanelFrame(builder: builder),
-      transitionsBuilder: (context, animation, _, child) =>
-          FadeTransition(opacity: animation, child: child),
-    ),
-  );
+  final content = _PanelContent(builder);
+  panel._content = content;
+  final result = content.swap<T>(builder, panelId);
+  navigator
+      .push<Object?>(
+        PageRouteBuilder<Object?>(
+          transitionDuration: const Duration(milliseconds: 150),
+          reverseTransitionDuration: const Duration(milliseconds: 100),
+          pageBuilder: (context, _, _) => _PanelFrame(content: content),
+          transitionsBuilder: (context, animation, _, child) =>
+              FadeTransition(opacity: animation, child: child),
+        ),
+      )
+      .then((value) {
+        if (identical(panel._content, content)) panel._content = null;
+        content.finish(value);
+      });
+  return result;
+}
+
+/// What the open panel route shows: the builder of the latest panel, with a
+/// fresh key so it starts with its own state, and the completer its caller
+/// waits on.
+class _PanelContent extends ChangeNotifier {
+  _PanelContent(this._builder);
+
+  WidgetBuilder _builder;
+  int _generation = 0;
+
+  /// What the current panel shows, when known.
+  Object? id;
+  void Function(Object?)? _complete;
+
+  WidgetBuilder get builder => _builder;
+  Key get key => ValueKey(_generation);
+
+  /// Shows [builder] (showing [id]) instead of the current panel, whose
+  /// caller gets null.
+  Future<T?> swap<T>(WidgetBuilder builder, Object? id) {
+    this.id = id;
+    _complete?.call(null);
+    final completer = Completer<T?>();
+    _complete = (value) => completer.complete(value is T ? value : null);
+    _builder = builder;
+    _generation++;
+    notifyListeners();
+    return completer.future;
+  }
+
+  /// The route closed with [value]: the current panel's result.
+  void finish(Object? value) {
+    _complete?.call(value);
+    _complete = null;
+  }
+}
+
+/// Runs [tool] for [selection], so a panel it opens at once knows where it
+/// comes from: pressing the same tool again on the same selection keeps that
+/// panel as it is (see [showEditorPanel]).
+void pressTool(
+  BuildContext context,
+  WidgetRef ref,
+  EditorTool tool,
+  EditorToolContext selection,
+) {
+  final panel = ref.read(editorPanelProvider);
+  panel._nextId = (tool.id, ref.read(editorProvider).selectedClipId);
+  try {
+    tool.onPressed(context, ref, selection);
+  } finally {
+    // A tool that opens no panel, or one later, leaves no stale name.
+    panel._nextId = null;
+  }
 }
 
 /// Space above the timeline in the side layout: the shortcuts, or the open
@@ -150,9 +236,9 @@ class _EditorSidePanelState extends ConsumerState<EditorSidePanel> {
 }
 
 class _PanelFrame extends StatelessWidget {
-  const _PanelFrame({required this.builder});
+  const _PanelFrame({required this.content});
 
-  final WidgetBuilder builder;
+  final _PanelContent content;
 
   @override
   Widget build(BuildContext context) {
@@ -168,7 +254,15 @@ class _PanelFrame extends StatelessWidget {
               onPressed: () => Navigator.of(context).maybePop(),
             ),
           ),
-          Expanded(child: SingleChildScrollView(child: builder(context))),
+          Expanded(
+            child: ListenableBuilder(
+              listenable: content,
+              builder: (context, _) => SingleChildScrollView(
+                key: content.key,
+                child: Builder(builder: content.builder),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -207,7 +301,7 @@ class _Shortcuts extends ConsumerWidget {
               shape: shape,
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                onTap: () => tool.onPressed(context, ref, _idleContext),
+                onTap: () => pressTool(context, ref, tool, _idleContext),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Row(

@@ -1,20 +1,10 @@
 import 'dart:developer' as developer;
-import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../engine/engine_providers.dart';
-import '../data/settings_store.dart';
-
-final settingsStoreProvider = Provider<SettingsStore>((ref) {
-  final storage = ref.watch(projectStorageProvider);
-  // Next to the projects directory, in the app's private files.
-  return SettingsStore(() async {
-    final projects = Directory(await storage.projectsDirectory());
-    return File('${projects.parent.path}/settings.json');
-  });
-});
+import 'settings_store_provider.dart';
 
 /// Light or dark theme, chosen by the user and remembered.
 class ThemeModeController extends Notifier<ThemeMode> {

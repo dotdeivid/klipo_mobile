@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../engine/native_media_access.dart';
-import '../../settings/application/theme_mode_controller.dart';
+import '../../settings/application/settings_store_provider.dart';
 
 /// How much of the device's photos and videos the app may read.
 enum MediaAccess { full, partial, denied }

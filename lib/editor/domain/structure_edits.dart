@@ -139,6 +139,7 @@ extension StructureEdits on Project {
           transform: old.transform,
           volume: old.volume,
           fades: old.fades,
+          zoom: old.zoom,
           filter: old.filter,
           adjust: old.adjust,
         );
@@ -222,11 +223,8 @@ Clip _relinkedRange(Clip old, Clip source) {
   return source.copyWith(
     startUs: startUs,
     endUs: startUs + wanted,
-    speed: old.speed.copyWith(
-      base: speed,
-      rampInUs: speed == old.speed.base ? old.speed.rampInUs : 0,
-      rampOutUs: speed == old.speed.base ? old.speed.rampOutUs : 0,
-    ),
+    // Another speed (a still image) drops the ramps, fades included.
+    speed: speed == old.speed.base ? old.speed : ClipSpeed(base: speed),
   );
 }
 

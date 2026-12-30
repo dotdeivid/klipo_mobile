@@ -99,6 +99,7 @@ extension ClipTrimEdits on Project {
           clearTransition: true,
           fades: cut.firstFades,
           speed: cut.firstSpeed,
+          zoom: clip.zoom.startOnly,
         ),
         clip.copyWith(
           id: newId(),
@@ -106,6 +107,7 @@ extension ClipTrimEdits on Project {
           limitStartUs: clip.isImage ? null : cut.cutUs,
           fades: cut.secondFades,
           speed: cut.secondSpeed,
+          zoom: clip.zoom.endOnly,
         ),
         ...clips.skip(location.clipIndex + 1),
       ],
@@ -168,7 +170,6 @@ typedef _Cut = ({
 /// [ProjectEdits.splitAt]).
 _Cut? _cutOf(Clip clip, ClipLocation location) {
   final offset = location.offsetUs;
-  final offsetUs = offset.us;
   var cutUs = clip.startUs + clip.sourceOffset(offset);
   if (offset < minClipTimeline ||
       clip.durationUs - offset < minClipTimeline ||
@@ -177,20 +178,9 @@ _Cut? _cutOf(Clip clip, ClipLocation location) {
     return null;
   }
   // Both parts follow the clip's speed curve: the first ends at the speed
-  // the cut falls on, the second goes on from it. A cut inside the ramp in
-  // leaves the rest of the ramp to the second part, which starts it at the
-  // speed of the cut, so the total length does not change.
-  final curve = clip.curve;
-  final cutSpeed = curve.speedAt(offsetUs);
-  final inRampIn = curve.rampInUs > 0 && offsetUs < curve.rampInUs;
-  final outStartUs = clip.durationUs.us - curve.rampOutUs;
-  final inRampOut = curve.rampOutUs > 0 && offsetUs > outStartUs;
-  final firstSpeed = clip.speed.copyWith(
-    rampInUs: inRampIn ? offsetUs : curve.rampInUs,
-    rampInSpeed: inRampIn ? cutSpeed : curve.rampInSpeed,
-    rampOutUs: inRampOut ? offsetUs - outStartUs : 0,
-    rampOutSpeed: inRampOut ? cutSpeed : 1,
-  );
+  // the cut falls on, the second goes on from it, so the total length does
+  // not change (see ClipSpeed.headTo and ClipSpeed.tailFrom).
+  final firstSpeed = clip.speed.headTo(offset, clip.endUs - clip.startUs);
   final secondSpeed = clip.speed.tailFrom(offset, clip.endUs - clip.startUs);
   // Each part's duration is rounded on its own, so the halves may not add up
   // to the clip's. Move the cut a few source microseconds (imperceptible) to

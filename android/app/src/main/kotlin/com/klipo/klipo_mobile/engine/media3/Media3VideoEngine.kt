@@ -75,7 +75,7 @@ class Media3VideoEngine internal constructor(context: Context, private val filte
         withContext(levelsDispatcher) { audioLevels.read(uri, stepUs) }
 
     override fun createPreview(surface: PreviewSurface, listener: PreviewListener): VideoPreview =
-        Media3Preview(appContext, filterLuts, surface, listener)
+        Media3Preview(appContext, filterLuts, surface, listener, isHdr = prober::isHdr)
 
     override suspend fun thumbnail(
         uri: String,
@@ -159,6 +159,12 @@ class Media3VideoEngine internal constructor(context: Context, private val filte
         val overlayEffects = withContext(Dispatchers.IO) { preparedOverlaysFor(overlays).newOverlays() }
         return Media3ExportJob(appContext, filterLuts, clips, audios, frame, options, overlayEffects, sources, outputPath, listener).also { it.start() }
     }
+
+    override suspend fun startAudioExport(
+        audios: List<EngineClip>,
+        outputPath: String,
+        listener: ExportListener,
+    ): ExportJob = Media3AudioExportJob(appContext, audios, outputPath, listener).also { it.start() }
 
     /** The overlays of the running batch, decoded once; keyed by the list the batch's targets share. */
     private var batchOverlays: Pair<List<EngineOverlay>, PreparedOverlays>? = null

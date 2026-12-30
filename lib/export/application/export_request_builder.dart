@@ -10,6 +10,9 @@ import '../../core/cache/cache_scope.dart';
 import '../../core/features/contracts/feature_contracts.dart';
 import '../../core/features/contracts/overlay_export.dart';
 import '../../editor/application/playback_plan.dart';
+import '../../editor/application/thumbnail_loader.dart';
+import '../../editor/domain/audio_edits.dart';
+import '../../editor/domain/clip.dart';
 import '../../editor/domain/project.dart';
 import '../../engine/engine_providers.dart';
 import '../domain/export_options.dart';
@@ -23,7 +26,17 @@ import 'overlay_renderer.dart';
 final overlayExportersProvider = Provider<OverlayExporters>(
   (ref) => OverlayExporters([
     TextOverlayExporter(ref.watch(overlayRendererProvider)),
-    const ImageOverlayExporter(),
+    ImageOverlayExporter((uri, minShortEdgePx) {
+      final loader = ref.read(thumbnailLoaderProvider);
+      return loader
+          .load(
+            uri: uri,
+            timeUs: 0,
+            minShortEdgePx: minShortEdgePx,
+            exact: false,
+          )
+          .bytes;
+    }),
     ...ref.watch(featureOverlayExportersProvider).exporters,
   ]),
 );
@@ -158,6 +171,36 @@ class ExportRequestBuilder {
             ),
             options,
           ),
+      ],
+    );
+  }
+
+  /// Output file name of an exported audio, stamped with [now].
+  static String audioFileName(DateTime now) =>
+      'Klipo_audio_${_timestamp(now)}.m4a';
+
+  /// The request that saves only [audio], from the start of its own sound,
+  /// named [fileName]: no video, no overlays, no frame. The project's plan is
+  /// not used: it cuts the audios where the video ends.
+  ExportRequest buildAudio(AudioClip audio, String fileName) {
+    final item = AudioPlaybackItem.fromClip(
+      // Sound starts at 0 of the file, with no silence before it.
+      audioFromZero(audio).copyWith(timelineStartUs: TimelineUs.zero),
+    );
+    return ExportRequest(
+      clips: const [],
+      audios: [item],
+      overlays: const [],
+      targets: [
+        ExportTarget(
+          resolution: ExportResolution.original,
+          fileName: fileName,
+          outputWidth: 0,
+          outputHeight: 0,
+          pixelRatio: 1,
+          options: const ExportOptions(),
+          audioOnly: true,
+        ),
       ],
     );
   }

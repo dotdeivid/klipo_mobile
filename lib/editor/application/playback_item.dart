@@ -30,7 +30,7 @@ sealed class PlaybackItem {
   final ClipFades fades;
   final ClipSpeed speed;
 
-  /// Speed of the middle of the item (see [ClipSpeed.bodySpeed]).
+  /// Speed of the middle of the item (its general speed).
   double get bodySpeed => speed.bodySpeed;
 
   /// The speed curve of the whole item, which the engine receives
@@ -55,6 +55,7 @@ sealed class PlaybackItem {
     required int fadeOutUs,
     int rampOutUs = 0,
     double rampOutSpeed = 1,
+    int rampOutFadeUs = 0,
     TransitionSpans endSpans = TransitionSpans.none,
   });
 
@@ -64,9 +65,14 @@ sealed class PlaybackItem {
     int fadeOutUs,
     int rampOutUs,
     double rampOutSpeed,
+    int rampOutFadeUs,
   ) {
     final newSpeed = speed
-        .copyWith(rampOutUs: rampOutUs, rampOutSpeed: rampOutSpeed)
+        .copyWith(
+          rampOutUs: rampOutUs,
+          rampOutSpeed: rampOutSpeed,
+          rampOutFadeUs: rampOutFadeUs,
+        )
         .fitTo(endUs - startUs);
     final length = newSpeed.curveFor(endUs - startUs).duration.us;
     final fadeOut = math.min(fadeOutUs, length);
@@ -91,8 +97,8 @@ sealed class PlaybackItem {
   bool canMergeWith(PlaybackItem next, {bool withTransforms = false}) =>
       fades.outUs == 0 &&
       next.fades.inUs == 0 &&
-      speed.rampOutUs == 0 &&
-      next.speed.rampInUs == 0 &&
+      !speed.hasRampOut &&
+      !next.speed.hasRampIn &&
       sourceUri == next.sourceUri &&
       endUs == next.startUs &&
       bodySpeed == next.bodySpeed &&
@@ -209,9 +215,16 @@ class VisualPlaybackItem extends PlaybackItem {
     required int fadeOutUs,
     int rampOutUs = 0,
     double rampOutSpeed = 1,
+    int rampOutFadeUs = 0,
     TransitionSpans endSpans = TransitionSpans.none,
   }) {
-    final look = _cutLook(endUs, fadeOutUs, rampOutUs, rampOutSpeed);
+    final look = _cutLook(
+      endUs,
+      fadeOutUs,
+      rampOutUs,
+      rampOutSpeed,
+      rampOutFadeUs,
+    );
     return VisualPlaybackItem(
       sourceUri: sourceUri,
       sourceDurationUs: sourceDurationUs,
@@ -306,9 +319,16 @@ class AudioPlaybackItem extends PlaybackItem {
     required int fadeOutUs,
     int rampOutUs = 0,
     double rampOutSpeed = 1,
+    int rampOutFadeUs = 0,
     TransitionSpans endSpans = TransitionSpans.none,
   }) {
-    final look = _cutLook(endUs, fadeOutUs, rampOutUs, rampOutSpeed);
+    final look = _cutLook(
+      endUs,
+      fadeOutUs,
+      rampOutUs,
+      rampOutSpeed,
+      rampOutFadeUs,
+    );
     return AudioPlaybackItem(
       sourceUri: sourceUri,
       sourceDurationUs: sourceDurationUs,

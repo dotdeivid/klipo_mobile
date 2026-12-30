@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/editor/domain/clip_adjust.dart';
 import 'package:klipo_mobile/editor/domain/clip_transition.dart';
+import 'package:klipo_mobile/editor/domain/clip_zoom.dart';
 import 'package:klipo_mobile/projects/data/clip_adjust_codec.dart';
 import 'package:klipo_mobile/projects/data/project_codec.dart';
 
@@ -30,7 +31,7 @@ void main() {
       },
     };
     final json = <String, Object?>{
-      'version': 11,
+      'version': 15,
       'id': 'p',
       'updatedAt': '2026-01-02T03:04:05.000Z',
       'canvas': 'portrait9x16',
@@ -41,10 +42,15 @@ void main() {
           extra: {
             'fadeInUs': 500000,
             'fadeOutUs': 250000,
+            'zoomInUs': 800000,
+            'zoomInScale': 0.6,
+            'zoomOutUs': 600000,
+            'zoomOutScale': 1.4,
             'speed': 1.5,
             'speedRampInUs': 1000000,
             'speedRampInSpeed': 2.0,
-            'speedRampInStartSpeed': 1.5,
+            'speedRampInFadeUs': 400000,
+            'speedRampOutFadeUs': 300000,
             'speedRampOutUs': 800000,
             'speedRampOutSpeed': 0.5,
           },
@@ -146,14 +152,29 @@ void main() {
 
     expect(ProjectCodec.encode(ProjectCodec.decode(json)), json);
 
-    // Older versions still read (and are saved as the current one); newer ones do not.
+    // Older versions still read (and are saved as the current one); newer
+    // ones do not. Before 12 a transition counted both sides of the cut, so
+    // it reads halved and old projects play as they did.
     final old = (jsonDecode(jsonEncode(json)) as Map<String, Object?>)
       ..['version'] = 8;
-    expect(ProjectCodec.encode(ProjectCodec.decode(old)), json);
+    final resaved = jsonDecode(jsonEncode(json)) as Map<String, Object?>;
+    ((resaved['clips'] as List)[1] as Map)['transition'] = {
+      'type': 'fadeBlack',
+      'durationUs': 500000,
+    };
+    expect(ProjectCodec.encode(ProjectCodec.decode(old)), resaved);
     expect(
-      () => ProjectCodec.decode({...json, 'version': 12}),
+      () => ProjectCodec.decode({...json, 'version': 16}),
       throwsFormatException,
     );
+
+    // Zoom: keys round trip; a clip without them has no zoom.
+    final zoomed = ProjectCodec.decode(json).project.clips;
+    expect(
+      zoomed[0].zoom,
+      const ClipZoom(inUs: 800000, inScale: 0.6, outUs: 600000, outScale: 1.4),
+    );
+    expect(zoomed[1].zoom, ClipZoom.none);
 
     // Adjustments: absent is neutral; bad or out-of-range fields are cleaned.
     final decoded = ProjectCodec.decode(json).project.clips;

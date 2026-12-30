@@ -30,6 +30,7 @@ void main() {
     String? filter = 'f',
     ClipAdjust adjust = const ClipAdjust(contrast: 5),
     ClipTransition? transition = const ClipTransition.zoom(500000),
+    ClipZoom zoom = const ClipZoom(inUs: 100000, inScale: 0.6),
   }) => VisualClip(
     id: id,
     sourceUri: sourceUri,
@@ -47,6 +48,7 @@ void main() {
     filter: filter,
     adjust: adjust,
     transition: transition,
+    zoom: zoom,
   );
 
   AudioClip audio({
@@ -112,6 +114,7 @@ void main() {
           'filter': visual(filter: 'g'),
           'adjust': visual(adjust: const ClipAdjust(contrast: 6)),
           'transition': visual(transition: const ClipTransition.blur(500000)),
+          'zoom': visual(zoom: const ClipZoom(inUs: 100000, inScale: 1.4)),
         },
       ),
       'AudioClip': (
@@ -159,4 +162,48 @@ void main() {
       }
     }
   });
+
+  test(
+    'UnknownContent compares its JSON fields deeply, whatever the order',
+    () {
+      const a = UnknownContent(
+        type: 'x',
+        fields: {
+          'a': 1,
+          'b': {
+            'c': [1, 2],
+            'd': null,
+          },
+        },
+      );
+      const sameReordered = UnknownContent(
+        type: 'x',
+        fields: {
+          'b': {
+            'd': null,
+            'c': [1, 2],
+          },
+          'a': 1,
+        },
+      );
+      expect(a, sameReordered);
+      expect(a.hashCode, sameReordered.hashCode);
+      for (final other in [
+        const UnknownContent(type: 'y', fields: {'a': 1}),
+        const UnknownContent(
+          type: 'x',
+          fields: {
+            'a': 1,
+            'b': {
+              'c': [2, 1],
+              'd': null,
+            },
+          },
+        ),
+        const UnknownContent(type: 'x', fields: {'a': 1}),
+      ]) {
+        expect(a == other, isFalse);
+      }
+    },
+  );
 }

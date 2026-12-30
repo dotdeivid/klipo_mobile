@@ -40,7 +40,9 @@ ClipMessage clipMessageOf(PlaybackItem item) {
     fadeInUs: item.fades.inUs,
     fadeOutUs: item.fades.outUs,
     zoomInUs: spans?.zoom.inUs ?? 0,
+    zoomInScale: spans?.zoom.inScale ?? 1,
     zoomOutUs: spans?.zoom.outUs ?? 0,
+    zoomOutScale: spans?.zoom.outScale ?? 1,
     blurInUs: spans?.blur.inUs ?? 0,
     blurOutUs: spans?.blur.outUs ?? 0,
     speed: item.speed.base,
@@ -66,7 +68,9 @@ ClipLiveMessage clipLiveMessageOf(PlaybackItem item) {
     fadeInUs: item.fades.inUs,
     fadeOutUs: item.fades.outUs,
     zoomInUs: spans?.zoom.inUs ?? 0,
+    zoomInScale: spans?.zoom.inScale ?? 1,
     zoomOutUs: spans?.zoom.outUs ?? 0,
+    zoomOutScale: spans?.zoom.outScale ?? 1,
     blurInUs: spans?.blur.inUs ?? 0,
     blurOutUs: spans?.blur.outUs ?? 0,
     lutAsset: visual?.lutAsset,
@@ -148,6 +152,7 @@ ExportTargetMessage exportTargetMessageOf(ExportTarget target) =>
       pixelRatio: target.pixelRatio,
       frameRate: target.options.frameRate.fps,
       quality: ExportQualityMessage.values.byName(target.options.quality.name),
+      audioOnly: target.audioOnly,
     );
 
 /// [status], the export the engine reports running, as the app knows it.
@@ -163,6 +168,8 @@ ExportStatus exportStatusOf(ExportStatusMessage status) => ExportStatus(
   index: status.index,
   percent: status.percent,
   outcomes: [for (final outcome in status.outcomes) exportOutcomeOf(outcome)],
+  audioOnly:
+      status.targets.isNotEmpty && status.targets.every((t) => t.audioOnly),
 );
 
 /// [info] as the app knows it.

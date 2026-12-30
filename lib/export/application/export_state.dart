@@ -16,6 +16,7 @@ class ExportRunning extends ExportState {
     this.index = 0,
     this.total = 1,
     this.resolution = ExportResolution.original,
+    this.audioOnly = false,
   });
 
   /// Progress of the current export.
@@ -25,6 +26,9 @@ class ExportRunning extends ExportState {
   final int index;
   final int total;
   final ExportResolution resolution;
+
+  /// The output is a sound file, not a video.
+  final bool audioOnly;
 }
 
 /// One failed export of a batch.
@@ -42,9 +46,13 @@ class ExportDone extends ExportState {
     this.saved = const [],
     this.failed = const [],
     this.cancelled = false,
+    this.audioOnly = false,
   });
 
   final List<ExportWarning> warnings;
+
+  /// The outputs are sound files, not videos.
+  final bool audioOnly;
 
   /// File names of the videos saved, in export order.
   final List<String> saved;
@@ -55,7 +63,10 @@ class ExportDone extends ExportState {
 }
 
 class ExportError extends ExportState {
-  const ExportError(this.failure);
+  const ExportError(this.failure, {this.audioOnly = false});
 
   final EngineFailure failure;
+
+  /// The export that failed was a sound file, not a video.
+  final bool audioOnly;
 }
