@@ -102,7 +102,7 @@ void main() {
 
     // A clip selected: only the tools placed there.
     await pump(features, select: true);
-    expect(labels(), ['Dividir', 'early', 'videoOnly', 'Eliminar']);
+    expect(labels(), ['Dividir', 'early', 'Tamaño', 'videoOnly', 'Eliminar']);
 
     // A disabled feature leaves no button and no shortcut.
     await pump(enabledFeatures(features, disabled: {'early', 'videoOnly'}));
