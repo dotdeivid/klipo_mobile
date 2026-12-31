@@ -35,35 +35,56 @@ extension OverlayEdits on Project {
   /// The overlays that belong to audio [audioId] (see [linkedTo]) placed
   /// over its span on the timeline, every split part included: same start
   /// and length, as when they were added (what passes the video's end is not
-  /// exported). A part before the timeline's start is left out. What they
-  /// show stays at the same time.
+  /// exported). A part before the timeline's start is left out. Pieces
+  /// split from one overlay move as a run: their cuts stay, the run starting
+  /// with the song and its last piece ending with it. What they show stays
+  /// at the same time.
   Project syncLinkedOverlays(String audioId) {
+    final linked = linkedTo(audioId).toList();
+    if (linked.isEmpty) return this;
+    // Over every part of a split song, from the first to the last.
+    final parts = audioParts(audios, linked.first.content.linkedAudioId!);
+    var songStartUs = parts.first.timelineStartUs;
+    var songEndUs = songStartUs + parts.first.durationUs;
+    for (final part in parts.skip(1)) {
+      songStartUs = songStartUs.min(part.timelineStartUs);
+      songEndUs = songEndUs.max(part.timelineStartUs + part.durationUs);
+    }
+    songStartUs = songStartUs.max(TimelineUs.zero);
+    if (songEndUs - songStartUs <= TimelineUs.zero) return this;
+    // Runs of pieces one after another (a split); overlapping ones (lyrics
+    // and captions of one audio) each make their own.
+    linked.sort((a, b) => (a.startUs - b.startUs).us.sign);
+    final runs = <List<Overlay>>[];
+    for (final overlay in linked) {
+      final run = runs
+          .where((r) => r.last.endUs <= overlay.startUs)
+          .firstOrNull;
+      run == null ? runs.add([overlay]) : run.add(overlay);
+    }
     var result = this;
-    for (final overlay in linkedTo(audioId)) {
-      // Over every part of a split song, from the first to the last.
-      final parts = audioParts(audios, overlay.content.linkedAudioId!);
-      var startUs = parts.first.timelineStartUs;
-      var endUs = startUs + parts.first.durationUs;
-      for (final part in parts.skip(1)) {
-        startUs = startUs.min(part.timelineStartUs);
-        endUs = endUs.max(part.timelineStartUs + part.durationUs);
+    for (final run in runs) {
+      final deltaUs = songStartUs - run.first.startUs;
+      for (final overlay in run) {
+        final startUs = overlay.startUs + deltaUs;
+        final durationUs = identical(overlay, run.last)
+            ? songEndUs - startUs
+            : overlay.durationUs;
+        if (durationUs < minOverlayDuration) continue;
+        if (startUs == overlay.startUs && durationUs == overlay.durationUs) {
+          continue;
+        }
+        result = result.updateOverlay(
+          overlay.id,
+          // What it shows stays at the same time; its motion fits its length.
+          (o) => o.copyWith(
+            startUs: startUs,
+            durationUs: durationUs,
+            content: o.content.advancedBy(startUs - o.startUs),
+            motion: o.motion.fittedTo(durationUs.us),
+          ),
+        );
       }
-      startUs = startUs.max(TimelineUs.zero);
-      final durationUs = endUs - startUs;
-      if (durationUs <= TimelineUs.zero) continue;
-      if (overlay.startUs == startUs && overlay.durationUs == durationUs) {
-        continue;
-      }
-      result = result.updateOverlay(
-        overlay.id,
-        // What it shows stays at the same time; its motion fits the new length.
-        (o) => o.copyWith(
-          startUs: startUs,
-          durationUs: durationUs,
-          content: o.content.advancedBy(startUs - o.startUs),
-          motion: o.motion.fittedTo(durationUs.us),
-        ),
-      );
     }
     return result;
   }

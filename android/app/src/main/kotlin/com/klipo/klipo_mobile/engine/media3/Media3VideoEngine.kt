@@ -2,6 +2,7 @@ package com.klipo.klipo_mobile.engine.media3
 
 import android.content.Context
 import android.graphics.Bitmap
+import com.airbnb.lottie.LottieCompositionFactory
 import com.klipo.klipo_mobile.engine.AudioSource
 import com.klipo.klipo_mobile.engine.EngineClip
 import com.klipo.klipo_mobile.engine.FrameStore
@@ -189,6 +190,7 @@ class Media3VideoEngine internal constructor(context: Context, private val filte
         prober.clearCaches()
         Pictures.clearCaches()
         filterLuts.clear()
+        LottieCompositionFactory.clearCache(appContext)
     }
 
     override fun release() {

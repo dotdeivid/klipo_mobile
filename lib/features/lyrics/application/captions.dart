@@ -24,17 +24,39 @@ class CaptionsController extends Notifier<Set<String>> {
   /// Results that arrived during a trim: they land when it ends.
   final _waiting = <Project Function(Project)>[];
 
+  /// The transcription running for each audio, stopped when its captions
+  /// go away (deleted, undone).
+  final _jobs = <String, SpeechJob>{};
+
   @override
   Set<String> build() {
     ref.listen(editorProvider.select((s) => s.trim == null), (_, idle) {
       if (idle) _land();
     });
-    ref.listen(
-      editorProvider.select((s) => s.project),
-      (_, project) => _clearAbandoned(project),
-    );
+    ref.listen(editorProvider.select((s) => s.project), (_, project) {
+      _stopGone(project);
+      _clearAbandoned(project);
+    });
     Future.microtask(() => _clearAbandoned(ref.read(editorProvider).project));
     return const {};
+  }
+
+  /// Whether empty captions of audio [audioId] are on [project].
+  static bool _waitsFor(Project project, String audioId) =>
+      project.overlays.any(
+        (o) => switch (o.content) {
+          LyricsContent(lrc: '', audioId: final a) => a == audioId,
+          _ => false,
+        },
+      );
+
+  void _stopGone(Project project) {
+    for (final MapEntry(key: audioId, value: job) in [..._jobs.entries]) {
+      if (!_waitsFor(project, audioId)) {
+        _jobs.remove(audioId);
+        job.cancel();
+      }
+    }
   }
 
   /// Empty captions with no transcription running for their audio.
@@ -89,19 +111,31 @@ class CaptionsController extends Notifier<Set<String>> {
       final String? lrc;
       try {
         final models = await ref.read(asrModelStoreProvider).ensure(pack);
-        final words = await recognizer
-            .transcribe(
-              uri: audio.sourceUri,
-              models: models,
-              language: language,
-              vad: true,
-            )
-            .words;
-        lrc = captionLrc([
+        // Gone during the download.
+        if (!_waitsFor(ref.read(editorProvider).project, audio.id)) return null;
+        final job = _jobs[audio.id] = recognizer.transcribe(
+          uri: audio.sourceUri,
+          models: models,
+          language: language,
+          vad: true,
+        );
+        final words = await job.words;
+        _jobs.remove(audio.id);
+        // What the audio can show, even trimmed out: something said where
+        // it plays now.
+        final kept = [
           for (final w in words)
-            (text: w.text, startUs: w.startUs, endUs: w.endUs),
-        ]);
-      } on SpeechException {
+            if (w.endUs > audio.limitStartUs.us &&
+                w.startUs < audio.limitEndUs.us)
+              (text: w.text, startUs: w.startUs, endUs: w.endUs),
+        ];
+        final heard = kept.any(
+          (w) => w.endUs > audio.startUs.us && w.startUs < audio.endUs.us,
+        );
+        lrc = heard ? captionLrc(kept) : null;
+      } on SpeechException catch (e) {
+        // Its captions went away, or got a text of their own: kept.
+        if (e.code == 'cancelled') return null;
         _change((p) => p.removeOverlay(id));
         return 'No se pudo transcribir el audio.';
       } catch (_) {
@@ -126,7 +160,10 @@ class CaptionsController extends Notifier<Set<String>> {
       );
       return null;
     } finally {
+      _jobs.remove(audio.id);
       state = {...state}..remove(audio.id);
+      // Empty captions it left (undone and back again) go away.
+      _clearAbandoned(ref.read(editorProvider).project);
     }
   }
 

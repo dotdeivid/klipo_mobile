@@ -18,10 +18,9 @@ class AudioCommands extends EditCommands {
   /// [OverlayContent.lockedToAudio]). One history step.
   void setLinkedLocked(String audioId, bool locked) {
     var project = state.project;
-    for (final overlay in project.overlays) {
-      if (overlay.content.linkedAudioId == audioId) {
-        project = project.setLockedToAudio(overlay.id, locked);
-      }
+    // Also from a part split from its song.
+    for (final overlay in project.linkedTo(audioId)) {
+      project = project.setLockedToAudio(overlay.id, locked);
     }
     commitKeepingSelection(project);
   }

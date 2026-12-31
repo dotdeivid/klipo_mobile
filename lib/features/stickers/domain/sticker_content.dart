@@ -25,6 +25,10 @@ class StickerContent extends OverlayContent {
   @override
   String get rowKind => OverlayRows.image;
 
+  /// With the pictures, below the texts.
+  @override
+  int get drawLayer => 0;
+
   @override
   bool operator ==(Object other) =>
       other is StickerContent &&

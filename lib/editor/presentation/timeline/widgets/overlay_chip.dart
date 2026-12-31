@@ -18,6 +18,7 @@ class OverlayChip extends ConsumerWidget {
     required this.overlay,
     required this.selected,
     this.cutFromPx,
+    this.cutBeforePx,
     super.key,
   });
 
@@ -27,6 +28,10 @@ class OverlayChip extends ConsumerWidget {
   /// Where, relative to the chip, the video ends: what lies past it is dimmed
   /// because it is not exported.
   final double? cutFromPx;
+
+  /// How much of the chip lies before the timeline's start, dimmed: it is
+  /// cut when dropped there (dragged along with its audio).
+  final double? cutBeforePx;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -90,6 +95,14 @@ class OverlayChip extends ConsumerWidget {
                   ),
           ),
         ),
+        if (cutBeforePx case final cut?)
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: cut,
+            child: const CutShade(),
+          ),
         if (cutFromPx case final cut?)
           Positioned(
             left: math.max(0, cut),

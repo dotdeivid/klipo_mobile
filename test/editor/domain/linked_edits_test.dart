@@ -113,6 +113,36 @@ void main() {
               ('cap', 9000000, 4000000),
             ],
           ),
+          'a split song stops where its first part would vanish': (
+            (p) => p
+                .splitAudioAt(s(5), newId: () => 'm2')
+                .moveAudioWithLocked('m2', s(0)),
+            [
+              ('m', 0, 500000),
+              ('m2', 500000, 3000000),
+              ('v', 9000000, 4000000),
+              ('lyr', 0, 3500000),
+              ('txt', 1000000, 3000000),
+              ('cap', 9000000, 4000000),
+            ],
+          ),
+          'a split part pushed alone takes the lyrics over it': (
+            (p) {
+              final split = p
+                  .splitAudioAt(s(5), newId: () => 'm2')
+                  .splitOverlayAt('lyr', s(5), newId: () => 'lyr2');
+              return split.moveAudio('m2', s(6)).followLocked(split);
+            },
+            [
+              ('m', 2000000, 3000000),
+              ('m2', 6000000, 3000000),
+              ('v', 9000000, 4000000),
+              ('lyr', 2000000, 3000000),
+              ('lyr2', 6000000, 3000000),
+              ('txt', 1000000, 3000000),
+              ('cap', 9000000, 4000000),
+            ],
+          ),
           'a duplicate pushing the voice moves its captions': (
             (p) => p.duplicate('m', newId: () => 'd').followLocked(p),
             [

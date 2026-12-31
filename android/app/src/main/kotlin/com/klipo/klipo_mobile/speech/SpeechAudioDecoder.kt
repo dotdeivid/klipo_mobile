@@ -41,12 +41,18 @@ internal class SpeechAudioDecoder(private val context: Context, private val uri:
     private val originUs: Long
 
     init {
-        val extractor = openExtractor()
         originUs = try {
-            extractor.selectTrack(audioTrack(extractor))
-            extractor.sampleTime.coerceAtLeast(0)
-        } finally {
-            extractor.release()
+            val extractor = openExtractor()
+            try {
+                extractor.selectTrack(audioTrack(extractor))
+                extractor.sampleTime.coerceAtLeast(0)
+            } finally {
+                extractor.release()
+            }
+        } catch (t: Throwable) {
+            // Never used: its threads must not outlive the failed construction.
+            pool.shutdownNow()
+            throw t
         }
         // Pieces follow one another until one comes back empty: the stated duration, when there is one, may be
         // wrong.
@@ -188,10 +194,7 @@ internal class SpeechAudioDecoder(private val context: Context, private val uri:
     private fun audioTrack(extractor: MediaExtractor): Int =
         (0 until extractor.trackCount).firstOrNull {
             extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
-        } ?: run {
-            extractor.release()
-            throw EngineException(EngineErrorCode.NO_AUDIO, "No audio track in $uri")
-        }
+        } ?: throw EngineException(EngineErrorCode.NO_AUDIO, "No audio track in $uri")
 
     private companion object {
         const val TIMEOUT_US = 10_000L

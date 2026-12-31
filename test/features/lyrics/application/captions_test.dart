@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/editor/application/editor_controller.dart';
+import 'package:klipo_mobile/editor/domain/clip.dart';
 import 'package:klipo_mobile/editor/domain/project.dart';
 import 'package:klipo_mobile/features/lyrics/application/captions.dart';
 import 'package:klipo_mobile/features/lyrics/domain/lyrics_content.dart';
@@ -26,7 +27,11 @@ void main() {
       sourceDurationUs: 4000000,
       timelineStartUs: 2000000,
     );
-    ProviderContainer start(FakeRecognizer recognizer, {bool offline = false}) {
+    ProviderContainer start(
+      FakeRecognizer recognizer, {
+      bool offline = false,
+      AudioClip? audio,
+    }) {
       final container = ProviderContainer(
         overrides: [
           speechRecognizerProvider.overrideWithValue(recognizer),
@@ -38,7 +43,7 @@ void main() {
       addTearDown(container.dispose);
       container
           .read(editorProvider.notifier)
-          .open(Project([fakeClip()]).copyWith(audios: [voice]));
+          .open(Project([fakeClip()]).copyWith(audios: [audio ?? voice]));
       return container;
     }
 
@@ -100,6 +105,28 @@ void main() {
         );
     await Future<void>.delayed(Duration.zero);
     expect(reopened.read(editorProvider).project.overlays, isEmpty);
+
+    // Undone while it works: the transcription stops, and it can start
+    // again at once.
+    final stuck = FakeRecognizer(words: _said, gate: Completer<void>());
+    final undone = start(stuck);
+    final first = undone.read(captionsProvider.notifier).add(voice, 'es');
+    await Future<void>.delayed(Duration.zero);
+    undone.read(editorProvider.notifier).undo();
+    expect(await first, isNull);
+    expect(stuck.cancelled, 1);
+    expect(undone.read(captionsProvider), isEmpty);
+    expect(undone.read(editorProvider).project.overlays, isEmpty);
+
+    // Trimmed to where nothing is said (words elsewhere in the file): as
+    // silence.
+    final quiet = voice.copyWith(startUs: const SourceUs(3000000));
+    final trimmed = start(FakeRecognizer(words: _said), audio: quiet);
+    expect(
+      await trimmed.read(captionsProvider.notifier).add(quiet, 'es'),
+      'No se escuchó voz en el audio.',
+    );
+    expect(trimmed.read(editorProvider).project.overlays, isEmpty);
 
     // Without the model and no internet, or nothing said: a notice, and
     // nothing stays.
