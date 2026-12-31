@@ -141,6 +141,14 @@ class RowPieceMoveController {
     return null;
   }
 
+  /// Id of the piece of [flow] under [local], or null.
+  String? pieceAt(RowMoveFlow flow, Offset local) {
+    final layout = _host.layout();
+    final x = _host.scroll.timelineX(local);
+    final fingerUs = TimelineUs((x / layout.pxPerUs).round());
+    return flow.locate(layout, local, x, fingerUs)?.id;
+  }
+
   /// Holding a piece lifts it: it shrinks into a square under the finger (its
   /// left edge where it would start) and follows the finger along its row
   /// until it is dropped.
