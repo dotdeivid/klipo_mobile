@@ -1,4 +1,5 @@
 import '../../domain/project.dart';
+import '../../domain/project_edits.dart';
 import '../editor_state.dart';
 
 /// Read and write access to the editor's state: what the command groups use
@@ -25,12 +26,17 @@ abstract class EditCommands {
 
   set state(EditorState value) => store.state = value;
 
+  /// [edited] with the overlays locked to an audio following it, when the
+  /// edit moved that audio (see [LinkedEdits.followLocked]): what every
+  /// commit goes through.
+  Project settled(Project edited) => edited.followLocked(state.project);
+
   /// Commits [edited] as one history step, keeping the selection. Nothing
   /// changes during a trim or when [edited] is the current project.
   void commitKeepingSelection(Project edited) {
     if (state.trim != null || edited == state.project) return;
     state = EditorState(
-      history: state.history.commit(edited),
+      history: state.history.commit(settled(edited)),
       selection: state.selection,
     );
   }

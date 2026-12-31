@@ -6,35 +6,75 @@ import 'project.dart';
 
 /// Moves of an audio together with the overlays locked to it (see
 /// [OverlayContent.lockedToAudio]): they shift by the same time, so what
-/// they show stays in sync with what it plays. Trims never propagate.
+/// they show stays in sync with what it plays. The parts split from a song
+/// move as one with its locked lyrics. Trims never propagate.
 extension LinkedEdits on Project {
-  /// The overlays locked to audio [audioId].
-  Iterable<Overlay> lockedTo(String audioId) => overlays.where(
-    (o) => o.content.lockedToAudio && o.content.linkedAudioId == audioId,
-  );
+  /// The overlays locked to audio [audioId] (or to a part split from it, or
+  /// from which it was split: see [OverlayEdits.linkedTo]).
+  Iterable<Overlay> lockedTo(String audioId) =>
+      linkedTo(audioId).where((o) => o.content.lockedToAudio);
 
-  /// Moves audio [audioId] like [AudioEdits.moveAudio]; the overlays
-  /// locked to it, and to each audio it pushes, shift with their audio.
-  /// What the audio loses before 0 they lose too.
+  /// Moves audio [audioId] like [AudioEdits.moveAudio]; with overlays
+  /// locked to it, the parts split from it move the same, and those
+  /// overlays with them (see [followLocked]). What the audio loses before 0
+  /// they lose too.
   Project moveAudioWithLocked(String audioId, TimelineUs startUs) {
-    final moved = moveAudio(audioId, startUs);
+    final index = indexOfAudio(audioId);
+    if (index < 0) return this;
+    final audio = audios[index];
+    var moved = moveAudio(audioId, startUs);
     if (identical(moved, this)) return this;
-    var result = moved;
-    for (final audio in moved.audios) {
-      final index = indexOfAudio(audio.id);
-      if (index < 0) continue;
-      final before = audios[index];
-      var deltaUs = audio.timelineStartUs - before.timelineStartUs;
-      if (audio.id == audioId) {
-        // The part cut before 0 still moved: what plays at each time stays.
-        final asked = AudioEdits.minStartUs(before.durationUs).max(startUs);
-        deltaUs -= (-asked).max(TimelineUs.zero);
-      }
-      if (deltaUs != TimelineUs.zero) {
-        result = result._shiftLocked(audio.id, deltaUs);
+    // The part cut before 0 still moved: what plays at each time stays.
+    final asked = AudioEdits.minStartUs(audio.durationUs).max(startUs);
+    final landed = moved.audios[moved.indexOfAudio(audioId)];
+    final deltaUs =
+        landed.timelineStartUs -
+        audio.timelineStartUs -
+        (-asked).max(TimelineUs.zero);
+    if (lockedTo(audioId).isNotEmpty) {
+      // The rest of the song, from the end it moves towards, so the parts
+      // never push each other.
+      final parts = [
+        for (final part in audioParts(audios, audioId))
+          if (part.id != audioId) part,
+      ]..sort((a, b) => (a.timelineStartUs - b.timelineStartUs).us.sign);
+      for (final part in deltaUs.isNegative ? parts : parts.reversed) {
+        moved = moved.moveAudio(part.id, part.timelineStartUs + deltaUs);
       }
     }
-    return result;
+    return moved.followLocked(this, deltasUs: {audioId: deltaUs});
+  }
+
+  /// After an edit from [before]: each overlay locked to an audio the edit
+  /// moved without trimming it (its source start stays; a push by another
+  /// audio, a move) shifts as much as that audio, unless the edit already
+  /// placed the overlay itself. [deltasUs] overrides the shift of an audio
+  /// (one cut before 0 by a move). What would land before 0 is cut, what it
+  /// shows staying at the same time.
+  Project followLocked(
+    Project before, {
+    Map<String, TimelineUs> deltasUs = const {},
+  }) {
+    var result = this;
+    for (final overlay in overlays) {
+      final linked = overlay.content.lockedToAudio
+          ? overlay.content.linkedAudioId
+          : null;
+      final was = before.findOverlay(overlay.id);
+      if (linked == null || was == null || overlay != was) continue;
+      final from = before.indexOfAudio(linked);
+      final to = indexOfAudio(linked);
+      if (from < 0 || to < 0) continue;
+      final (a, b) = (before.audios[from], audios[to]);
+      final deltaUs =
+          deltasUs[linked] ??
+          (a.startUs == b.startUs
+              ? b.timelineStartUs - a.timelineStartUs
+              : TimelineUs.zero);
+      if (deltaUs == TimelineUs.zero) continue;
+      result = result.updateOverlay(overlay.id, (o) => _shifted(o, deltaUs));
+    }
+    return identical(result, this) ? this : result;
   }
 
   /// Moves overlay [id] to [startUs] like [OverlayEdits.moveOverlay]; when
@@ -58,25 +98,17 @@ extension LinkedEdits on Project {
     (o) => o.copyWith(content: o.content.withLockedToAudio(locked)),
   );
 
-  Project _shiftLocked(String audioId, TimelineUs deltaUs) {
-    var result = this;
-    for (final overlay in lockedTo(audioId)) {
-      final startUs = overlay.startUs + deltaUs;
-      final endUs = overlay.endUs + deltaUs;
-      result = startUs.isNegative && endUs > minOverlayDuration
-          // Like its audio, it loses what would hang before 0; what it
-          // shows stays at the same time.
-          ? result.updateOverlay(
-              overlay.id,
-              (o) => o.copyWith(
-                startUs: TimelineUs.zero,
-                durationUs: endUs,
-                content: o.content.advancedBy(-startUs),
-                motion: o.motion.fittedTo(endUs.us),
-              ),
-            )
-          : result.moveOverlay(overlay.id, startUs);
-    }
-    return result;
+  static Overlay _shifted(Overlay overlay, TimelineUs deltaUs) {
+    final startUs = overlay.startUs + deltaUs;
+    if (!startUs.isNegative) return overlay.copyWith(startUs: startUs);
+    // Like its audio, it loses what would hang before 0 (keeping at least
+    // its shortest length); what it shows stays at the same time.
+    final durationUs = (overlay.endUs + deltaUs).max(minOverlayDuration);
+    return overlay.copyWith(
+      startUs: TimelineUs.zero,
+      durationUs: durationUs,
+      content: overlay.content.advancedBy(-startUs),
+      motion: overlay.motion.fittedTo(durationUs.us),
+    );
   }
 }

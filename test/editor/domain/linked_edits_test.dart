@@ -100,6 +100,63 @@ void main() {
               ('cap', 9000000, 4000000),
             ],
           ),
+          'a split song moves as one with its lyrics': (
+            (p) => p
+                .splitAudioAt(s(5), newId: () => 'm2')
+                .moveAudioWithLocked('m2', s(6)),
+            [
+              ('m', 3000000, 3000000),
+              ('m2', 6000000, 3000000),
+              ('v', 9000000, 4000000),
+              ('lyr', 3000000, 6000000),
+              ('txt', 1000000, 3000000),
+              ('cap', 9000000, 4000000),
+            ],
+          ),
+          'a duplicate pushing the voice moves its captions': (
+            (p) => p.duplicate('m', newId: () => 'd').followLocked(p),
+            [
+              ('m', 2000000, 6000000),
+              ('d', 8000000, 6000000),
+              ('v', 14000000, 4000000),
+              ('lyr', 2000000, 6000000),
+              ('txt', 1000000, 3000000),
+              ('cap', 14000000, 4000000),
+            ],
+          ),
+          'trimming the song leaves its lyrics': (
+            (p) => p.trimStart('m', const SourceUs(1000000)).followLocked(p),
+            [
+              ('m', 3000000, 5000000),
+              ('v', 9000000, 4000000),
+              ('lyr', 2000000, 6000000),
+              ('txt', 1000000, 3000000),
+              ('cap', 9000000, 4000000),
+            ],
+          ),
+          'almost all before 0, they keep their shortest tail': (
+            (p) => p
+                .copyWith(
+                  overlays: [
+                    ...p.overlays,
+                    fakeOverlay(
+                      id: 'short',
+                      content: const FakeLinkedContent('v', locked: true),
+                      startUs: 9000000,
+                      durationUs: 1000000,
+                    ),
+                  ],
+                )
+                .moveAudioWithLocked('v', s(-4)),
+            [
+              ('v', 0, 500000),
+              ('m', 2000000, 6000000),
+              ('lyr', 2000000, 6000000),
+              ('txt', 1000000, 3000000),
+              ('cap', 0, 500000),
+              ('short', 0, 100000),
+            ],
+          ),
           'unlocked, the lyrics stay': (
             (p) =>
                 p.setLockedToAudio('lyr', false).moveAudioWithLocked('m', s(3)),
