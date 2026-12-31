@@ -12,6 +12,7 @@ import '../../application/playback_controller.dart';
 import '../../domain/clip_transform.dart';
 import '../../domain/transform_snapping.dart';
 import 'overlay_layer.dart';
+import 'transform_readout.dart';
 
 /// The project's black canvas with the clip under the playhead fitted,
 /// centered and placed by its transform, like the export composes it.
@@ -39,8 +40,9 @@ class _PreviewViewState extends ConsumerState<PreviewView> {
       editorProvider.select((s) => s.project.canvasAspectRatio),
     );
     final transform = ref.watch(shownTransformProvider);
+    final clipGesture = ref.watch(canvasGestureProvider);
     final snapped =
-        ref.watch(canvasGestureProvider.select((g) => g?.current)) ??
+        clipGesture?.current ??
         ref.watch(overlayGestureProvider.select((g) => g?.snap));
     ref.listen(canvasGestureProvider, (previous, next) {
       _haptics(previous?.current, next?.current);
@@ -94,6 +96,8 @@ class _PreviewViewState extends ConsumerState<PreviewView> {
                                     .watch(featureRegistryProvider)
                                     .previewLayers)
                               layer.builder(context, ref, size),
+                            if (clipGesture != null)
+                              _clipReadout(clipGesture, geometry, size),
                             if (snapped != null)
                               IgnorePointer(
                                 child: CustomPaint(
@@ -116,6 +120,35 @@ class _PreviewViewState extends ConsumerState<PreviewView> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  /// The size and angle [gesture] gives the clip, at its corner: the clip
+  /// fits the [canvas] by the video's aspect ratio, then takes its transform.
+  Widget _clipReadout(
+    CanvasGesture gesture,
+    PreviewGeometry geometry,
+    Size canvas,
+  ) {
+    final t = gesture.current.transform;
+    final aspect = geometry.aspectRatio;
+    final fitted = canvas.aspectRatio > aspect
+        ? Size(canvas.height * aspect, canvas.height)
+        : Size(canvas.width, canvas.width / aspect);
+    return TransformReadout(
+      bounds: turnedBounds(
+        canvas.center(
+          Offset(t.offsetX * canvas.width, t.offsetY * canvas.height),
+        ),
+        fitted * t.scale,
+        degreesToRadians(t.rotationDegrees),
+      ),
+      lines: transformReadoutLines(
+        baseScale: gesture.base.scale,
+        baseDegrees: gesture.base.rotationDegrees,
+        scale: t.scale,
+        degrees: t.rotationDegrees,
       ),
     );
   }

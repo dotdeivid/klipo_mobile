@@ -16,6 +16,7 @@ import '../../application/playback_controller.dart';
 import '../../application/text_draft_controller.dart';
 import '../../domain/clip.dart';
 import '../../domain/overlay.dart' as domain;
+import 'transform_readout.dart';
 
 /// The overlays showing at the playhead, drawn over the video on a canvas of
 /// [canvas] pixels in list order (later on top). Text is painted with the
@@ -87,7 +88,37 @@ class OverlayLayer extends ConsumerWidget {
               selected: overlay.id == selectedId,
               frameColor: frame,
             ),
+          if (gesture != null)
+            for (final overlay in shown)
+              if (overlay.id == gesture.overlayId)
+                _readout(overlay, gesture, caches, kinds),
         ],
+      ),
+    );
+  }
+
+  /// The size and angle [gesture] gives [overlay], at its corner.
+  Widget _readout(
+    domain.Overlay overlay,
+    OverlayGesture gesture,
+    CacheScope caches,
+    OverlayKinds kinds,
+  ) {
+    final at = gesture.placement;
+    final box = overlayBoxOf(
+      overlay,
+      canvas,
+      caches,
+      placement: at,
+      kinds: kinds,
+    );
+    return TransformReadout(
+      bounds: turnedBounds(box.center, box.size, box.rotationRadians),
+      lines: transformReadoutLines(
+        baseScale: gesture.base.scale,
+        baseDegrees: gesture.base.rotationDegrees,
+        scale: at.scale,
+        degrees: at.rotationDegrees,
       ),
     );
   }
