@@ -47,9 +47,7 @@ class RowPieceMoveController {
       commit: (id, startUs) =>
           _host.ref.read(editorProvider.notifier).audios.moveAudio(id, startUs),
       minStartUs: AudioEdits.minStartUs,
-      partners: (project, id) => {
-        for (final o in project.lockedTo(id)) o.id: o.startUs,
-      },
+      partners: _audioPartners,
     );
     overlayMove = RowMoveFlow(
       locate: (layout, local, x, fingerUs) {
@@ -96,8 +94,20 @@ class RowPieceMoveController {
     );
   }
 
-  /// A locked overlay moves its audio and the audio's other locked
-  /// overlays (see [LinkedEdits.moveOverlayWithLocked]).
+  /// An audio with locked overlays moves them and the parts split from it
+  /// (see [LinkedEdits.moveAudioWithLocked]).
+  static Map<String, TimelineUs> _audioPartners(Project project, String id) {
+    final locked = project.lockedTo(id).toList();
+    if (locked.isEmpty) return const {};
+    return {
+      for (final part in audioParts(project.audios, id))
+        if (part.id != id) part.id: part.timelineStartUs,
+      for (final o in locked) o.id: o.startUs,
+    };
+  }
+
+  /// A locked overlay moves its audio, with everything that audio moves
+  /// (see [LinkedEdits.moveOverlayWithLocked]).
   static Map<String, TimelineUs> _overlayPartners(Project project, String id) {
     final content = project.findOverlay(id)?.content;
     final audioId = content?.lockedToAudio ?? false
@@ -107,9 +117,8 @@ class RowPieceMoveController {
     if (index < 0) return const {};
     return {
       audioId!: project.audios[index].timelineStartUs,
-      for (final o in project.lockedTo(audioId))
-        if (o.id != id) o.id: o.startUs,
-    };
+      ..._audioPartners(project, audioId),
+    }..remove(id);
   }
 
   final TimelineGestureHost _host;

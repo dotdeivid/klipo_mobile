@@ -20,7 +20,7 @@ class ClipCommands extends EditCommands {
       final split = project.splitOverlayAt(selected!, positionUs);
       if (identical(split, project)) return false;
       state = EditorState(
-        history: state.history.commit(split),
+        history: state.history.commit(settled(split)),
         selection: state.selection,
       );
       return true;
@@ -38,7 +38,7 @@ class ClipCommands extends EditCommands {
         : project.splitAt(positionUs);
     if (identical(split, project)) return false;
     state = EditorState(
-      history: state.history.commit(split),
+      history: state.history.commit(settled(split)),
       selection: state.selection,
       focusUs: positionUs,
     );
@@ -57,7 +57,7 @@ class ClipCommands extends EditCommands {
     final edited = project.freezeAt(positionUs, frameUri, stillId: stillId);
     if (identical(edited, project)) return false;
     state = EditorState(
-      history: state.history.commit(edited),
+      history: state.history.commit(settled(edited)),
       selection: VideoSelection(stillId),
       focusUs: edited.clipStartUs(edited.indexOfClip(stillId)),
     );
@@ -73,13 +73,13 @@ class ClipCommands extends EditCommands {
     final project = state.project;
     if (state.overlaySelected) {
       state = EditorState(
-        history: state.history.commit(project.removeOverlay(clipId)),
+        history: state.history.commit(settled(project.removeOverlay(clipId))),
       );
       return;
     }
     if (state.audioSelected) {
       state = EditorState(
-        history: state.history.commit(project.remove(clipId)),
+        history: state.history.commit(settled(project.remove(clipId))),
       );
       return;
     }
@@ -93,7 +93,7 @@ class ClipCommands extends EditCommands {
         : startUs;
     final remaining = project.remove(clipId);
     state = EditorState(
-      history: state.history.commit(remaining),
+      history: state.history.commit(settled(remaining)),
       focusUs: focusUs.clamp(TimelineUs.zero, remaining.durationUs),
     );
   }
@@ -106,7 +106,9 @@ class ClipCommands extends EditCommands {
     final index = project.indexOfClip(clipId);
     if (index < 0 || project.clips[index].transform == transform) return;
     state = EditorState(
-      history: state.history.commit(project.setTransform(clipId, transform)),
+      history: state.history.commit(
+        settled(project.setTransform(clipId, transform)),
+      ),
       selection: state.selection,
     );
   }
@@ -216,7 +218,7 @@ class ClipCommands extends EditCommands {
     if (identical(edited, project)) return;
     final anchor = project.sourceAt(playheadUs);
     state = EditorState(
-      history: state.history.commit(edited),
+      history: state.history.commit(settled(edited)),
       selection: state.selection,
       focusUs: anchor == null ? null : edited.positionOf(anchor),
     );
@@ -233,7 +235,7 @@ class ClipCommands extends EditCommands {
         : state.project.duplicate(clipId, newId: () => copyId);
     if (identical(edited, state.project)) return;
     state = EditorState(
-      history: state.history.commit(edited),
+      history: state.history.commit(settled(edited)),
       selection: switch (state.selection!) {
         VideoSelection() => VideoSelection(copyId),
         AudioSelection() => AudioSelection(copyId),
@@ -249,7 +251,7 @@ class ClipCommands extends EditCommands {
     final edited = state.project.moveClip(clipId, toIndex);
     if (identical(edited, state.project)) return;
     state = EditorState(
-      history: state.history.commit(edited),
+      history: state.history.commit(settled(edited)),
       selection: VideoSelection(clipId),
       focusUs: edited.clipStartUs(edited.indexOfClip(clipId)),
     );
@@ -278,7 +280,7 @@ class ClipCommands extends EditCommands {
     if (clips.isEmpty || state.trim != null) return;
     final project = state.project;
     state = EditorState(
-      history: state.history.commit(project.append(clips)),
+      history: state.history.commit(settled(project.append(clips))),
       focusUs: project.durationUs,
     );
   }

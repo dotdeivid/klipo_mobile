@@ -129,14 +129,36 @@ void main() {
   });
 
   test('the overlays of an audio go back over its span', () {
-    // A 10 s video; audio 'm' plays 2 s -> 8 s, audio 'v' 5 s -> 15 s.
+    // A 10 s video; song 'm' plays 2 s -> 8 s and its split part 'm2' (the
+    // rest of the song) 10 s -> 13 s; audio 'v' 5 s -> 15 s. The lyrics
+    // last 12 s, all of it their entry animation.
     final project = Project([fakeClip()]).copyWith(
       audios: [
-        fakeAudio(id: 'm', sourceDurationUs: 6000000, timelineStartUs: 2000000),
+        fakeAudio(
+          id: 'm',
+          sourceUri: 'song',
+          sourceDurationUs: 9000000,
+          endUs: 6000000,
+          timelineStartUs: 2000000,
+        ),
         fakeAudio(id: 'v', timelineStartUs: 5000000),
+        fakeAudio(
+          id: 'm2',
+          sourceUri: 'song',
+          sourceDurationUs: 9000000,
+          startUs: 6000000,
+          timelineStartUs: 10000000,
+        ),
       ],
       overlays: [
-        fakeOverlay(id: 'lyr', content: const FakeLinkedContent('m')),
+        fakeOverlay(
+          id: 'lyr',
+          content: const FakeLinkedContent('m'),
+          durationUs: 12000000,
+          motion: const OverlayMotion(
+            entry: MotionEdge(OverlayMotionKind.slide, 12000000),
+          ),
+        ),
         fakeOverlay(id: 'cap', content: const FakeLinkedContent('v')),
         fakeOverlay(id: 'txt'),
       ],
@@ -146,10 +168,18 @@ void main() {
     ];
 
     final cases = <String, (String, List<(String, int, int)>)>{
-      'only its own overlays move': (
+      'only its own overlays move, over every part': (
         'm',
         [
-          ('lyr', 2000000, 6000000),
+          ('lyr', 2000000, 11000000),
+          ('cap', 1000000, 3000000),
+          ('txt', 1000000, 3000000),
+        ],
+      ),
+      'a split part takes them too': (
+        'm2',
+        [
+          ('lyr', 2000000, 11000000),
           ('cap', 1000000, 3000000),
           ('txt', 1000000, 3000000),
         ],
@@ -157,7 +187,7 @@ void main() {
       'past the video end they keep the audio length': (
         'v',
         [
-          ('lyr', 1000000, 3000000),
+          ('lyr', 1000000, 12000000),
           ('cap', 5000000, 10000000),
           ('txt', 1000000, 3000000),
         ],
@@ -171,8 +201,13 @@ void main() {
         reason: name,
       );
     }
-    // Already in place, or an unknown audio: nothing changes.
+    // The animation shrinks with the lyrics. Already in place, or an
+    // unknown audio: nothing changes.
     final synced = project.syncLinkedOverlays('m');
+    expect(
+      synced.overlays.first.motion,
+      const OverlayMotion(entry: MotionEdge(OverlayMotionKind.slide, 11000000)),
+    );
     expect(identical(synced.syncLinkedOverlays('m'), synced), isTrue);
     expect(identical(project.syncLinkedOverlays('x'), project), isTrue);
   });

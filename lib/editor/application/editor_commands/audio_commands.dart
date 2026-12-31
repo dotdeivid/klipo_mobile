@@ -63,7 +63,9 @@ class AudioCommands extends EditCommands {
   void appendAudios(List<AudioClip> audios) {
     if (audios.isEmpty || state.trim != null) return;
     state = EditorState(
-      history: state.history.commit(state.project.appendAudios(audios)),
+      history: state.history.commit(
+        settled(state.project.appendAudios(audios)),
+      ),
     );
   }
 
@@ -72,7 +74,9 @@ class AudioCommands extends EditCommands {
   void addAudioAt(AudioClip audio, TimelineUs startUs) {
     if (state.trim != null) return;
     state = EditorState(
-      history: state.history.commit(state.project.addAudioAt(audio, startUs)),
+      history: state.history.commit(
+        settled(state.project.addAudioAt(audio, startUs)),
+      ),
     );
   }
 
@@ -93,11 +97,13 @@ class AudioCommands extends EditCommands {
     final id = newClipId();
     state = EditorState(
       history: state.history.commit(
-        withAudio.addOverlay(
-          content,
-          startUs: placed.timelineStartUs,
-          durationUs: placed.durationUs,
-          newId: () => id,
+        settled(
+          withAudio.addOverlay(
+            content,
+            startUs: placed.timelineStartUs,
+            durationUs: placed.durationUs,
+            newId: () => id,
+          ),
         ),
       ),
       selection: OverlaySelection(id),
