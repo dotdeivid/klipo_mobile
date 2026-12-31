@@ -42,6 +42,19 @@ final builtinEditorFeature = KlipoFeature(
       onPressed: (context, ref, _) => splitAtPlayhead(context, ref),
     ),
     EditorTool(
+      id: 'sync_linked',
+      icon: Icons.sync,
+      label: 'Sincronizar letra',
+      // The audio's lyrics (or captions) back over it after moving either.
+      placements: const {EditorContext.audio: 36},
+      visible: (c) => c.linkedOverlays.isNotEmpty,
+      onPressed: (context, ref, tool) {
+        if (tool.selectedId case final id?) {
+          ref.read(editorProvider.notifier).audios.syncLinked(id);
+        }
+      },
+    ),
+    EditorTool(
       id: 'delete',
       icon: Icons.delete_outline,
       label: 'Eliminar',

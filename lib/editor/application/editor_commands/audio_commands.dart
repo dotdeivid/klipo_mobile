@@ -12,6 +12,12 @@ class AudioCommands extends EditCommands {
   void moveAudio(String audioId, TimelineUs startUs) =>
       commitKeepingSelection(state.project.moveAudio(audioId, startUs));
 
+  /// Places the overlays of audio [audioId] (its lyrics, its captions) over
+  /// its span (see [OverlayEdits.syncLinkedOverlays]); it stays selected.
+  /// One history step, none when they already are.
+  void syncLinked(String audioId) =>
+      commitKeepingSelection(state.project.syncLinkedOverlays(audioId));
+
   /// Sets the volume of audio [audioId]; 0 silences it. One history step.
   void setVolume(String audioId, double volume) {
     if (!_has(audioId)) return;
