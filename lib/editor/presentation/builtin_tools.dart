@@ -7,6 +7,7 @@ import '../application/editor_controller.dart';
 import '../application/playback_controller.dart';
 import 'core_overlay_kinds.dart';
 import 'editor_actions.dart';
+import 'widgets/size_panel.dart';
 import 'widgets/sync_panel.dart';
 import 'widgets/overlay_preview_layer.dart';
 
@@ -41,6 +42,23 @@ final builtinEditorFeature = KlipoFeature(
         EditorContext.overlay: 10,
       },
       onPressed: (context, ref, _) => splitAtPlayhead(context, ref),
+    ),
+    EditorTool(
+      id: 'size',
+      icon: Icons.aspect_ratio,
+      label: 'Tamaño',
+      // Types the size of the element: a percentage or reference pixels.
+      placements: const {
+        EditorContext.video: 12,
+        EditorContext.textOverlay: 12,
+        EditorContext.imageOverlay: 12,
+        EditorContext.overlay: 12,
+      },
+      onPressed: (context, ref, tool) => showSizePanel(
+        context,
+        overlayId: tool.overlay?.id,
+        clipId: tool.overlay == null ? tool.clip?.id : null,
+      ),
     ),
     EditorTool(
       id: 'sync_linked',

@@ -13,6 +13,7 @@ import '../../application/overlay_geometry.dart';
 import '../../application/overlay_gesture_controller.dart';
 import '../../application/overlay_text_layout.dart';
 import '../../application/playback_controller.dart';
+import '../../application/reference_canvas.dart';
 import '../../application/text_draft_controller.dart';
 import '../../domain/audio_edits.dart';
 import '../../domain/clip.dart';
@@ -123,6 +124,7 @@ class OverlayLayer extends ConsumerWidget {
         baseDegrees: gesture.base.rotationDegrees,
         scale: at.scale,
         degrees: at.rotationDegrees,
+        size: ReferenceCanvas.of(box.size, canvas),
       ),
     );
   }

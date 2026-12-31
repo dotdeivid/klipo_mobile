@@ -31,13 +31,18 @@ class ClipReorderController {
     if (x < 0 || x >= layout.totalWidthPx) return false;
     final location = project.locate(layout.timeAtX(x));
     if (location == null) return false;
+    return beginClip(project.clips[location.clipIndex].id, local.dx);
+  }
+
+  /// Lifts clip [id] with the finger at [fingerX], as if it were held; false
+  /// when it is not a clip of a strip with at least two.
+  bool beginClip(String id, double fingerX) {
+    final clips = _host.layout().project.clips;
+    final index = clips.indexWhere((clip) => clip.id == id);
+    if (clips.length < 2 || index < 0) return false;
     _host.lift();
     _host.notify(() {
-      gesture.begin(
-        id: project.clips[location.clipIndex].id,
-        index: location.clipIndex,
-        fingerX: local.dx,
-      );
+      gesture.begin(id: id, index: index, fingerX: fingerX);
     });
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (_host.isMounted() && gesture.active) {

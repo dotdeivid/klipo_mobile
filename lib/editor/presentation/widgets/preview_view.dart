@@ -9,6 +9,7 @@ import '../../application/canvas_gesture_controller.dart';
 import '../../application/editor_controller.dart';
 import '../../application/overlay_gesture_controller.dart';
 import '../../application/playback_controller.dart';
+import '../../application/reference_canvas.dart';
 import '../../domain/clip_transform.dart';
 import '../../domain/transform_snapping.dart';
 import 'overlay_layer.dart';
@@ -149,6 +150,7 @@ class _PreviewViewState extends ConsumerState<PreviewView> {
         baseDegrees: gesture.base.rotationDegrees,
         scale: t.scale,
         degrees: t.rotationDegrees,
+        size: ReferenceCanvas.of(fitted * t.scale, canvas),
       ),
     );
   }
