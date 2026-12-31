@@ -24,7 +24,20 @@ class RowMoveGesture {
   /// The point the piece is snapped to now; null when it moves freely.
   TimelineUs? snappedToUs;
 
+  /// Where the piece started, and the pieces that move with it at their
+  /// starts then (see [followerStartUs]).
+  TimelineUs fromUs = TimelineUs.zero;
+  Map<String, TimelineUs> partners = const {};
+
   bool get active => pieceId != null;
+
+  /// Where piece [id] is drawn while it moves with the held one: shifted as
+  /// much as it is. Null when it does not move with it.
+  TimelineUs? followerStartUs(String id) {
+    if (!active) return null;
+    final from = partners[id];
+    return from == null ? null : from + (startUs - fromUs);
+  }
 
   /// Records the point the piece is snapped to now and tells whether it has
   /// just locked onto it (it was free or on another point): the moment to
@@ -41,8 +54,11 @@ class RowMoveGesture {
     required TimelineUs pieceStartUs,
     required TimelineUs fingerUs,
     required double fingerX,
+    Map<String, TimelineUs> partners = const {},
   }) {
     pieceId = id;
+    fromUs = pieceStartUs;
+    this.partners = partners;
     this.durationUs = durationUs;
     grabUs = fingerUs - pieceStartUs;
     this.fingerX = fingerX;

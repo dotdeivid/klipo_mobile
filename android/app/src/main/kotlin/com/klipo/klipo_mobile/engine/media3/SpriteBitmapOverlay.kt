@@ -120,9 +120,13 @@ private fun poseAt(sprite: EngineSprite, timeUs: Long, out: FloatArray, at: Int)
  * into, the decoded pieces (a few kept) and what was last drawn into the bitmap. The jobs of a batch run one after
  * another, so only one overlay draws at a time. Freed with [recycle] once the batch is over and no overlay is in use.
  */
-internal class SpriteAssets(val scene: EngineSpriteScene, private val context: Context) {
-    val frame: Bitmap = Bitmap.createBitmap(scene.width.coerceAtLeast(1), scene.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(frame)
+internal class SpriteAssets(val scene: EngineSpriteScene, val context: Context) {
+    // Made when first drawn: an export with many scenes holds only those it reached.
+    private val frameHolder = lazy {
+        Bitmap.createBitmap(scene.width.coerceAtLeast(1), scene.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+    }
+    val frame: Bitmap by frameHolder
+    val canvas by lazy { Canvas(frame) }
     val pieces = object : LinkedHashMap<Int, Bitmap>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Bitmap>): Boolean {
             if (size <= MAX_PIECES) return false
@@ -134,6 +138,9 @@ internal class SpriteAssets(val scene: EngineSpriteScene, private val context: C
     /** The Lottie pieces of the scene (null for a PNG one), decoded when first drawn. */
     private val lottieRefs = scene.pieces.map(::parseLottiePiece)
     private val lotties = HashMap<Int, LottiePiece>()
+
+    /** The picture pieces of the scene (null for any other), decoded as bitmaps when first drawn. */
+    val pictureRefs = scene.pieces.map(::parsePicturePiece)
 
     fun lottieOf(piece: Int): LottiePiece? {
         val ref = lottieRefs[piece] ?: return null
@@ -163,7 +170,7 @@ internal class SpriteAssets(val scene: EngineSpriteScene, private val context: C
     fun recycle() {
         pieces.values.forEach { it.recycle() }
         pieces.clear()
-        if (!frame.isRecycled) frame.recycle()
+        if (frameHolder.isInitialized() && !frame.isRecycled) frame.recycle()
     }
 
     private companion object {
@@ -185,8 +192,8 @@ internal class SpriteBitmapOverlay(
     private val lifetime: BatchLifetime,
 ) : BitmapOverlay(), FinishableOverlay {
     private val scene = assets.scene
-    private val frame = assets.frame
-    private val canvas = assets.canvas
+    private val frame: Bitmap get() = assets.frame
+    private val canvas: Canvas get() = assets.canvas
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val clip = Path()
 
@@ -278,6 +285,8 @@ internal class SpriteBitmapOverlay(
     }
 
     private fun piece(index: Int): Bitmap = assets.pieces.getOrPut(index) {
+        // A picture piece is decoded and fitted here; it is kept (and recycled) like a PNG one.
+        assets.pictureRefs[index]?.let { return@getOrPut decodePicturePiece(assets.context, it) }
         val path = scene.pieces[index]
         BitmapFactory.decodeFile(path)
             ?: throw EngineException(EngineErrorCode.EXPORT_FAILED, "Cannot read the rendered piece $path")

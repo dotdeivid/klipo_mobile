@@ -18,6 +18,7 @@ class OverlayChip extends ConsumerWidget {
     required this.overlay,
     required this.selected,
     this.cutFromPx,
+    this.cutBeforePx,
     super.key,
   });
 
@@ -27,6 +28,10 @@ class OverlayChip extends ConsumerWidget {
   /// Where, relative to the chip, the video ends: what lies past it is dimmed
   /// because it is not exported.
   final double? cutFromPx;
+
+  /// How much of the chip lies before the timeline's start, dimmed: it is
+  /// cut when dropped there (dragged along with its audio).
+  final double? cutBeforePx;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -38,6 +43,7 @@ class OverlayChip extends ConsumerWidget {
         : 6.0;
     final label = kind?.labelOf(content) ?? 'No disponible';
     final fill = kind?.buildChipFill(context, content);
+    final badge = kind?.buildChipBadge(context, content);
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -65,7 +71,9 @@ class OverlayChip extends ConsumerWidget {
                             color: scheme.onSecondaryContainer,
                           ),
                           const SizedBox(width: 4),
-                          Expanded(
+                          // Loose: a badge follows the label, not the far end
+                          // of a long chip.
+                          Flexible(
                             child: Text(
                               label,
                               maxLines: 1,
@@ -77,12 +85,24 @@ class OverlayChip extends ConsumerWidget {
                               ),
                             ),
                           ),
+                          if (badge != null) ...[
+                            const SizedBox(width: 6),
+                            badge,
+                          ],
                         ],
                       ),
                     ),
                   ),
           ),
         ),
+        if (cutBeforePx case final cut?)
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: cut,
+            child: const CutShade(),
+          ),
         if (cutFromPx case final cut?)
           Positioned(
             left: math.max(0, cut),

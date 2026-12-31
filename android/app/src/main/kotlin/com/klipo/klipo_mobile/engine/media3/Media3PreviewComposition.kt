@@ -48,7 +48,7 @@ internal fun buildPreviewComposition(
                         presentation,
                         // Always present, idle until a transition gives them a span.
                         ZoomTransition(clipZoom(index), starts[index]),
-                        BlurTransition(clipBlur(index), starts[index]),
+                        BlurTransition(clipBlur(index), starts[index], bypassIdle = true),
                     ),
                 ),
             )

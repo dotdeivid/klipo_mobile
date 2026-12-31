@@ -128,8 +128,11 @@ class _LyricsPanelPreviewState extends State<LyricsPanelPreview> {
     if (key == _key) return _shown;
     _shown?.layout.dispose();
     _key = key;
+    // Captions still being heard show a sample, so their style can be seen.
     final opening = widget.content.copyWith(
-      lrc: LyricsPanelPreview.openingOf(widget.content.lrc),
+      lrc: widget.content.lrc.isEmpty
+          ? '[00:00.00]Subtítulos'
+          : LyricsPanelPreview.openingOf(widget.content.lrc),
     );
     final line = opening.lines.where((l) => l.text.isNotEmpty).firstOrNull;
     _Shown? best;

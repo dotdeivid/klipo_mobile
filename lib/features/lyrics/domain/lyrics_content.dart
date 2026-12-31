@@ -23,7 +23,10 @@ class LyricsContent extends OverlayContent {
     this.background,
     this.songOffsetUs = 0,
     this.audioId,
-  }) : weight = weight ?? weightFor(style);
+    this.alignedLrc,
+    bool lockedToAudio = false,
+  }) : weight = weight ?? weightFor(style),
+       _locked = lockedToAudio;
 
   /// A copy that reuses the already parsed [lines] of the same [lrc].
   LyricsContent._sameLrc(
@@ -36,7 +39,10 @@ class LyricsContent extends OverlayContent {
     required this.background,
     required this.songOffsetUs,
     required this.audioId,
-  }) : lrc = from.lrc,
+    required bool lockedToAudio,
+  }) : _locked = lockedToAudio,
+       lrc = from.lrc,
+       alignedLrc = from.alignedLrc,
        _parsed = from.lines;
 
   static const defaultSizeFraction = 0.045;
@@ -70,10 +76,49 @@ class LyricsContent extends OverlayContent {
   /// The audio of the song: the lyrics follow it (see [LyricsClock]).
   final String? audioId;
 
+  final bool _locked;
+
+  @override
+  String? get linkedAudioId => audioId;
+
+  /// Whether the lyrics move with their song on the timeline (and it with
+  /// them); only while they follow one.
+  @override
+  bool get lockedToAudio => _locked && audioId != null;
+
+  @override
+  LyricsContent withLockedToAudio(bool locked) =>
+      copyWith(lockedToAudio: locked);
+
+  /// [lrc] with a time for each word, found by listening to the song (see
+  /// `alignLyrics`); null until then. [lrc] stays as the user gave it, and
+  /// changing it drops this.
+  final String? alignedLrc;
+
+  /// The lyrics as shown: [alignedLrc] when there is one, else [lrc].
+  String get timedLrc => alignedLrc ?? lrc;
+
   List<LyricLine>? _parsed;
 
-  /// The lines of [lrc], in time order; parsed once and shared by copies.
-  List<LyricLine> get lines => _parsed ??= LrcParser.parse(lrc);
+  /// The lines of [timedLrc], in time order; parsed once and shared by
+  /// copies.
+  List<LyricLine> get lines => _parsed ??= LrcParser.parse(timedLrc);
+
+  /// These lyrics with each word timed by [aligned] (extended LRC of the
+  /// same [lrc]).
+  LyricsContent withAlignment(String aligned) => LyricsContent(
+    lrc: lrc,
+    style: style,
+    font: font,
+    weight: weight,
+    sizeFraction: sizeFraction,
+    color: color,
+    background: background,
+    songOffsetUs: songOffsetUs,
+    audioId: audioId,
+    alignedLrc: aligned,
+    lockedToAudio: _locked,
+  );
 
   @override
   LyricsContent advancedBy(TimelineUs delta) =>
@@ -108,6 +153,7 @@ class LyricsContent extends OverlayContent {
     background: background,
     songOffsetUs: songOffsetUs,
     audioId: null,
+    lockedToAudio: false,
   );
 
   /// These lyrics animated by [next]: what was [style]'s default (font,
@@ -130,6 +176,7 @@ class LyricsContent extends OverlayContent {
     bool clearBackground = false,
     int? songOffsetUs,
     String? audioId,
+    bool? lockedToAudio,
   }) => lrc != null && lrc != this.lrc
       ? LyricsContent(
           lrc: lrc,
@@ -141,6 +188,7 @@ class LyricsContent extends OverlayContent {
           background: clearBackground ? null : background ?? this.background,
           songOffsetUs: songOffsetUs ?? this.songOffsetUs,
           audioId: audioId ?? this.audioId,
+          lockedToAudio: lockedToAudio ?? _locked,
         )
       : LyricsContent._sameLrc(
           this,
@@ -152,12 +200,14 @@ class LyricsContent extends OverlayContent {
           background: clearBackground ? null : background ?? this.background,
           songOffsetUs: songOffsetUs ?? this.songOffsetUs,
           audioId: audioId ?? this.audioId,
+          lockedToAudio: lockedToAudio ?? _locked,
         );
 
   @override
   bool operator ==(Object other) =>
       other is LyricsContent &&
       other.lrc == lrc &&
+      other.alignedLrc == alignedLrc &&
       other.style == style &&
       other.font == font &&
       other.weight == weight &&
@@ -165,11 +215,13 @@ class LyricsContent extends OverlayContent {
       other.color == color &&
       other.background == background &&
       other.songOffsetUs == songOffsetUs &&
-      other.audioId == audioId;
+      other.audioId == audioId &&
+      other._locked == _locked;
 
   @override
   int get hashCode => Object.hash(
     lrc,
+    alignedLrc,
     style,
     font,
     weight,
@@ -178,5 +230,6 @@ class LyricsContent extends OverlayContent {
     background,
     songOffsetUs,
     audioId,
+    _locked,
   );
 }

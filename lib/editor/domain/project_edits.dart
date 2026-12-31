@@ -4,6 +4,7 @@
 export 'audio_edits.dart';
 export 'clip_effect_edits.dart';
 export 'clip_trim_edits.dart';
+export 'linked_edits.dart';
 export 'overlay.dart';
 export 'overlay_edits.dart';
 export 'project_edit_support.dart'

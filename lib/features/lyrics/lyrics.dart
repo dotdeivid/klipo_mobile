@@ -9,6 +9,11 @@
 // To remove this module: delete this folder and its entry in lib/main.dart.
 // To turn it off without deleting it: --dart-define=KLIPO_DISABLED_FEATURES=<id>.
 
+import 'dart:ui' show PlatformDispatcher;
+
+import 'application/captions.dart';
+import 'application/lyrics_sync.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -19,15 +24,27 @@ import '../../editor/application/playback_controller.dart';
 import '../../editor/domain/clip.dart';
 import '../../editor/presentation/editor_actions.dart';
 import '../../editor/presentation/widgets/editor_panel.dart';
+import '../../settings/application/settings_store_provider.dart';
 import 'animation_panel.dart';
+import 'domain/caption_languages.dart';
 import 'domain/lyrics_content.dart';
 import 'lyrics_overlay_kind.dart';
 import 'lyrics_style_sheet.dart';
 import 'lyrics_text_sheet.dart';
 
+/// Where the language last picked for captions is kept.
+const _captionLanguageKey = 'captionLanguage';
+
 final lyricsFeature = KlipoFeature(
   id: 'lyrics',
+  // Word times for lyrics that lack them, found in the background.
+  // Captions a closed project left waiting are cleared when it opens.
+  init: (container) async {
+    container.read(lyricsSyncProvider);
+    container.read(captionsProvider);
+  },
   overlayKinds: [lyricsOverlayKind],
+  captionCreators: [CaptionCreator(id: 'captions', add: _addCaptions)],
   editorTools: [
     EditorTool(
       id: 'animation',
@@ -62,6 +79,18 @@ final lyricsFeature = KlipoFeature(
           addTextToAudio(context, ref, audio);
         }
       },
+    ),
+  ],
+  // Lyrics live in the text row: declared here too (the text feature's wins
+  // when both are on), so they show without it.
+  timelineRows: [
+    TimelineRow(
+      id: 'text',
+      order: 20,
+      kind: TimelineRowKind.text,
+      icon: Icons.lyrics_outlined,
+      addLabel: 'Agregar animación',
+      onAdd: addAnimation,
     ),
   ],
 );
@@ -120,6 +149,12 @@ Future<void> addTextToAudio(
             subtitle: const Text('Buscá la letra de la canción'),
             onTap: () => Navigator.pop(panel, _AudioText.lyrics),
           ),
+          ListTile(
+            leading: const Icon(Icons.closed_caption_outlined),
+            title: const Text('Subtítulos automáticos'),
+            subtitle: const Text('Transcribí lo que se dice en el audio'),
+            onTap: () => Navigator.pop(panel, _AudioText.captions),
+          ),
           if (textCreator != null)
             ListTile(
               leading: const Icon(Icons.title),
@@ -136,6 +171,8 @@ Future<void> addTextToAudio(
   switch (kind) {
     case _AudioText.text:
       await textCreator?.add(context, ref, startUs: audio.timelineStartUs);
+    case _AudioText.captions:
+      await _addCaptions(context, ref, audio);
     case _AudioText.lyrics:
       final choice = await _chooseLyrics(context, ref, audio: audio);
       if (choice == null) return;
@@ -150,7 +187,51 @@ Future<void> addTextToAudio(
   }
 }
 
-enum _AudioText { lyrics, text }
+enum _AudioText { lyrics, captions, text }
+
+/// Asks the language of what is said in [audio] (the last one picked comes
+/// first, else the device's) and adds its captions, locked to it.
+Future<void> _addCaptions(
+  BuildContext context,
+  WidgetRef ref,
+  AudioClip audio,
+) async {
+  final settings = ref.read(settingsStoreProvider);
+  final first = defaultCaptionLanguage(
+    last: await settings.readString(_captionLanguageKey),
+    device: PlatformDispatcher.instance.locale.languageCode,
+  );
+  if (!context.mounted) return;
+  final language = await showEditorPanel<String>(
+    context,
+    builder: (panel) => SafeArea(
+      child: SizedBox(
+        height: MediaQuery.sizeOf(panel).height * 0.5,
+        child: ListView(
+          children: [
+            const ListTile(title: Text('¿En qué idioma se habla?')),
+            ListTile(
+              leading: const Icon(Icons.check),
+              title: Text(captionLanguageName(first)),
+              onTap: () => Navigator.pop(panel, first),
+            ),
+            const Divider(),
+            for (final code in captionLanguages())
+              if (code != first)
+                ListTile(
+                  title: Text(captionLanguageName(code)),
+                  onTap: () => Navigator.pop(panel, code),
+                ),
+          ],
+        ),
+      ),
+    ),
+  );
+  if (language == null || !context.mounted) return;
+  await settings.writeString(_captionLanguageKey, language);
+  final notice = await ref.read(captionsProvider.notifier).add(audio, language);
+  if (notice != null && context.mounted) showEditorMessage(context, notice);
+}
 
 /// Offers the animations for the selected lyrics and applies the chosen one
 /// as one history step.
@@ -170,7 +251,12 @@ Future<void> changeSelectedLyricsStyle(
       .overlays
       .updateOverlay(
         overlay.id,
-        (o) => o.copyWith(content: content.withStyle(style)),
+        // From the overlay as it is now: word times may have landed while
+        // the sheet was open.
+        (o) => switch (o.content) {
+          final LyricsContent now => o.copyWith(content: now.withStyle(style)),
+          _ => o,
+        },
       );
 }
 
@@ -187,7 +273,27 @@ Future<void> editSelectedLyrics(BuildContext context, WidgetRef ref) async {
   ref
       .read(editorProvider.notifier)
       .overlays
-      .updateOverlay(overlay.id, (o) => o.copyWith(content: edited));
+      .updateOverlay(
+        overlay.id,
+        // Onto the overlay as it is now: word times or captions may have
+        // landed while the sheet was open (a new text replaces them; the
+        // same text keeps them).
+        (o) => switch (o.content) {
+          final LyricsContent now => o.copyWith(
+            content: now.copyWith(
+              lrc: edited.lrc == content.lrc ? now.lrc : edited.lrc,
+              style: edited.style,
+              font: edited.font,
+              weight: edited.weight,
+              sizeFraction: edited.sizeFraction,
+              color: edited.color,
+              background: edited.background,
+              clearBackground: edited.background == null,
+            ),
+          ),
+          _ => o,
+        },
+      );
 }
 
 /// The animation panel (for [audio] when it is already placed).
@@ -217,5 +323,7 @@ LyricsContent _lyricsOf(LyricsChoice choice) {
     sizeFraction: LyricsContent.sizeFor(style),
     songOffsetUs: audio.startUs.us,
     audioId: audio.id,
+    // New lyrics move with their song until unlocked.
+    lockedToAudio: true,
   );
 }

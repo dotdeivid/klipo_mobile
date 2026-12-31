@@ -9,6 +9,9 @@ class SettingsStore {
 
   final Future<File> Function() _file;
 
+  /// The writes, one after another: each reads what the last one left.
+  Future<void> _writes = Future.value();
+
   /// The saved theme, or light when there is none or it cannot be read.
   Future<ThemeMode> readThemeMode() async =>
       (await _read())['theme'] == 'dark' ? ThemeMode.dark : ThemeMode.light;
@@ -42,6 +45,13 @@ class SettingsStore {
     await _write('exportQuality', quality);
   }
 
+  /// A text preference of a feature; [key] is its own. Null when unset or
+  /// unreadable.
+  Future<String?> readString(String key) async =>
+      (await _read())[key] as String?;
+
+  Future<void> writeString(String key, String value) => _write(key, value);
+
   Future<Map<String, Object?>> _read() async {
     try {
       final file = await _file();
@@ -52,7 +62,10 @@ class SettingsStore {
     }
   }
 
-  Future<void> _write(String key, Object value) async {
+  Future<void> _write(String key, Object value) =>
+      _writes = _writes.then((_) => _writeNow(key, value), onError: (_) {});
+
+  Future<void> _writeNow(String key, Object value) async {
     final json = {...await _read(), key: value};
     final file = await _file();
     final temp = File('${file.path}.tmp');

@@ -161,10 +161,12 @@ class _EdgeEffectsTabState extends ConsumerState<EdgeEffectsTab>
         hint: 'El clip es demasiado corto',
         onChanged: (value) => drag(fadeName, value),
         onCommit: (value) => commit(() {
-          if (atStart) {
-            editor.clips.setFades(clip.id, fadeInUs: value);
+          final inUs = atStart ? value : null;
+          final outUs = atStart ? null : value;
+          if (clip is AudioClip) {
+            editor.audios.setFades(clip.id, fadeInUs: inUs, fadeOutUs: outUs);
           } else {
-            editor.clips.setFades(clip.id, fadeOutUs: value);
+            editor.clips.setFades(clip.id, fadeInUs: inUs, fadeOutUs: outUs);
           }
         }),
       ),
@@ -199,7 +201,9 @@ class _EdgeEffectsTabState extends ConsumerState<EdgeEffectsTab>
     return EdgeEffects(
       effects: effects,
       onClear: () => commit(
-        () => editor.clips.clearEdgeEffects(clip.id, atStart: atStart),
+        () => clip is AudioClip
+            ? editor.audios.clearEdgeEffects(clip.id, atStart: atStart)
+            : editor.clips.clearEdgeEffects(clip.id, atStart: atStart),
       ),
     );
   }

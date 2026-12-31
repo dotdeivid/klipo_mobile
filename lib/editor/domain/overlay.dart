@@ -107,6 +107,19 @@ abstract class OverlayContent {
     String removedId,
     List<AudioClip> audios,
   ) => this;
+
+  /// The audio this content belongs to (the song of some lyrics, the voice
+  /// of its captions), or null. The core keeps the two together through it
+  /// without knowing the kind.
+  String? get linkedAudioId => null;
+
+  /// Whether this content moves with its [linkedAudioId] (and the audio with
+  /// it). Never true without a linked audio.
+  bool get lockedToAudio => false;
+
+  /// This content [locked] to its linked audio or not; unchanged when it
+  /// has none.
+  OverlayContent withLockedToAudio(bool locked) => this;
 }
 
 /// Content of a kind no enabled feature knows (its feature is off). The

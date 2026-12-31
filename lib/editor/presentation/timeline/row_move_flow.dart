@@ -18,9 +18,11 @@ class RowMoveFlow {
     required this.place,
     required this.commit,
     this.minStartUs = _fromZero,
+    this.partners = _none,
   });
 
   static TimelineUs _fromZero(TimelineUs durationUs) => TimelineUs.zero;
+  static Map<String, TimelineUs> _none(Project project, String id) => const {};
 
   final RowMoveGesture gesture = RowMoveGesture();
 
@@ -53,4 +55,8 @@ class RowMoveFlow {
   /// Earliest start of a piece of a given length: 0 unless the row lets
   /// pieces hang before the start.
   final TimelineUs Function(TimelineUs durationUs) minStartUs;
+
+  /// The other pieces (audios or overlays) that move with piece [id], by
+  /// id, at their timeline start: drawn following the finger too.
+  final Map<String, TimelineUs> Function(Project project, String id) partners;
 }

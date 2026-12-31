@@ -30,6 +30,8 @@ class EditorToolContext {
     this.selectedId,
     this.clip,
     this.overlay,
+    this.linkedOverlays = const [],
+    this.linkedInSync = true,
   });
 
   final EditorContext kind;
@@ -45,6 +47,13 @@ class EditorToolContext {
   /// The selected video clip or audio, if any.
   final Clip? clip;
   final model.Overlay? overlay;
+
+  /// With an audio selected, the overlays that belong to it (its lyrics,
+  /// its captions: see `OverlayContent.linkedAudioId`).
+  final List<model.Overlay> linkedOverlays;
+
+  /// Whether [linkedOverlays] already lie over their audio.
+  final bool linkedInSync;
 }
 
 /// A button of the editor toolbar. The toolbar shows, for the current
@@ -57,6 +66,7 @@ class EditorTool {
     required this.placements,
     required this.onPressed,
     this.iconFor,
+    this.labelFor,
     this.enabled,
     this.visible,
     this.sideShortcutLabel,
@@ -71,6 +81,9 @@ class EditorTool {
 
   /// Overrides [icon] when it depends on the selection.
   final IconData Function(EditorToolContext context)? iconFor;
+
+  /// Overrides [label] when it depends on the selection.
+  final String Function(EditorToolContext context)? labelFor;
 
   /// Defaults to [EditorToolContext.idle].
   final bool Function(EditorToolContext context)? enabled;
@@ -280,6 +293,20 @@ class TextCreator {
   add;
 }
 
+/// Adds automatic captions of what is said in an audio already on the
+/// timeline (asking what it needs, such as the language).
+class CaptionCreator {
+  const CaptionCreator({required this.id, required this.add});
+
+  final String id;
+  final Future<void> Function(
+    BuildContext context,
+    WidgetRef ref,
+    AudioClip audio,
+  )
+  add;
+}
+
 /// An optional piece of the app. It plugs into the core only through its
 /// contributions, so leaving it out of the list in main.dart removes it
 /// completely.
@@ -297,6 +324,7 @@ class KlipoFeature {
     this.mediaPickers = const [],
     this.audioSources = const [],
     this.textCreators = const [],
+    this.captionCreators = const [],
     this.overlayKinds = const [],
     this.init,
   });
@@ -314,6 +342,7 @@ class KlipoFeature {
   final List<MediaPickerOverride> mediaPickers;
   final List<AudioSourceOption> audioSources;
   final List<TextCreator> textCreators;
+  final List<CaptionCreator> captionCreators;
 
   /// Kinds of overlay content this feature adds.
   final List<OverlayKind> overlayKinds;

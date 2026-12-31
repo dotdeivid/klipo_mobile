@@ -87,7 +87,11 @@ class _StickerGrid extends StatelessWidget {
         onTap: () => Navigator.pop(context, codepoint),
         child: Padding(
           padding: const EdgeInsets.all(4),
-          child: Lottie.asset('assets/stickers/noto/$codepoint.json'),
+          // A grid full of them: half the frames are plenty.
+          child: Lottie.asset(
+            'assets/stickers/noto/$codepoint.json',
+            frameRate: const FrameRate(30),
+          ),
         ),
       );
     },

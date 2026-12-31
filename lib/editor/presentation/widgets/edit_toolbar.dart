@@ -34,6 +34,10 @@ class EditToolbar extends ConsumerWidget {
 
     final overlay = ref.watch(editorProvider.select((s) => s.selectedOverlay));
     final audio = ref.watch(editorProvider.select((s) => s.audioSelected));
+    // Only while an audio is selected: the list changes with any edit.
+    final project = ref.watch(
+      editorProvider.select((s) => audio ? s.project : null),
+    );
     final selection = EditorToolContext(
       kind: overlay != null
           ? ref
@@ -52,12 +56,19 @@ class EditToolbar extends ConsumerWidget {
       selectedId: selected,
       clip: selectedClip,
       overlay: overlay,
+      linkedOverlays: project == null || selected == null
+          ? const []
+          : project.linkedTo(selected).toList(),
+      linkedInSync:
+          project == null ||
+          selected == null ||
+          identical(project.syncLinkedOverlays(selected), project),
     );
     final tools = [
       for (final tool in ref.watch(featureRegistryProvider).toolsFor(selection))
         _ToolButton(
           icon: tool.iconFor?.call(selection) ?? tool.icon,
-          label: tool.label,
+          label: tool.labelFor?.call(selection) ?? tool.label,
           onPressed: (tool.enabled?.call(selection) ?? selection.idle)
               ? () => pressTool(context, ref, tool, selection)
               : null,

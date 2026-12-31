@@ -44,7 +44,7 @@ Future<String> renderLyricsPiecePng(
   // The piece goes in the name as is: hashing it with the rest can collide.
   final content = layout.content;
   final key = stableHash(
-    '${content.lrc}|${content.style.name}|${content.font.name}|'
+    '${content.timedLrc}|${content.style.name}|${content.font.name}|'
     '${content.weight.name}|${content.sizeFraction}|${content.color}|'
     '${content.background}|${content.songOffsetUs}|${content.audioId}|'
     '$fontSize',

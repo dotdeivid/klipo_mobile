@@ -1,7 +1,7 @@
 name: klipo_mobile
 description: "Offline Android video editor: import, preview, trim, split and export."
 publish_to: 'none'
-version: 0.9.0+10
+version: 0.10.0+11
 
 environment:
   sdk: ^3.14.0
@@ -24,6 +24,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/fonts/licenses/
+    - assets/licenses/
     - assets/filters/manifest.json
     - assets/filters/sample.jpg
     - assets/filters/luts/

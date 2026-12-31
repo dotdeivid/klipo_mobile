@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/media_time.dart';
 import '../../../../core/features/ui/klipo_feature.dart';
 import '../timeline_constants.dart';
 import '../timeline_hit_test.dart';
@@ -22,6 +23,7 @@ class OverlayRowsTrack extends StatelessWidget {
     required this.toPx,
     required this.selectedId,
     required this.moving,
+    required this.followerStartUs,
   });
 
   final TimelineLayout layout;
@@ -34,6 +36,9 @@ class OverlayRowsTrack extends StatelessWidget {
 
   /// The overlay move in progress, whose chip follows the finger.
   final RowMoveGesture moving;
+
+  /// Where a piece moving with the held one is drawn; null for the others.
+  final TimelineUs? Function(String id) followerStartUs;
 
   @override
   Widget build(BuildContext context) {
@@ -104,6 +109,7 @@ class OverlayRowsTrack extends StatelessWidget {
         // always stays so the gesture keeps its widget.
         if (layout.overlayHasRow(i) &&
             (overlays[i].id == moving.pieceId ||
+                followerStartUs(overlays[i].id) != null ||
                 TimelineHitTest.overlayInWindow(layout, i, fromPx, toPx)))
           _chip(i, layout.overlayRowTop(i), layout.overlayLanes[i]),
     ];
@@ -113,7 +119,12 @@ class OverlayRowsTrack extends StatelessWidget {
     final span = layout.overlaySpan(index);
     final id = span.overlay.id;
     final held = id == moving.pieceId;
-    final leftPx = held ? moving.startUs.us * layout.pxPerUs : span.leftPx;
+    final followUs = followerStartUs(id);
+    final leftPx = held
+        ? moving.startUs.us * layout.pxPerUs
+        : followUs != null
+        ? followUs.us * layout.pxPerUs
+        : span.leftPx;
     // Past the video's end the overlay is not exported.
     final cutFromPx = layout.totalWidthPx - leftPx;
     return Positioned(
@@ -126,6 +137,7 @@ class OverlayRowsTrack extends StatelessWidget {
         overlay: span.overlay,
         selected: held || id == selectedId,
         cutFromPx: cutFromPx < span.widthPx ? cutFromPx : null,
+        cutBeforePx: leftPx < 0 ? math.min(-leftPx, span.widthPx) : null,
       ),
     );
   }

@@ -7,16 +7,64 @@ import 'edit_commands.dart';
 class AudioCommands extends EditCommands {
   AudioCommands(super.store);
 
-  /// Moves audio [audioId] to start at [startUs] (see
-  /// [ProjectEdits.moveAudio]); it stays selected. One history step.
-  void moveAudio(String audioId, TimelineUs startUs) =>
-      commitKeepingSelection(state.project.moveAudio(audioId, startUs));
+  /// Moves audio [audioId] to start at [startUs], with the overlays locked
+  /// to it (see [LinkedEdits.moveAudioWithLocked]); it stays selected. One
+  /// history step.
+  void moveAudio(String audioId, TimelineUs startUs) => commitKeepingSelection(
+    state.project.moveAudioWithLocked(audioId, startUs),
+  );
+
+  /// Locks the overlays of audio [audioId] to it, or unlocks them (see
+  /// [OverlayContent.lockedToAudio]). One history step.
+  void setLinkedLocked(String audioId, bool locked) {
+    var project = state.project;
+    // Also from a part split from its song.
+    for (final overlay in project.linkedTo(audioId)) {
+      project = project.setLockedToAudio(overlay.id, locked);
+    }
+    commitKeepingSelection(project);
+  }
+
+  /// Places the overlays of audio [audioId] (its lyrics, its captions) over
+  /// its span (see [OverlayEdits.syncLinkedOverlays]); it stays selected.
+  /// One history step, none when they already are.
+  void syncLinked(String audioId) =>
+      commitKeepingSelection(state.project.syncLinkedOverlays(audioId));
+
+  /// Sets the volume of audio [audioId]; 0 silences it. One history step.
+  void setVolume(String audioId, double volume) {
+    if (!_has(audioId)) return;
+    commitKeepingSelection(state.project.setVolume(audioId, volume));
+  }
+
+  /// Sets the fades of audio [audioId] (see [ProjectEdits.setFades]).
+  void setFades(String audioId, {int? fadeInUs, int? fadeOutUs}) {
+    if (!_has(audioId)) return;
+    commitKeepingSelection(
+      state.project.setFades(audioId, fadeInUs: fadeInUs, fadeOutUs: fadeOutUs),
+    );
+  }
+
+  /// Removes the fade at one end of audio [audioId], the start when
+  /// [atStart]; an audio has no zoom or speed ramp. One history step.
+  void clearEdgeEffects(String audioId, {required bool atStart}) {
+    if (!_has(audioId)) return;
+    commitKeepingSelection(
+      atStart
+          ? state.project.setFades(audioId, fadeInUs: 0)
+          : state.project.setFades(audioId, fadeOutUs: 0),
+    );
+  }
+
+  bool _has(String audioId) => state.project.audios.any((a) => a.id == audioId);
 
   /// Adds [audios] after the last audio; the playhead stays.
   void appendAudios(List<AudioClip> audios) {
     if (audios.isEmpty || state.trim != null) return;
     state = EditorState(
-      history: state.history.commit(state.project.appendAudios(audios)),
+      history: state.history.commit(
+        settled(state.project.appendAudios(audios)),
+      ),
     );
   }
 
@@ -25,7 +73,9 @@ class AudioCommands extends EditCommands {
   void addAudioAt(AudioClip audio, TimelineUs startUs) {
     if (state.trim != null) return;
     state = EditorState(
-      history: state.history.commit(state.project.addAudioAt(audio, startUs)),
+      history: state.history.commit(
+        settled(state.project.addAudioAt(audio, startUs)),
+      ),
     );
   }
 
@@ -46,11 +96,13 @@ class AudioCommands extends EditCommands {
     final id = newClipId();
     state = EditorState(
       history: state.history.commit(
-        withAudio.addOverlay(
-          content,
-          startUs: placed.timelineStartUs,
-          durationUs: placed.durationUs,
-          newId: () => id,
+        settled(
+          withAudio.addOverlay(
+            content,
+            startUs: placed.timelineStartUs,
+            durationUs: placed.durationUs,
+            newId: () => id,
+          ),
         ),
       ),
       selection: OverlaySelection(id),

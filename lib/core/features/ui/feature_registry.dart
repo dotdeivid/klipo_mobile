@@ -58,10 +58,15 @@ class FeatureRegistry {
     (a) => a.order,
   );
 
-  late final List<TimelineRow> timelineRows = _sorted(
-    _all((f) => f.timelineRows),
-    (a) => a.order,
-  );
+  /// Rows of the timeline; one per id, the first registered wins (features
+  /// whose content shares a row each declare it, so it exists with any).
+  late final List<TimelineRow> timelineRows = () {
+    final seen = <String>{};
+    return _sorted(
+      _all((f) => f.timelineRows).where((r) => seen.add(r.id)),
+      (a) => a.order,
+    );
+  }();
 
   /// Extra sources of the audio panel, in order.
   late final List<AudioSourceOption> audioSources = _sorted(
@@ -83,6 +88,11 @@ class FeatureRegistry {
   /// What adds a text at a time of the timeline, if a feature provides it
   /// (the first registered wins).
   late final TextCreator? textCreator = _all((f) => f.textCreators).firstOrNull;
+
+  /// What adds captions of an audio, if a feature provides it (the first
+  /// registered wins).
+  late final CaptionCreator? captionCreator = _all((f) => f.captionCreators)
+      .firstOrNull;
 
   /// Layers over the preview; one per id, the first registered wins.
   late final List<PreviewLayer> previewLayers = () {

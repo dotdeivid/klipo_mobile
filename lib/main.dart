@@ -36,6 +36,7 @@ import 'settings/application/theme_mode_controller.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(_fontLicenses);
+  LicenseRegistry.addLicense(_speechLicense);
   // Optional features: remove an entry (and its folder in lib/features/) or
   // pass --dart-define=KLIPO_DISABLED_FEATURES=id1,id2 to turn them off.
   final features = enabledFeatures([
@@ -89,4 +90,11 @@ Stream<LicenseEntry> _fontLicenses() async* {
       'font: $font',
     ], await rootBundle.loadString(asset));
   }
+}
+
+/// The on-device speech recognizer and its models.
+Stream<LicenseEntry> _speechLicense() async* {
+  yield LicenseEntryWithLineBreaks([
+    'tinyasr',
+  ], await rootBundle.loadString('assets/licenses/tinyasr.txt'));
 }

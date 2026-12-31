@@ -1,9 +1,7 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' show Size;
 
 import '../../core/cache/cache_scope.dart';
-import '../../core/hash/stable_hash.dart';
 import '../../editor/application/overlay_text_layout.dart';
 import '../../core/features/contracts/overlay_export.dart';
 import '../../editor/domain/clip.dart';
@@ -60,20 +58,18 @@ class TextOverlayExporter implements OverlayExporter {
   }
 }
 
-/// Loads the picture at a URI, scaled down so its short edge is at least the
-/// given pixels (or a little more); null when it cannot be read.
-typedef PictureLoader = Future<Uint8List?> Function(
-  String uri,
-  int minShortEdgePx,
-);
+/// The name of a scene piece that is the picture at [uri], [width] x [height]
+/// pixels: the engine decodes it (see PicturePiece.kt).
+String picturePieceRef(String uri, int width, int height) =>
+    'picture:${width}x$height:$uri';
 
 /// Exports pictures: the engine decodes them from their URI, unless the
 /// picture enters or leaves with an effect: then it is drawn once, with the
-/// size it has in the export, as the piece of a scene.
+/// size it has in the export, as the piece of a scene: the engine decodes it
+/// from its URI (`picture:<width>x<height>:<uri>`, see PicturePiece.kt), so
+/// the photo keeps its quality and no PNG is drawn here.
 class ImageOverlayExporter implements OverlayExporter {
-  const ImageOverlayExporter(this._load);
-
-  final PictureLoader _load;
+  const ImageOverlayExporter();
 
   @override
   bool handles(OverlayContent content) => content is ImageContent;
@@ -103,29 +99,15 @@ class ImageOverlayExporter implements OverlayExporter {
       math.max(1, width.ceil()).toDouble(),
       math.max(1, height.ceil()).toDouble(),
     );
-    final bytes = await _load(
-      content.sourceUri,
-      math.min(pieceSize.width, pieceSize.height).ceil(),
+    return motionOverlayExport(
+      overlay: overlay,
+      pieceSize: pieceSize,
+      pieceWidthFraction: content.baseWidthFraction,
+      renderPiece: () async => picturePieceRef(
+        content.sourceUri,
+        pieceSize.width.toInt(),
+        pieceSize.height.toInt(),
+      ),
     );
-    // A picture that cannot be read here is left to the engine, unanimated.
-    if (bytes == null) return still;
-    try {
-      return await motionOverlayExport(
-        overlay: overlay,
-        pieceSize: pieceSize,
-        pieceWidthFraction: content.baseWidthFraction,
-        renderPiece: () => renderPicturePng(
-          bytes,
-          pieceSize.width.toInt(),
-          pieceSize.height.toInt(),
-          'image_${stableHash('${content.sourceUri}|${pieceSize.width}x${pieceSize.height}')}',
-          OverlayPngCache.of(caches),
-        ),
-      );
-    } on Exception {
-      // Bytes that do not decode (or cannot be written) leave the picture
-      // to the engine, unanimated, as an unreadable one does.
-      return still;
-    }
   }
 }

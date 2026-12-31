@@ -7,6 +7,7 @@ import '../application/editor_controller.dart';
 import '../application/playback_controller.dart';
 import 'core_overlay_kinds.dart';
 import 'editor_actions.dart';
+import 'widgets/overlay_preview_layer.dart';
 
 /// What is part of the editor itself: the add video, split and delete tools
 /// and the text and picture overlay kinds. It is registered first in the
@@ -14,6 +15,9 @@ import 'editor_actions.dart';
 final builtinEditorFeature = KlipoFeature(
   id: 'core',
   overlayKinds: coreOverlayKinds,
+  // The core draws every overlay, so it also selects them on a tap, whatever
+  // features are on.
+  previewLayers: [overlayPreviewLayer],
   editorTools: [
     EditorTool(
       id: 'add_video',
@@ -38,6 +42,47 @@ final builtinEditorFeature = KlipoFeature(
       onPressed: (context, ref, _) => splitAtPlayhead(context, ref),
     ),
     EditorTool(
+      id: 'sync_linked',
+      icon: Icons.sync,
+      label: 'Sincronizar letra',
+      // The audio's lyrics (or captions) back over it after moving either.
+      placements: const {EditorContext.audio: 36},
+      visible: (c) => c.linkedOverlays.isNotEmpty,
+      enabled: (c) => c.idle && !c.linkedInSync,
+      onPressed: (context, ref, tool) {
+        if (tool.selectedId case final id?) {
+          ref.read(editorProvider.notifier).audios.syncLinked(id);
+        }
+      },
+    ),
+    EditorTool(
+      id: 'lock_linked',
+      icon: Icons.lock_open,
+      label: 'Bloquear',
+      // An audio with its lyrics or captions, or one of those: locked, they
+      // move together.
+      placements: const {
+        EditorContext.audio: 37,
+        EditorContext.textOverlay: 25,
+        EditorContext.imageOverlay: 25,
+        EditorContext.overlay: 25,
+      },
+      visible: (c) =>
+          c.linkedOverlays.isNotEmpty ||
+          c.overlay?.content.linkedAudioId != null,
+      iconFor: (c) => _linkedLocked(c) ? Icons.lock : Icons.lock_open,
+      labelFor: (c) => _linkedLocked(c) ? 'Desbloquear' : 'Bloquear',
+      onPressed: (context, ref, tool) {
+        final editor = ref.read(editorProvider.notifier);
+        final locked = !_linkedLocked(tool);
+        if (tool.overlay case final overlay?) {
+          editor.overlays.setLockedToAudio(overlay.id, locked);
+        } else if (tool.selectedId case final id?) {
+          editor.audios.setLinkedLocked(id, locked);
+        }
+      },
+    ),
+    EditorTool(
       id: 'delete',
       icon: Icons.delete_outline,
       label: 'Eliminar',
@@ -56,6 +101,15 @@ final builtinEditorFeature = KlipoFeature(
     ),
   ],
 );
+
+/// The selected overlay is locked to its audio, or every overlay of the
+/// selected audio is.
+bool _linkedLocked(EditorToolContext c) => switch (c.overlay) {
+  final overlay? => overlay.content.lockedToAudio,
+  null =>
+    c.linkedOverlays.isNotEmpty &&
+        c.linkedOverlays.every((o) => o.content.lockedToAudio),
+};
 
 /// Splits what is selected (or the clip under the playhead) at the playhead.
 Future<void> splitAtPlayhead(BuildContext context, WidgetRef ref) async {

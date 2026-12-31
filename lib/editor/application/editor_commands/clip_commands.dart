@@ -20,7 +20,7 @@ class ClipCommands extends EditCommands {
       final split = project.splitOverlayAt(selected!, positionUs);
       if (identical(split, project)) return false;
       state = EditorState(
-        history: state.history.commit(split),
+        history: state.history.commit(settled(split)),
         selection: state.selection,
       );
       return true;
@@ -38,7 +38,7 @@ class ClipCommands extends EditCommands {
         : project.splitAt(positionUs);
     if (identical(split, project)) return false;
     state = EditorState(
-      history: state.history.commit(split),
+      history: state.history.commit(settled(split)),
       selection: state.selection,
       focusUs: positionUs,
     );
@@ -57,7 +57,7 @@ class ClipCommands extends EditCommands {
     final edited = project.freezeAt(positionUs, frameUri, stillId: stillId);
     if (identical(edited, project)) return false;
     state = EditorState(
-      history: state.history.commit(edited),
+      history: state.history.commit(settled(edited)),
       selection: VideoSelection(stillId),
       focusUs: edited.clipStartUs(edited.indexOfClip(stillId)),
     );
@@ -73,13 +73,13 @@ class ClipCommands extends EditCommands {
     final project = state.project;
     if (state.overlaySelected) {
       state = EditorState(
-        history: state.history.commit(project.removeOverlay(clipId)),
+        history: state.history.commit(settled(project.removeOverlay(clipId))),
       );
       return;
     }
     if (state.audioSelected) {
       state = EditorState(
-        history: state.history.commit(project.remove(clipId)),
+        history: state.history.commit(settled(project.remove(clipId))),
       );
       return;
     }
@@ -93,7 +93,7 @@ class ClipCommands extends EditCommands {
         : startUs;
     final remaining = project.remove(clipId);
     state = EditorState(
-      history: state.history.commit(remaining),
+      history: state.history.commit(settled(remaining)),
       focusUs: focusUs.clamp(TimelineUs.zero, remaining.durationUs),
     );
   }
@@ -106,15 +106,19 @@ class ClipCommands extends EditCommands {
     final index = project.indexOfClip(clipId);
     if (index < 0 || project.clips[index].transform == transform) return;
     state = EditorState(
-      history: state.history.commit(project.setTransform(clipId, transform)),
+      history: state.history.commit(
+        settled(project.setTransform(clipId, transform)),
+      ),
       selection: state.selection,
     );
   }
 
-  /// Sets the volume of clip or audio [clipId]; 0 silences it. One history
-  /// step.
-  void setVolume(String clipId, double volume) =>
-      commitKeepingSelection(state.project.setVolume(clipId, volume));
+  /// Sets the volume of clip [clipId]; 0 silences it. One history step.
+  /// Audios go through [AudioCommands.setVolume].
+  void setVolume(String clipId, double volume) {
+    if (state.project.indexOfClip(clipId) < 0) return;
+    commitKeepingSelection(state.project.setVolume(clipId, volume));
+  }
 
   /// Sets the color filter of video clip [clipId], or of every video clip
   /// when null; a null [filter] removes it. One history step.
@@ -137,15 +141,14 @@ class ClipCommands extends EditCommands {
   void setTransition(String clipId, ClipTransition? transition) =>
       commitKeepingSelection(state.project.setTransition(clipId, transition));
 
-  /// Sets the fades of a clip or audio (see [ProjectEdits.setFades]).
-  void setFades(String clipId, {int? fadeInUs, int? fadeOutUs}) =>
-      commitKeepingSelection(
-        state.project.setFades(
-          clipId,
-          fadeInUs: fadeInUs,
-          fadeOutUs: fadeOutUs,
-        ),
-      );
+  /// Sets the fades of clip [clipId] (see [ProjectEdits.setFades]). Audios go
+  /// through [AudioCommands.setFades].
+  void setFades(String clipId, {int? fadeInUs, int? fadeOutUs}) {
+    if (state.project.indexOfClip(clipId) < 0) return;
+    commitKeepingSelection(
+      state.project.setFades(clipId, fadeInUs: fadeInUs, fadeOutUs: fadeOutUs),
+    );
+  }
 
   /// Sets the zoom at the ends of clip [clipId] (see [ProjectEdits.setZoom]).
   void setZoom(
@@ -168,6 +171,7 @@ class ClipCommands extends EditCommands {
   /// start when [atStart]. One history step.
   void clearEdgeEffects(String clipId, {required bool atStart}) {
     final project = state.project;
+    if (project.indexOfClip(clipId) < 0) return;
     commitKeepingSelection(
       atStart
           ? project
@@ -214,7 +218,7 @@ class ClipCommands extends EditCommands {
     if (identical(edited, project)) return;
     final anchor = project.sourceAt(playheadUs);
     state = EditorState(
-      history: state.history.commit(edited),
+      history: state.history.commit(settled(edited)),
       selection: state.selection,
       focusUs: anchor == null ? null : edited.positionOf(anchor),
     );
@@ -231,7 +235,7 @@ class ClipCommands extends EditCommands {
         : state.project.duplicate(clipId, newId: () => copyId);
     if (identical(edited, state.project)) return;
     state = EditorState(
-      history: state.history.commit(edited),
+      history: state.history.commit(settled(edited)),
       selection: switch (state.selection!) {
         VideoSelection() => VideoSelection(copyId),
         AudioSelection() => AudioSelection(copyId),
@@ -247,7 +251,7 @@ class ClipCommands extends EditCommands {
     final edited = state.project.moveClip(clipId, toIndex);
     if (identical(edited, state.project)) return;
     state = EditorState(
-      history: state.history.commit(edited),
+      history: state.history.commit(settled(edited)),
       selection: VideoSelection(clipId),
       focusUs: edited.clipStartUs(edited.indexOfClip(clipId)),
     );
@@ -276,7 +280,7 @@ class ClipCommands extends EditCommands {
     if (clips.isEmpty || state.trim != null) return;
     final project = state.project;
     state = EditorState(
-      history: state.history.commit(project.append(clips)),
+      history: state.history.commit(settled(project.append(clips))),
       focusUs: project.durationUs,
     );
   }
