@@ -45,6 +45,7 @@ ClipMessage clipMessageOf(PlaybackItem item) {
     zoomOutScale: spans?.zoom.outScale ?? 1,
     blurInUs: spans?.blur.inUs ?? 0,
     blurOutUs: spans?.blur.outUs ?? 0,
+    steadyBlur: visual?.steadyBlur ?? false,
     speed: item.speed.base,
     durationUs: curve.duration.us,
     maxSpeed: curve.maxSpeed,
@@ -73,6 +74,7 @@ ClipLiveMessage clipLiveMessageOf(PlaybackItem item) {
     zoomOutScale: spans?.zoom.outScale ?? 1,
     blurInUs: spans?.blur.inUs ?? 0,
     blurOutUs: spans?.blur.outUs ?? 0,
+    steadyBlur: visual?.steadyBlur ?? false,
     lutAsset: visual?.lutAsset,
     adjust: adjustMessageOf(visual?.adjust ?? ClipAdjust.neutral),
   );

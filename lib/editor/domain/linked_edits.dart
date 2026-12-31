@@ -6,34 +6,23 @@ import 'project.dart';
 
 /// Moves of an audio together with the overlays locked to it (see
 /// [OverlayContent.lockedToAudio]): they shift by the same time, so what
-/// they show stays in sync with what it plays. The parts split from a song
-/// move as one with its locked lyrics. Trims never propagate.
+/// they show stays in sync with what it plays. A video clip takes its locked
+/// lyrics along the same way when it moves. Each overlay follows only its own
+/// audio or clip: a split leaves the cut piece free (see
+/// [ClipTrimEdits.splitAt]). Trims never propagate.
 extension LinkedEdits on Project {
-  /// The overlays locked to audio [audioId] (or to a part split from it, or
-  /// from which it was split: see [OverlayEdits.linkedTo]).
+  /// The overlays locked to audio [audioId] (see [OverlayEdits.linkedTo]).
   Iterable<Overlay> lockedTo(String audioId) =>
       linkedTo(audioId).where((o) => o.content.lockedToAudio);
 
-  /// Moves audio [audioId] like [AudioEdits.moveAudio]; with overlays
-  /// locked to it, the parts split from it move the same, and those
-  /// overlays with them (see [followLocked]). What the audio loses before 0
-  /// they lose too.
+  /// Moves audio [audioId] like [AudioEdits.moveAudio], and the overlays
+  /// locked to it with it (see [followLocked]). What the audio loses before
+  /// 0 they lose too.
   Project moveAudioWithLocked(String audioId, TimelineUs startUs) {
     final index = indexOfAudio(audioId);
     if (index < 0) return this;
     final audio = audios[index];
-    final parts = lockedTo(audioId).isEmpty
-        ? const <AudioClip>[]
-        : audioParts(audios, audioId);
-    // No further back than every part can go, so they all move the same.
-    for (final part in parts) {
-      final lowestUs =
-          audio.timelineStartUs +
-          AudioEdits.minStartUs(part.durationUs) -
-          part.timelineStartUs;
-      startUs = startUs.max(lowestUs);
-    }
-    var moved = moveAudio(audioId, startUs);
+    final moved = moveAudio(audioId, startUs);
     if (identical(moved, this)) return this;
     // The part cut before 0 still moved: what plays at each time stays.
     final asked = AudioEdits.minStartUs(audio.durationUs).max(startUs);
@@ -42,30 +31,35 @@ extension LinkedEdits on Project {
         landed.timelineStartUs -
         audio.timelineStartUs -
         (-asked).max(TimelineUs.zero);
-    if (parts.isNotEmpty) {
-      // The rest of the song, from the end it moves towards, so the parts
-      // never push each other.
-      final others = [
-        for (final part in parts)
-          if (part.id != audioId) part,
-      ]..sort((a, b) => (a.timelineStartUs - b.timelineStartUs).us.sign);
-      for (final part in deltaUs.isNegative ? others : others.reversed) {
-        moved = moved.moveAudio(part.id, part.timelineStartUs + deltaUs);
-      }
-    }
-    // Every part moved the same, even one cut before 0.
-    return moved.followLocked(
-      this,
-      deltasUs: {audioId: deltaUs, for (final part in parts) part.id: deltaUs},
-    );
+    return moved.followLocked(this, deltasUs: {audioId: deltaUs});
   }
 
-  /// After an edit from [before]: each overlay locked to an audio the edit
-  /// moved without trimming it (of a split song, the part it starts over) (its source start stays; a push by another
-  /// audio, a move) shifts as much as that audio, unless the edit already
-  /// placed the overlay itself. [deltasUs] overrides the shift of an audio
-  /// (one cut before 0 by a move). What would land before 0 is cut, what it
-  /// shows staying at the same time.
+  /// Overlay [overlayId] (lyrics, captions) following sound [soundId] (an
+  /// audio or a video clip), locked to it and placed over it (see
+  /// [OverlayEdits.syncLinkedOverlays]); other overlays stay where they are,
+  /// even if it lands over them. Unchanged when the overlay cannot follow a
+  /// sound or there is no such sound.
+  Project syncOverlayTo(String overlayId, String soundId) {
+    final overlay = findOverlay(overlayId);
+    if (overlay == null ||
+        !overlay.content.canLinkAudio ||
+        soundOf(soundId) == null) {
+      return this;
+    }
+    return updateOverlay(
+      overlayId,
+      (o) => o.copyWith(
+        content: o.content.withLinkedAudio(soundId).withLockedToAudio(true),
+      ),
+    ).syncLinkedOverlays(soundId, only: overlayId);
+  }
+
+  /// After an edit from [before]: each overlay locked to an audio or video
+  /// clip the edit moved without trimming its start (a push by another
+  /// audio, a move, a clip before it changing length) shifts as much, unless
+  /// the edit already placed the overlay itself. [deltasUs] overrides the
+  /// shift of an audio (one cut before 0 by a move). What would land before
+  /// 0 is cut, what it shows staying at the same time.
   Project followLocked(
     Project before, {
     Map<String, TimelineUs> deltasUs = const {},
@@ -77,24 +71,11 @@ extension LinkedEdits on Project {
           : null;
       final was = before.findOverlay(overlay.id);
       if (linked == null || was == null || overlay != was) continue;
-      // The part of the song it starts over follows; the audio it was added
-      // on otherwise.
-      final parts = audioParts(before.audios, linked);
-      if (parts.isEmpty) continue;
-      final a =
-          parts
-              .where(
-                (p) =>
-                    overlay.startUs >= p.timelineStartUs &&
-                    overlay.startUs < p.timelineStartUs + p.durationUs,
-              )
-              .firstOrNull ??
-          parts.first;
-      final to = indexOfAudio(a.id);
-      if (to < 0) continue;
-      final b = audios[to];
+      final a = before.soundOf(linked);
+      final b = soundOf(linked);
+      if (a == null || b == null) continue;
       final deltaUs =
-          deltasUs[a.id] ??
+          deltasUs[linked] ??
           (a.startUs == b.startUs
               ? b.timelineStartUs - a.timelineStartUs
               : TimelineUs.zero);
@@ -112,6 +93,8 @@ extension LinkedEdits on Project {
     final audioId = overlay?.content.lockedToAudio ?? false
         ? overlay!.content.linkedAudioId
         : null;
+    // Locked to a video clip: it goes where the clip goes.
+    if (audioId != null && indexOfClip(audioId) >= 0) return this;
     final index = audioId == null ? -1 : indexOfAudio(audioId);
     if (index < 0) return moveOverlay(id, startUs);
     final audio = audios[index];

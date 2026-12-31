@@ -1,3 +1,4 @@
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../../application/editor_controller.dart';
@@ -102,11 +103,7 @@ class RowPieceMoveController {
   static Map<String, TimelineUs> _audioPartners(Project project, String id) {
     final locked = project.lockedTo(id).toList();
     if (locked.isEmpty) return const {};
-    return {
-      for (final part in audioParts(project.audios, id))
-        if (part.id != id) part.id: part.timelineStartUs,
-      for (final o in locked) o.id: o.startUs,
-    };
+    return {for (final o in locked) o.id: o.startUs};
   }
 
   /// A locked overlay moves its audio, with everything that audio moves
@@ -144,8 +141,9 @@ class RowPieceMoveController {
     return null;
   }
 
-  /// Holding a piece lifts it: it follows the finger along its row until it
-  /// is dropped.
+  /// Holding a piece lifts it: it shrinks into a square under the finger (its
+  /// left edge where it would start) and follows the finger along its row
+  /// until it is dropped.
   void begin(RowMoveFlow flow, Offset local) {
     final layout = _host.layout();
     final x = _host.scroll.timelineX(local);
@@ -162,6 +160,24 @@ class RowPieceMoveController {
         fingerX: local.dx,
         partners: flow.partners(layout.project, piece.id),
       );
+      // Held by the middle of its square.
+      flow.gesture.grabUs = TimelineUs(
+        (TimelineMetrics.stripHeight / 2 / layout.pxPerUs).round(),
+      );
+    });
+    update(flow);
+    final gesture = flow.gesture;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (!_host.isMounted() || gesture.pieceId != piece.id) return;
+      _host.notify(() {
+        gesture.settled = true;
+        gesture.shrinking = true;
+      });
+      Future.delayed(TimelineMetrics.reorderAnimation, () {
+        if (_host.isMounted() && gesture.shrinking) {
+          _host.notify(() => gesture.shrinking = false);
+        }
+      });
     });
     _host.startAutoScroll(() => _scrollRow(flow));
   }

@@ -90,6 +90,14 @@ class LyricsContent extends OverlayContent {
   LyricsContent withLockedToAudio(bool locked) =>
       copyWith(lockedToAudio: locked);
 
+  @override
+  // Only timed (LRC) lyrics can follow a song: without times there is
+  // nothing to sync.
+  bool get canLinkAudio => lines.isNotEmpty;
+
+  @override
+  LyricsContent withLinkedAudio(String id) => copyWith(audioId: id);
+
   /// [lrc] with a time for each word, found by listening to the song (see
   /// `alignLyrics`); null until then. [lrc] stays as the user gave it, and
   /// changing it drops this.

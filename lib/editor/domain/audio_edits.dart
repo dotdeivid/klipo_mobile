@@ -20,23 +20,26 @@ AudioClip audioFromZero(AudioClip audio) {
   );
 }
 
-/// Audio [audioId] of [audios] and the parts split from it: those that share
-/// its source and never overlap it, or each other, in the source (unlike a
-/// duplicate). Overlays linked to the audio follow them all. Empty when
-/// [audioId] is not among [audios].
-List<AudioClip> audioParts(List<AudioClip> audios, String audioId) {
-  final linked = audios.where((a) => a.id == audioId).firstOrNull;
-  if (linked == null) return const [];
-  final parts = [linked];
-  for (final audio in audios) {
-    if (audio.sourceUri == linked.sourceUri &&
-        parts.every(
-          (p) => audio.endUs <= p.startUs || audio.startUs >= p.endUs,
-        )) {
-      parts.add(audio);
-    }
+/// The sounds overlays can follow: the audios, and the video clips heard
+/// through [ClipSound]s.
+extension SoundLinks on Project {
+  /// The sound of each video clip (pictures have none), where it plays.
+  List<AudioClip> get clipSounds => [
+    for (final (index, clip) in clips.indexed)
+      if (!clip.isImage) ClipSound.of(clip, clipStartUs(index)),
+  ];
+
+  /// What lyrics and captions can follow: the audios, then the clips.
+  List<AudioClip> get followableSounds => [...audios, ...clipSounds];
+
+  /// Sound [id]: an audio, or a video clip as a [ClipSound]; null for none.
+  AudioClip? soundOf(String id) {
+    final index = indexOfAudio(id);
+    if (index >= 0) return audios[index];
+    final clipIndex = indexOfClip(id);
+    if (clipIndex < 0 || clips[clipIndex].isImage) return null;
+    return ClipSound.of(clips[clipIndex], clipStartUs(clipIndex));
   }
-  return parts;
 }
 
 /// Placement of audios on the timeline.

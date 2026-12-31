@@ -49,4 +49,10 @@ class OverlayCommands extends EditCommands {
   /// [OverlayContent.lockedToAudio]). One history step.
   void setLockedToAudio(String id, bool locked) =>
       commitKeepingSelection(state.project.setLockedToAudio(id, locked));
+
+  /// Links overlay [id] to sound [soundId] (an audio or a video clip), locks
+  /// it and places it over it (see [LinkedEdits.syncOverlayTo]); it stays
+  /// selected. One history step.
+  void syncTo(String id, String soundId) =>
+      commitKeepingSelection(state.project.syncOverlayTo(id, soundId));
 }

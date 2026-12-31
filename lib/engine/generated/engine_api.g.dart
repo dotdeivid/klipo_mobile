@@ -192,6 +192,7 @@ class ClipMessage {
     required this.zoomOutScale,
     required this.blurInUs,
     required this.blurOutUs,
+    required this.steadyBlur,
     required this.speed,
     required this.durationUs,
     required this.maxSpeed,
@@ -247,6 +248,9 @@ class ClipMessage {
 
   int blurOutUs;
 
+  /// Blurs the whole item, as its "Desenfoque" filter.
+  bool steadyBlur;
+
   /// Playback speed: 2 plays twice as fast, so the clip lasts half as long.
   /// Fades are in timeline time, after the speed.
   double speed;
@@ -294,6 +298,7 @@ class ClipMessage {
       zoomOutScale,
       blurInUs,
       blurOutUs,
+      steadyBlur,
       speed,
       durationUs,
       maxSpeed,
@@ -329,13 +334,14 @@ class ClipMessage {
       zoomOutScale: result[15]! as double,
       blurInUs: result[16]! as int,
       blurOutUs: result[17]! as int,
-      speed: result[18]! as double,
-      durationUs: result[19]! as int,
-      maxSpeed: result[20]! as double,
-      speedSteps: (result[21]! as List<Object?>).cast<SpeedStepMessage>(),
-      timelineStartUs: result[22]! as int,
-      lutAsset: result[23] as String?,
-      adjust: result[24] as AdjustMessage?,
+      steadyBlur: result[18]! as bool,
+      speed: result[19]! as double,
+      durationUs: result[20]! as int,
+      maxSpeed: result[21]! as double,
+      speedSteps: (result[22]! as List<Object?>).cast<SpeedStepMessage>(),
+      timelineStartUs: result[23]! as int,
+      lutAsset: result[24] as String?,
+      adjust: result[25] as AdjustMessage?,
     );
   }
 
@@ -366,6 +372,7 @@ class ClipMessage {
         _deepEquals(zoomOutScale, other.zoomOutScale) &&
         _deepEquals(blurInUs, other.blurInUs) &&
         _deepEquals(blurOutUs, other.blurOutUs) &&
+        _deepEquals(steadyBlur, other.steadyBlur) &&
         _deepEquals(speed, other.speed) &&
         _deepEquals(durationUs, other.durationUs) &&
         _deepEquals(maxSpeed, other.maxSpeed) &&
@@ -381,7 +388,7 @@ class ClipMessage {
 
   @override
   String toString() {
-    return 'ClipMessage(sourceUri: $sourceUri, sourceDurationUs: $sourceDurationUs, startUs: $startUs, endUs: $endUs, volume: $volume, scale: $scale, rotationDegrees: $rotationDegrees, offsetX: $offsetX, offsetY: $offsetY, isImage: $isImage, fadeInUs: $fadeInUs, fadeOutUs: $fadeOutUs, zoomInUs: $zoomInUs, zoomInScale: $zoomInScale, zoomOutUs: $zoomOutUs, zoomOutScale: $zoomOutScale, blurInUs: $blurInUs, blurOutUs: $blurOutUs, speed: $speed, durationUs: $durationUs, maxSpeed: $maxSpeed, speedSteps: $speedSteps, timelineStartUs: $timelineStartUs, lutAsset: $lutAsset, adjust: $adjust)';
+    return 'ClipMessage(sourceUri: $sourceUri, sourceDurationUs: $sourceDurationUs, startUs: $startUs, endUs: $endUs, volume: $volume, scale: $scale, rotationDegrees: $rotationDegrees, offsetX: $offsetX, offsetY: $offsetY, isImage: $isImage, fadeInUs: $fadeInUs, fadeOutUs: $fadeOutUs, zoomInUs: $zoomInUs, zoomInScale: $zoomInScale, zoomOutUs: $zoomOutUs, zoomOutScale: $zoomOutScale, blurInUs: $blurInUs, blurOutUs: $blurOutUs, steadyBlur: $steadyBlur, speed: $speed, durationUs: $durationUs, maxSpeed: $maxSpeed, speedSteps: $speedSteps, timelineStartUs: $timelineStartUs, lutAsset: $lutAsset, adjust: $adjust)';
   }
 }
 
@@ -1105,6 +1112,7 @@ class ClipLiveMessage {
     required this.zoomOutScale,
     required this.blurInUs,
     required this.blurOutUs,
+    required this.steadyBlur,
     this.lutAsset,
     this.adjust,
   });
@@ -1129,6 +1137,9 @@ class ClipLiveMessage {
 
   int blurOutUs;
 
+  /// Blurs the whole clip, as its "Desenfoque" filter.
+  bool steadyBlur;
+
   /// Asset of the clip's color filter; null for none.
   String? lutAsset;
 
@@ -1146,6 +1157,7 @@ class ClipLiveMessage {
       zoomOutScale,
       blurInUs,
       blurOutUs,
+      steadyBlur,
       lutAsset,
       adjust,
     ];
@@ -1167,8 +1179,9 @@ class ClipLiveMessage {
       zoomOutScale: result[6]! as double,
       blurInUs: result[7]! as int,
       blurOutUs: result[8]! as int,
-      lutAsset: result[9] as String?,
-      adjust: result[10] as AdjustMessage?,
+      steadyBlur: result[9]! as bool,
+      lutAsset: result[10] as String?,
+      adjust: result[11] as AdjustMessage?,
     );
   }
 
@@ -1190,6 +1203,7 @@ class ClipLiveMessage {
         _deepEquals(zoomOutScale, other.zoomOutScale) &&
         _deepEquals(blurInUs, other.blurInUs) &&
         _deepEquals(blurOutUs, other.blurOutUs) &&
+        _deepEquals(steadyBlur, other.steadyBlur) &&
         _deepEquals(lutAsset, other.lutAsset) &&
         _deepEquals(adjust, other.adjust);
   }
@@ -1200,7 +1214,7 @@ class ClipLiveMessage {
 
   @override
   String toString() {
-    return 'ClipLiveMessage(volume: $volume, fadeInUs: $fadeInUs, fadeOutUs: $fadeOutUs, zoomInUs: $zoomInUs, zoomInScale: $zoomInScale, zoomOutUs: $zoomOutUs, zoomOutScale: $zoomOutScale, blurInUs: $blurInUs, blurOutUs: $blurOutUs, lutAsset: $lutAsset, adjust: $adjust)';
+    return 'ClipLiveMessage(volume: $volume, fadeInUs: $fadeInUs, fadeOutUs: $fadeOutUs, zoomInUs: $zoomInUs, zoomInScale: $zoomInScale, zoomOutUs: $zoomOutUs, zoomOutScale: $zoomOutScale, blurInUs: $blurInUs, blurOutUs: $blurOutUs, steadyBlur: $steadyBlur, lutAsset: $lutAsset, adjust: $adjust)';
   }
 }
 

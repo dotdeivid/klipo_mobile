@@ -115,8 +115,9 @@ void main() {
       );
     }
 
-    // Split, its right part moved 2 s later: the lyrics follow that part
-    // (song 3.075 s is in it), not a duplicate of the same song.
+    // Split, its right part moved 2 s later: the lyrics follow only their
+    // own (left) part, running on past its end at 1x, not the cut piece nor
+    // a duplicate of the same song.
     final whole = fakeAudio(
       id: 'song',
       sourceUri: 'content://song',
@@ -134,7 +135,7 @@ void main() {
     );
     expect(
       shown(
-        lyricsFrameAt(caches, linkedOverlay, linked, TimelineUs(5075000), [
+        lyricsFrameAt(caches, linkedOverlay, linked, TimelineUs(3075000), [
           left,
           duplicate,
           right,
@@ -144,8 +145,8 @@ void main() {
       reason: 'split audio, right part moved',
     );
 
-    // Its audio removed, the lyrics stay at the song time they had: they
-    // follow the part split from it if any, else their own offset.
+    // Its audio removed, the lyrics stay at the song time they had, on
+    // their own offset; a piece cut from it is not followed.
     final video = fakeClip(id: 'v', sourceDurationUs: 20000000);
     for (final (name, audios, removed) in [
       (
@@ -153,7 +154,11 @@ void main() {
         [whole.copyWith(timelineStartUs: TimelineUs(2000000))],
         'song',
       ),
-      ('split audio', [left, right], 'song'),
+      (
+        'split audio',
+        [left, right.copyWith(timelineStartUs: TimelineUs(9000000))],
+        'song',
+      ),
     ]) {
       final edited = Project([video])
           .copyWith(audios: audios, overlays: [linkedOverlay])
@@ -169,7 +174,15 @@ void main() {
             edited.audios,
           ),
         ),
-        [(1, 0.5)],
+        shown(
+          lyricsFrameAt(
+            caches,
+            linkedOverlay,
+            linked,
+            TimelineUs(5075000),
+            audios,
+          ),
+        ),
         reason: '$name removed',
       );
     }

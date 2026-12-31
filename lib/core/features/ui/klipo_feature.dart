@@ -31,7 +31,6 @@ class EditorToolContext {
     this.clip,
     this.overlay,
     this.linkedOverlays = const [],
-    this.linkedInSync = true,
   });
 
   final EditorContext kind;
@@ -48,12 +47,9 @@ class EditorToolContext {
   final Clip? clip;
   final model.Overlay? overlay;
 
-  /// With an audio selected, the overlays that belong to it (its lyrics,
+  /// With an audio or video clip selected, the overlays that belong to it (its lyrics,
   /// its captions: see `OverlayContent.linkedAudioId`).
   final List<model.Overlay> linkedOverlays;
-
-  /// Whether [linkedOverlays] already lie over their audio.
-  final bool linkedInSync;
 }
 
 /// A button of the editor toolbar. The toolbar shows, for the current

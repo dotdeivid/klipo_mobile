@@ -32,6 +32,9 @@ class _FakeImporter implements AudioImporter {
 
   @override
   Future<List<AudioClip>?> pickFiles() async => [audio];
+
+  @override
+  Future<AudioClip> audioOfClip(VisualClip clip) async => audio;
 }
 
 void main() {

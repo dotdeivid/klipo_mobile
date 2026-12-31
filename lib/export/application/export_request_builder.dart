@@ -249,7 +249,8 @@ class ExportRequestBuilder {
             ?.export(
               overlay: overlay,
               canvasPx: canvasPx,
-              audios: project.audios,
+              // Lyrics may follow a video clip's sound too.
+              audios: project.followableSounds,
               caches: caches,
             );
         // Content with nothing to show in its range is left out.

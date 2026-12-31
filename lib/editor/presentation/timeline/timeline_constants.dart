@@ -100,7 +100,6 @@ abstract final class TimelineMetrics {
   static const rowSnapPx = 10.0;
 
   // Alpha values.
-  static const audioLandingAlpha = 0.15;
 
   static const rulerDotAlpha = 0.6;
   static const fadeShadeAlpha = 0.45;

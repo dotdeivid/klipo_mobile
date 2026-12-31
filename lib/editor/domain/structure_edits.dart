@@ -1,3 +1,4 @@
+import 'audio_edits.dart';
 import 'clip.dart';
 import 'clip_trim_edits.dart';
 import 'overlay.dart';
@@ -10,8 +11,8 @@ extension StructureEdits on Project {
   /// Removes a clip or an audio. The following clips move back, leaving no
   /// gap; the audios stay where they are, leaving a silent gap. The last
   /// remaining clip cannot be removed; audios always can. Overlays
-  /// synced to a removed audio keep their sync as their content decides (see
-  /// [OverlayContent.withAudioRemoved]).
+  /// synced to a removed audio or video clip keep their sync as their
+  /// content decides (see [OverlayContent.withAudioRemoved]).
   Project remove(String clipId) {
     final slot = locateItem(clipId);
     if (slot == null) return this;
@@ -27,7 +28,10 @@ extension StructureEdits on Project {
       ...clips.skip(slot.index + 1),
     ];
     // The clip before it now meets another one: its transition goes.
-    return copyWith(clips: _withoutTransitionAt(remaining, slot.index - 1));
+    return copyWith(
+      clips: _withoutTransitionAt(remaining, slot.index - 1),
+      overlays: _withAudioRemoved(clipId),
+    );
   }
 
   /// [overlays] with their content adjusted to the removal of audio
@@ -35,7 +39,11 @@ extension StructureEdits on Project {
   List<Overlay> _withAudioRemoved(String removedId) => [
     for (final overlay in overlays)
       overlay.copyWith(
-        content: overlay.content.withAudioRemoved(overlay, removedId, audios),
+        content: overlay.content.withAudioRemoved(
+          overlay,
+          removedId,
+          followableSounds,
+        ),
       ),
   ];
 

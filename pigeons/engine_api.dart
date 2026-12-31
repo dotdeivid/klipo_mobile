@@ -45,6 +45,7 @@ class ClipMessage {
     required this.zoomOutScale,
     required this.blurInUs,
     required this.blurOutUs,
+    required this.steadyBlur,
     required this.speed,
     required this.durationUs,
     required this.maxSpeed,
@@ -88,6 +89,9 @@ class ClipMessage {
   double zoomOutScale;
   int blurInUs;
   int blurOutUs;
+
+  /// Blurs the whole item, as its "Desenfoque" filter.
+  bool steadyBlur;
 
   /// Playback speed: 2 plays twice as fast, so the clip lasts half as long.
   /// Fades are in timeline time, after the speed.
@@ -350,6 +354,7 @@ class ClipLiveMessage {
     required this.zoomOutScale,
     required this.blurInUs,
     required this.blurOutUs,
+    required this.steadyBlur,
     this.lutAsset,
     this.adjust,
   });
@@ -366,6 +371,9 @@ class ClipLiveMessage {
   double zoomOutScale;
   int blurInUs;
   int blurOutUs;
+
+  /// Blurs the whole clip, as its "Desenfoque" filter.
+  bool steadyBlur;
 
   /// Asset of the clip's color filter; null for none.
   String? lutAsset;

@@ -9,6 +9,7 @@ import '../timeline_constants.dart';
 import '../timeline_layout.dart';
 import '../timeline_row_move_gesture.dart';
 import '../widgets/audio_bar.dart';
+import '../widgets/held_piece.dart';
 import '../widgets/timeline_span_box.dart';
 
 /// The audio boxes, for the part of the timeline between [fromPx] and
@@ -109,7 +110,7 @@ class AudioRowTrack extends StatelessWidget {
     );
   }
 
-  /// The held audio under the finger plus an outline where it would land.
+  /// The held audio, shrunk under the finger.
   List<Widget> _held(BuildContext context) {
     final project = layout.project;
     final index = project.indexOfAudio(moving.pieceId!);
@@ -118,39 +119,34 @@ class AudioRowTrack extends StatelessWidget {
       return const [];
     }
     final pxPerUs = layout.pxPerUs;
-    final scheme = Theme.of(context).colorScheme;
     final original = layout.visibleAudios(
       double.negativeInfinity,
       double.infinity,
     )[index];
-    final held = ClipSpan(
-      clip: original.clip,
-      fromUs: original.fromUs,
-      leftPx: moving.startUs.us * pxPerUs,
-      widthPx: original.widthPx,
-      activeLeftPx: original.activeLeftPx,
-      activeRightPx: original.activeRightPx,
-      tiles: const [],
-    );
+    final audio = original.clip;
     return [
-      Positioned(
-        left: moving.landingUs.us * pxPerUs,
+      HeldPiecePosition(
+        key: ValueKey(audio.id),
+        moving: moving,
+        leftPx: original.leftPx,
+        widthPx: original.widthPx,
+        pxPerUs: pxPerUs,
         top: layout.audioTop,
-        width: moving.landingDurationUs.us * pxPerUs,
         height: TimelineMetrics.audioHeight,
-        child: IgnorePointer(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: scheme.primary.withValues(
-                alpha: TimelineMetrics.audioLandingAlpha,
-              ),
-              border: Border.all(color: scheme.primary, width: 2),
-              borderRadius: BorderRadius.circular(TimelineMetrics.clipRadiusPx),
-            ),
+        child: AudioBar(
+          name: audio.name ?? 'Audio',
+          inset: 8,
+          waveform: AudioWaveform(
+            uri: audio.sourceUri,
+            fromUs: original.fromUs,
+            pxPerUs: pxPerUs,
+            visibleFromPx: 0,
+            visibleToPx: original.widthPx,
+            color: Theme.of(context).colorScheme.onTertiaryContainer
+                .withValues(alpha: TimelineMetrics.audioWaveformAlpha),
           ),
         ),
       ),
-      _box(context, held, selected: true),
     ];
   }
 }

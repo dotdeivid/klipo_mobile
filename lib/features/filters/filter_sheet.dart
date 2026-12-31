@@ -1,8 +1,11 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/spacing.dart';
 import '../../editor/application/editor_controller.dart';
+import '../../editor/domain/clip_filter.dart';
 import '../../editor/domain/project_edits.dart';
 import '../../editor/presentation/widgets/category_tab.dart';
 import '../../editor/presentation/widgets/editor_panel.dart';
@@ -108,6 +111,15 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
                             selected: hasCurrent && current == null,
                             onTap: () => editor.clips.setFilter(clipId, null),
                           ),
+                          // Not a color: it blurs the whole clip.
+                          _FilterTile(
+                            name: 'Desenfoque',
+                            asset: filterSampleAsset,
+                            blurred: true,
+                            selected: hasCurrent && current == blurFilterId,
+                            onTap: () =>
+                                editor.clips.setFilter(clipId, blurFilterId),
+                          ),
                           for (final f in category.filters)
                             _FilterTile(
                               name: f.name,
@@ -137,10 +149,12 @@ class _FilterTile extends StatelessWidget {
     required this.asset,
     required this.selected,
     required this.onTap,
+    this.blurred = false,
   });
 
   final String name;
   final String asset;
+  final bool blurred;
   final bool selected;
   final VoidCallback onTap;
 
@@ -171,7 +185,11 @@ class _FilterTile extends StatelessWidget {
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(9),
-                  child: Image.asset(asset, fit: BoxFit.cover),
+                  child: ImageFiltered(
+                    enabled: blurred,
+                    imageFilter: ImageFilter.blur(sigmaX: 3, sigmaY: 3),
+                    child: Image.asset(asset, fit: BoxFit.cover),
+                  ),
                 ),
               ),
               const SizedBox(height: 4),
