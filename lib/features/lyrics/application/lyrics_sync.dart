@@ -3,6 +3,7 @@ import 'dart:isolate';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../editor/application/editor_controller.dart';
+import '../../../editor/domain/audio_edits.dart';
 import '../../../editor/domain/overlay_edits.dart';
 import '../../../editor/domain/project.dart';
 import '../../../speech/asr_model_store.dart';
@@ -151,14 +152,14 @@ Set<LyricsSyncKey> waitingLyrics(Project project) => {
 LyricsSyncKey? lyricsSyncKeyOf(Project project, Object content) {
   if (content is! LyricsContent || content.alignedLrc != null) return null;
   final audioId = content.audioId;
-  if (audioId == null) return null;
-  final index = project.indexOfAudio(audioId);
-  if (index < 0) return null;
+  // The song: an audio, or a video clip with its music.
+  final song = audioId == null ? null : project.soundOf(audioId);
+  if (song == null) return null;
   final untimed = content.lines.any(
     (line) => line.text.isNotEmpty && !line.hasWordTiming,
   );
   if (!untimed) return null;
-  return (lrc: content.lrc, sourceUri: project.audios[index].sourceUri);
+  return (lrc: content.lrc, sourceUri: song.sourceUri);
 }
 
 /// [project] with each lyrics in [aligned] given its word times.

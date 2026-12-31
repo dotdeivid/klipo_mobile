@@ -129,8 +129,8 @@ void main() {
   });
 
   test('the overlays of an audio go back over its span', () {
-    // A 10 s video; song 'm' plays 2 s -> 8 s and its split part 'm2' (the
-    // rest of the song) 10 s -> 13 s; audio 'v' 5 s -> 15 s. The lyrics
+    // A 10 s video; song 'm' plays 2 s -> 8 s and a piece cut from it 'm2'
+    // (the rest of the song) 10 s -> 13 s; audio 'v' 5 s -> 15 s. The lyrics
     // last 12 s, all of it their entry animation.
     final project = Project([fakeClip()]).copyWith(
       audios: [
@@ -168,18 +168,18 @@ void main() {
     ];
 
     final cases = <String, (String, List<(String, int, int)>)>{
-      'only its own overlays move, over every part': (
+      'only its own overlays move, over its span': (
         'm',
         [
-          ('lyr', 2000000, 11000000),
+          ('lyr', 2000000, 6000000),
           ('cap', 1000000, 3000000),
           ('txt', 1000000, 3000000),
         ],
       ),
-      'a split part takes them too': (
+      'a piece cut from it leaves them alone': (
         'm2',
         [
-          ('lyr', 2000000, 11000000),
+          ('lyr', 1000000, 12000000),
           ('cap', 1000000, 3000000),
           ('txt', 1000000, 3000000),
         ],
@@ -206,7 +206,7 @@ void main() {
     final synced = project.syncLinkedOverlays('m');
     expect(
       synced.overlays.first.motion,
-      const OverlayMotion(entry: MotionEdge(OverlayMotionKind.slide, 11000000)),
+      const OverlayMotion(entry: MotionEdge(OverlayMotionKind.slide, 6000000)),
     );
     expect(identical(synced.syncLinkedOverlays('m'), synced), isTrue);
     // Lyrics split in two move as a run: the cut stays, the last piece
@@ -216,7 +216,7 @@ void main() {
         .syncLinkedOverlays('m');
     expect(ranges(halves).where((r) => r.$1.startsWith('lyr')).toSet(), {
       ('lyr', 2000000, 5000000),
-      ('lyr2', 7000000, 6000000),
+      ('lyr2', 7000000, 1000000),
     });
     expect(identical(project.syncLinkedOverlays('x'), project), isTrue);
   });

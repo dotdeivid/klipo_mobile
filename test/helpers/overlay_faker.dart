@@ -62,6 +62,13 @@ class FakeLinkedContent extends OverlayContent {
       FakeLinkedContent(audioId, locked: locked);
 
   @override
+  bool get canLinkAudio => true;
+
+  @override
+  FakeLinkedContent withLinkedAudio(String id) =>
+      FakeLinkedContent(id, locked: locked);
+
+  @override
   bool operator ==(Object other) =>
       other is FakeLinkedContent &&
       other.audioId == audioId &&

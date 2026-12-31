@@ -1,5 +1,6 @@
 import 'audio_edits.dart';
 import 'clip.dart';
+import 'overlay_edits.dart';
 import 'project.dart';
 import 'project_edit_support.dart';
 
@@ -75,7 +76,9 @@ extension ClipTrimEdits on Project {
       index == audios.length - 1 ? null : audios[index + 1].timelineStartUs;
 
   /// Cuts the clip under [positionUs] in two clips of the same source. The
-  /// left part keeps the clip's id. Each part can later be trimmed back only
+  /// left part keeps the clip's id. Overlays linked to the clip are cut with
+  /// it, the pieces over the right part following it, locked as they were (see
+  /// [_freeCutPiece]). Each part can later be trimmed back only
   /// up to the cut, never into the other part's media. Does nothing on a cut, at the ends, or
   /// when a part would be shorter than [minClipDurationUs].
   Project splitAt(
@@ -88,7 +91,8 @@ extension ClipTrimEdits on Project {
         : _cutOf(clips[location.clipIndex], location);
     if (location == null || cut == null) return this;
     final clip = clips[location.clipIndex];
-    return copyWith(
+    final secondId = newId();
+    return _freeCutPiece(clip.id, secondId, positionUs).copyWith(
       clips: [
         ...clips.take(location.clipIndex),
         // The first part meets the second with a plain cut; the second keeps
@@ -102,7 +106,7 @@ extension ClipTrimEdits on Project {
           zoom: clip.zoom.startOnly,
         ),
         clip.copyWith(
-          id: newId(),
+          id: secondId,
           startUs: cut.cutUs,
           limitStartUs: clip.isImage ? null : cut.cutUs,
           fades: cut.secondFades,
@@ -125,7 +129,8 @@ extension ClipTrimEdits on Project {
     final audio = audios[location.clipIndex];
     final cut = _cutOf(audio, location);
     if (cut == null) return this;
-    return copyWith(
+    final secondId = newId();
+    return _freeCutPiece(audio.id, secondId, positionUs).copyWith(
       audios: keepAudiosVisible([
         ...audios.take(location.clipIndex),
         audio.copyWith(
@@ -135,7 +140,7 @@ extension ClipTrimEdits on Project {
           speed: cut.firstSpeed,
         ),
         audio.copyWith(
-          id: newId(),
+          id: secondId,
           startUs: cut.cutUs,
           limitStartUs: cut.cutUs,
           fades: cut.secondFades,
@@ -144,6 +149,30 @@ extension ClipTrimEdits on Project {
         ),
         ...audios.skip(location.clipIndex + 1),
       ]),
+    );
+  }
+
+  /// This project once [cutId] is cut at [cutUs] and its right part becomes
+  /// [secondId]: overlays linked to it that cross the cut are cut there too
+  /// (see [OverlayEdits.splitOverlayAt]), and those from the cut on follow
+  /// the right part, locked as they were: each part keeps its own text.
+  Project _freeCutPiece(String cutId, String secondId, TimelineUs cutUs) {
+    var result = this;
+    for (final overlay in overlays) {
+      if (overlay.content.linkedAudioId != cutId) continue;
+      if (overlay.startUs < cutUs && overlay.endUs > cutUs) {
+        result = result.splitOverlayAt(overlay.id, cutUs);
+      }
+    }
+    return result.copyWith(
+      overlays: [
+        for (final overlay in result.overlays)
+          overlay.content.linkedAudioId == cutId && overlay.startUs >= cutUs
+              ? overlay.copyWith(
+                  content: overlay.content.withLinkedAudio(secondId),
+                )
+              : overlay,
+      ],
     );
   }
 }

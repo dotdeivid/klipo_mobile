@@ -103,8 +103,6 @@ class RowPieceMoveController {
     final locked = project.lockedTo(id).toList();
     if (locked.isEmpty) return const {};
     return {
-      for (final part in audioParts(project.audios, id))
-        if (part.id != id) part.id: part.timelineStartUs,
       for (final o in locked) o.id: o.startUs,
     };
   }

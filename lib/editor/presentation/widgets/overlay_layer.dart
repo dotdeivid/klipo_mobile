@@ -14,6 +14,7 @@ import '../../application/overlay_gesture_controller.dart';
 import '../../application/overlay_text_layout.dart';
 import '../../application/playback_controller.dart';
 import '../../application/text_draft_controller.dart';
+import '../../domain/audio_edits.dart';
 import '../../domain/clip.dart';
 import '../../domain/overlay.dart' as domain;
 import 'transform_readout.dart';
@@ -44,7 +45,10 @@ class OverlayLayer extends ConsumerWidget {
       ),
     );
     final positionUs = ref.read(playbackPositionProvider);
-    final audios = ref.watch(editorProvider.select((s) => s.project.audios));
+    // What synced content follows: the audios and the clips' sounds.
+    ref.watch(editorProvider.select((s) => s.project.audios));
+    ref.watch(editorProvider.select((s) => s.project.clips));
+    final audios = ref.read(editorProvider).project.followableSounds;
     final gesture = ref.watch(overlayGestureProvider);
     final draft = ref.watch(textDraftProvider);
     final motionDraft = ref.watch(overlayMotionDraftProvider);

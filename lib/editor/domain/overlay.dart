@@ -120,6 +120,13 @@ abstract class OverlayContent {
   /// This content [locked] to its linked audio or not; unchanged when it
   /// has none.
   OverlayContent withLockedToAudio(bool locked) => this;
+
+  /// Whether this content can follow a sound (see [withLinkedAudio]).
+  bool get canLinkAudio => false;
+
+  /// This content following sound [id] (an audio or a video clip) instead,
+  /// locked as it was; unchanged when it cannot follow one.
+  OverlayContent withLinkedAudio(String id) => this;
 }
 
 /// Content of a kind no enabled feature knows (its feature is off). The

@@ -1,34 +1,32 @@
-import '../../../editor/domain/audio_edits.dart';
 import '../../../editor/domain/clip.dart';
 import '../../../editor/domain/overlay.dart';
 import 'lyrics_content.dart';
 
 /// Maps the timeline to the song time of a lyrics overlay. Lyrics linked to
-/// an audio follow it: moving, sliding or splitting the audio keeps them in
-/// sync, at its speed, and the parts split from it are followed too (they
-/// share its source and never overlap it in the song, unlike a duplicate).
-/// Otherwise (or once the audio is gone) the overlay's own song offset
-/// applies. Outside the parts time runs at 1x from the closest one.
+/// an audio (or a video clip's sound) follow it: moving, sliding or trimming
+/// it keeps them in sync, at its speed. Otherwise (or once it is gone) the
+/// overlay's own song offset applies. Outside it, time runs at 1x from it,
+/// so a piece just cut from it stays in step until it is moved.
 class LyricsClock {
   factory LyricsClock.of(
     Overlay overlay,
     LyricsContent content,
     List<AudioClip> audios,
   ) {
-    final parts = content.audioId == null
-        ? const <AudioClip>[]
-        : audioParts(audios, content.audioId!);
+    final parts = [
+      for (final audio in audios)
+        if (audio.id == content.audioId) audio,
+    ].take(1).toList();
     if (parts.isNotEmpty) return LyricsClock._(parts, 0);
     return LyricsClock._(const [], content.songOffsetUs - overlay.startUs.us);
   }
 
   LyricsClock._(this._parts, this._offsetUs);
 
-  /// The linked audio and the parts split from it.
+  /// The linked audio, alone; empty without one.
   final List<AudioClip> _parts;
 
-  /// The audios the lyrics follow: the linked one and the parts split from
-  /// it; empty without an audio.
+  /// The audio the lyrics follow, alone; empty without one.
   List<AudioClip> get parts => List.unmodifiable(_parts);
 
   /// Song time minus timeline time, without an audio.
