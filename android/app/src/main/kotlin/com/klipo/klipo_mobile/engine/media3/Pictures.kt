@@ -17,6 +17,7 @@ import com.klipo.klipo_mobile.engine.EngineErrorCode
 import com.klipo.klipo_mobile.engine.EngineException
 import com.klipo.klipo_mobile.engine.SpeedStep
 import kotlin.math.max
+import kotlin.math.min
 
 /** Still pictures (photos) used as clips. */
 internal object Pictures {
@@ -70,12 +71,24 @@ internal object Pictures {
     }
 
     /** The picture, upright, with its long side at most [maxLongSide]. */
-    fun decode(context: Context, uri: String, maxLongSide: Int): Bitmap = try {
+    fun decode(context: Context, uri: String, maxLongSide: Int): Bitmap =
+        decode(context, uri) { width, height -> maxLongSide.toDouble() / max(width, height) }
+
+    /**
+     * The picture, upright, large enough that any centered part with the proportions of [width] x [height] still
+     * covers that many pixels: its short side reaches the box's long side (whichever way the picture turns).
+     */
+    fun decodeCovering(context: Context, uri: String, width: Int, height: Int): Bitmap =
+        decode(context, uri) { sourceWidth, sourceHeight ->
+            max(width, height).toDouble() / min(sourceWidth, sourceHeight)
+        }
+
+    // Decodes at [scaleOf] the picture's size, never above 1.
+    private fun decode(context: Context, uri: String, scaleOf: (Int, Int) -> Double): Bitmap = try {
         val source = ImageDecoder.createSource(context.contentResolver, Uri.parse(uri))
         ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-            val longSide = max(info.size.width, info.size.height)
-            if (longSide > maxLongSide) {
-                val scale = maxLongSide.toDouble() / longSide
+            val scale = scaleOf(info.size.width, info.size.height)
+            if (scale < 1) {
                 decoder.setTargetSize(
                     max(1, (info.size.width * scale).toInt()),
                     max(1, (info.size.height * scale).toInt()),

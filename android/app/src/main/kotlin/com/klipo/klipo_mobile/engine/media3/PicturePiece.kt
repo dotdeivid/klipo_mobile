@@ -31,7 +31,8 @@ internal fun parsePicturePiece(piece: String): PicturePieceRef? {
  * centered part with those proportions, scaled to fit (as the PNG of `renderPicturePng` was).
  */
 internal fun decodePicturePiece(context: Context, ref: PicturePieceRef): Bitmap {
-    val source = Pictures.decode(context, ref.uri, max(ref.width, ref.height))
+    // Decoded large enough for the crop: a tall piece of a wide photo keeps its detail.
+    val source = Pictures.decodeCovering(context, ref.uri, ref.width, ref.height)
     try {
         val box = Bitmap.createBitmap(ref.width, ref.height, Bitmap.Config.ARGB_8888)
         val wide = source.width.toLong() * ref.height > source.height.toLong() * ref.width
