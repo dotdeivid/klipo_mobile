@@ -1,5 +1,3 @@
-import '../../application/reference_canvas.dart';
-
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -11,6 +9,7 @@ import '../../application/canvas_gesture_controller.dart';
 import '../../application/editor_controller.dart';
 import '../../application/overlay_gesture_controller.dart';
 import '../../application/playback_controller.dart';
+import '../../application/reference_canvas.dart';
 import '../../domain/clip_transform.dart';
 import '../../domain/transform_snapping.dart';
 import 'overlay_layer.dart';

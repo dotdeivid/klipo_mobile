@@ -24,8 +24,6 @@ class _ProjectsRowState extends ConsumerState<ProjectsRow> {
   /// Ids of the projects picked; empty when not selecting.
   Set<String> _selected = const {};
 
-  bool get _selecting => _selected.isNotEmpty;
-
   void _toggle(String id) => setState(() {
     _selected = _selected.contains(id)
         ? ({..._selected}..remove(id))
@@ -43,7 +41,7 @@ class _ProjectsRowState extends ConsumerState<ProjectsRow> {
     final selected = _selected.intersection(ids);
     return PopScope(
       // Back leaves the selection first.
-      canPop: !_selecting,
+      canPop: selected.isEmpty,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _clear();
       },
@@ -84,7 +82,7 @@ class _ProjectsRowState extends ConsumerState<ProjectsRow> {
                   key: ValueKey(saved.id),
                   saved: saved,
                   selected: selected.contains(saved.id),
-                  onTap: _selecting
+                  onTap: selected.isNotEmpty
                       ? () => _toggle(saved.id)
                       : () => widget.onOpen(saved),
                   onLongPress: () => _toggle(saved.id),

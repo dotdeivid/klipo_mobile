@@ -7,11 +7,12 @@ void main() {
     tester,
   ) async {
     // An element of 400 x 200 px at 50 %.
-    final cases = <String, (bool pixels, String field, String text, double)>{
+    final cases = <String, (bool pixels, String field, String text, double?)>{
       'a percentage is the scale': (false, 'Porcentaje', '150', 1.5),
       'a width scales from the current size': (true, 'Ancho', '800', 1.0),
       'a height does too': (true, 'Alto', '100', 0.25),
       'past the pinch limit it stops': (false, 'Porcentaje', '5000', 10.0),
+      'the size it opened with changes nothing': (true, 'Ancho', '400', null),
     };
     for (final MapEntry(key: name, value: (pixels, label, text, scale))
         in cases.entries) {
@@ -33,7 +34,11 @@ void main() {
       await tester.enterText(find.widgetWithText(TextField, label), text);
       await tester.tap(find.text('Aplicar'));
       await tester.pump();
-      expect(applied, moreOrLessEquals(scale), reason: name);
+      expect(
+        applied,
+        scale == null ? isNull : moreOrLessEquals(scale),
+        reason: name,
+      );
     }
 
     // Typing one side sets the other to keep the shape.

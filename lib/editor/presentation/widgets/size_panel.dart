@@ -66,6 +66,13 @@ class _SizePanel extends ConsumerWidget {
       future: ref.read(mediaProbeProvider).probe(clip.sourceUri),
       builder: (context, snapshot) {
         final info = snapshot.data;
+        if (snapshot.hasError ||
+            (info != null && (info.width <= 0 || info.height <= 0))) {
+          return const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: Text('No se pudo leer el tamaño del clip.')),
+          );
+        }
         if (info == null) {
           return const Padding(
             padding: EdgeInsets.all(24),
@@ -159,10 +166,16 @@ class _SizeFormState extends State<SizeForm> {
     return scale.clamp(_minScale, _maxScale);
   }
 
+  /// Whether the fields of the current unit still show the size it opened
+  /// with: applying them would only round the scale.
+  bool get _untouched => _unit == _Unit.percent
+      ? _percent.text == '${(widget.scale * 100).round()}'
+      : _width.text == '${widget.size.width.round()}';
+
   void _apply() {
     final scale = _scale;
     if (scale == null) return;
-    widget.onApply(scale);
+    if (!_untouched) widget.onApply(scale);
     Navigator.of(context).maybePop();
   }
 

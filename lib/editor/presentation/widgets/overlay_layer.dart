@@ -13,11 +13,11 @@ import '../../application/overlay_geometry.dart';
 import '../../application/overlay_gesture_controller.dart';
 import '../../application/overlay_text_layout.dart';
 import '../../application/playback_controller.dart';
+import '../../application/reference_canvas.dart';
 import '../../application/text_draft_controller.dart';
 import '../../domain/audio_edits.dart';
 import '../../domain/clip.dart';
 import '../../domain/overlay.dart' as domain;
-import '../../application/reference_canvas.dart';
 import 'transform_readout.dart';
 
 /// The overlays showing at the playhead, drawn over the video on a canvas of
