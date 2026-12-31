@@ -25,6 +25,9 @@ internal class IdleBlurShaderProgram(
     /** Textures forwarded without blurring, to tell their release from the blurred ones'. */
     private val bypassed: MutableSet<GlTextureInfo> = Collections.newSetFromMap(IdentityHashMap())
 
+    /** Bypassed textures still downstream at the last flush: released late, they are neither blurred ones nor new credit. */
+    private val flushed: MutableSet<GlTextureInfo> = Collections.newSetFromMap(IdentityHashMap())
+
     override fun setInputListener(listener: GlShaderProgram.InputListener) {
         inputListener = listener
         inner.setInputListener(listener)
@@ -52,6 +55,8 @@ internal class IdleBlurShaderProgram(
         if (bypassed.remove(outputTexture)) {
             inputListener?.onInputFrameProcessed(outputTexture)
             inputListener?.onReadyToAcceptInputFrame()
+        } else if (flushed.remove(outputTexture)) {
+            // From before the flush: upstream already took it back.
         } else {
             inner.releaseOutputFrame(outputTexture)
         }
@@ -60,12 +65,15 @@ internal class IdleBlurShaderProgram(
     override fun signalEndOfCurrentInputStream() = inner.signalEndOfCurrentInputStream()
 
     override fun flush() {
+        flushed.clear()
+        flushed += bypassed
         bypassed.clear()
         inner.flush()
     }
 
     override fun release() {
         bypassed.clear()
+        flushed.clear()
         inner.release()
     }
 }

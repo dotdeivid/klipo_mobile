@@ -80,7 +80,7 @@ void main() {
       expect(File(paths[0].vad).readAsStringSync(), 'vad');
       expect(await store.has(pack), isTrue);
       await store.ensure(pack);
-      expect(server.downloads, ['p.tzf.gz', 'v.onnx.gz']);
+      expect(server.downloads, unorderedEquals(['p.tzf.gz', 'v.onnx.gz']));
 
       final rejected = {
         'a wrong size': AsrPack(AsrModelFile('short.tzf.gz', 999)),

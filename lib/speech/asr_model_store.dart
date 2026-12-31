@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -128,7 +129,15 @@ class AsrModelStore {
         );
       }
       // The gzip decoder checks the CRC of the data: a corrupt file throws.
-      await gz.openRead().transform(gzip.decoder).pipe(unpacked.openWrite());
+      // Off the UI isolate: tens of megabytes to inflate.
+      final (from, to) = (gz.path, unpacked.path);
+      await Isolate.run(
+        () =>
+            File(from)
+                .openRead()
+                .transform(gzip.decoder)
+                .pipe(File(to).openWrite()),
+      );
       await unpacked.rename(ready.path);
       return ready.path;
     } finally {
