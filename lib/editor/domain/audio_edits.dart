@@ -20,6 +20,25 @@ AudioClip audioFromZero(AudioClip audio) {
   );
 }
 
+/// Audio [audioId] of [audios] and the parts split from it: those that share
+/// its source and never overlap it, or each other, in the source (unlike a
+/// duplicate). Overlays linked to the audio follow them all. Empty when
+/// [audioId] is not among [audios].
+List<AudioClip> audioParts(List<AudioClip> audios, String audioId) {
+  final linked = audios.where((a) => a.id == audioId).firstOrNull;
+  if (linked == null) return const [];
+  final parts = [linked];
+  for (final audio in audios) {
+    if (audio.sourceUri == linked.sourceUri &&
+        parts.every(
+          (p) => audio.endUs <= p.startUs || audio.startUs >= p.endUs,
+        )) {
+      parts.add(audio);
+    }
+  }
+  return parts;
+}
+
 /// Placement of audios on the timeline.
 extension AudioEdits on Project {
   /// Earliest timeline start of an audio of [durationUs]: it may hang before

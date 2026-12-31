@@ -1,3 +1,4 @@
+import '../../../editor/domain/audio_edits.dart';
 import '../../../editor/domain/clip.dart';
 import '../../../editor/domain/overlay.dart';
 import 'lyrics_content.dart';
@@ -14,19 +15,10 @@ class LyricsClock {
     LyricsContent content,
     List<AudioClip> audios,
   ) {
-    for (final linked in audios) {
-      if (linked.id != content.audioId) continue;
-      final parts = [linked];
-      for (final audio in audios) {
-        if (audio.sourceUri == linked.sourceUri &&
-            parts.every(
-              (p) => audio.endUs <= p.startUs || audio.startUs >= p.endUs,
-            )) {
-          parts.add(audio);
-        }
-      }
-      return LyricsClock._(parts, 0);
-    }
+    final parts = content.audioId == null
+        ? const <AudioClip>[]
+        : audioParts(audios, content.audioId!);
+    if (parts.isNotEmpty) return LyricsClock._(parts, 0);
     return LyricsClock._(const [], content.songOffsetUs - overlay.startUs.us);
   }
 
