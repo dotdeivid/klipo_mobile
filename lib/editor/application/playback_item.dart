@@ -173,9 +173,12 @@ class VisualPlaybackItem extends PlaybackItem {
 
   /// The LUT asset of [filter], as the engine takes it.
   String? get lutAsset => switch (filter) {
-    final id? => filterLutAsset(id),
-    null => null,
+    blurFilterId || null => null,
+    final id => filterLutAsset(id),
   };
+
+  /// Whether [filter] blurs the whole item.
+  bool get steadyBlur => filter == blurFilterId;
 
   @override
   bool canMergeWith(PlaybackItem next, {bool withTransforms = false}) =>

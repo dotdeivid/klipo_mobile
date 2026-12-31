@@ -2,6 +2,7 @@ import 'package:klipo_mobile/editor/domain/media_time.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/engine/message_mapper.dart';
 import 'package:klipo_mobile/editor/application/playback_plan.dart';
+import 'package:klipo_mobile/editor/domain/clip_filter.dart';
 import 'package:klipo_mobile/editor/domain/clip_transform.dart';
 import 'package:klipo_mobile/editor/domain/project.dart';
 import 'package:klipo_mobile/editor/domain/project_edits.dart';
@@ -274,5 +275,21 @@ void main() {
       plan.locate(TimelineUs(5500000)),
       const ClipLocation(1, TimelineUs(1500000)),
     );
+  });
+
+  test('a filter reaches the engine as a LUT or as a steady blur', () {
+    final cases = <String?, (String?, bool)>{
+      null: (null, false),
+      'bw_1': ('assets/filters/luts/bw_1.png', false),
+      blurFilterId: (null, true),
+    };
+    for (final MapEntry(key: filter, value: expected) in cases.entries) {
+      final project = Project([fakeClip(id: 'v')]).setFilter('v', filter);
+      final item = PlaybackPlan.of(project).items.single;
+      final clip = clipMessageOf(item);
+      final live = clipLiveMessageOf(item);
+      expect((clip.lutAsset, clip.steadyBlur), expected, reason: '$filter');
+      expect((live.lutAsset, live.steadyBlur), expected, reason: '$filter');
+    }
   });
 }

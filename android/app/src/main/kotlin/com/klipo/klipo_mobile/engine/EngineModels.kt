@@ -48,6 +48,8 @@ data class EngineClip(
     val zoomOutScale: Float = 1f,
     val blurInUs: Long = 0,
     val blurOutUs: Long = 0,
+    /** Blurs the whole clip: its "Desenfoque" filter. */
+    val steadyBlur: Boolean = false,
     /** Playback speed: 2 plays twice as fast, so the clip lasts half as long. */
     val speed: Float = 1f,
     /**
@@ -97,6 +99,7 @@ data class LiveClip(
     val zoomOutScale: Float = 1f,
     val blurInUs: Long = 0L,
     val blurOutUs: Long = 0L,
+    val steadyBlur: Boolean = false,
 )
 
 /**

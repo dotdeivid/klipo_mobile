@@ -167,6 +167,7 @@ internal class Media3Preview(
                 )
             },
             clipBlur = { index -> FadeSource(clips[index].durationUs, { live.blurInUs(index) }, { live.blurOutUs(index) }) },
+            clipSteadyBlur = { index -> live.steadyBlur(index) },
             clipFade = { index -> FadeSource(clips[index].durationUs, { live.fadeInUs(index) }, { live.fadeOutUs(index) }) },
             // Every clip gets the live color pass, so a filter, an adjustment or a fade never reloads. Deliberate
             // trade-off: skipping the full-screen pass for clips that are neutral now would change the effect list,

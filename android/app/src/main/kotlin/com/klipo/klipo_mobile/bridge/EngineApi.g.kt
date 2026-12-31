@@ -303,6 +303,8 @@ data class ClipMessage (
   val zoomOutScale: Double,
   val blurInUs: Long,
   val blurOutUs: Long,
+  /** Blurs the whole item, as its "Desenfoque" filter. */
+  val steadyBlur: Boolean,
   /**
    * Playback speed: 2 plays twice as fast, so the clip lasts half as long.
    * Fades are in timeline time, after the speed.
@@ -355,14 +357,15 @@ data class ClipMessage (
       val zoomOutScale = pigeonVar_list[15] as Double
       val blurInUs = pigeonVar_list[16] as Long
       val blurOutUs = pigeonVar_list[17] as Long
-      val speed = pigeonVar_list[18] as Double
-      val durationUs = pigeonVar_list[19] as Long
-      val maxSpeed = pigeonVar_list[20] as Double
-      val speedSteps = pigeonVar_list[21] as List<SpeedStepMessage>
-      val timelineStartUs = pigeonVar_list[22] as Long
-      val lutAsset = pigeonVar_list[23] as String?
-      val adjust = pigeonVar_list[24] as AdjustMessage?
-      return ClipMessage(sourceUri, sourceDurationUs, startUs, endUs, volume, scale, rotationDegrees, offsetX, offsetY, isImage, fadeInUs, fadeOutUs, zoomInUs, zoomInScale, zoomOutUs, zoomOutScale, blurInUs, blurOutUs, speed, durationUs, maxSpeed, speedSteps, timelineStartUs, lutAsset, adjust)
+      val steadyBlur = pigeonVar_list[18] as Boolean
+      val speed = pigeonVar_list[19] as Double
+      val durationUs = pigeonVar_list[20] as Long
+      val maxSpeed = pigeonVar_list[21] as Double
+      val speedSteps = pigeonVar_list[22] as List<SpeedStepMessage>
+      val timelineStartUs = pigeonVar_list[23] as Long
+      val lutAsset = pigeonVar_list[24] as String?
+      val adjust = pigeonVar_list[25] as AdjustMessage?
+      return ClipMessage(sourceUri, sourceDurationUs, startUs, endUs, volume, scale, rotationDegrees, offsetX, offsetY, isImage, fadeInUs, fadeOutUs, zoomInUs, zoomInScale, zoomOutUs, zoomOutScale, blurInUs, blurOutUs, steadyBlur, speed, durationUs, maxSpeed, speedSteps, timelineStartUs, lutAsset, adjust)
     }
   }
   fun toList(): List<Any?> {
@@ -385,6 +388,7 @@ data class ClipMessage (
       zoomOutScale,
       blurInUs,
       blurOutUs,
+      steadyBlur,
       speed,
       durationUs,
       maxSpeed,
@@ -402,7 +406,7 @@ data class ClipMessage (
       return true
     }
     val other = other as ClipMessage
-    return EngineApiPigeonUtils.deepEquals(this.sourceUri, other.sourceUri) && EngineApiPigeonUtils.deepEquals(this.sourceDurationUs, other.sourceDurationUs) && EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.endUs, other.endUs) && EngineApiPigeonUtils.deepEquals(this.volume, other.volume) && EngineApiPigeonUtils.deepEquals(this.scale, other.scale) && EngineApiPigeonUtils.deepEquals(this.rotationDegrees, other.rotationDegrees) && EngineApiPigeonUtils.deepEquals(this.offsetX, other.offsetX) && EngineApiPigeonUtils.deepEquals(this.offsetY, other.offsetY) && EngineApiPigeonUtils.deepEquals(this.isImage, other.isImage) && EngineApiPigeonUtils.deepEquals(this.fadeInUs, other.fadeInUs) && EngineApiPigeonUtils.deepEquals(this.fadeOutUs, other.fadeOutUs) && EngineApiPigeonUtils.deepEquals(this.zoomInUs, other.zoomInUs) && EngineApiPigeonUtils.deepEquals(this.zoomInScale, other.zoomInScale) && EngineApiPigeonUtils.deepEquals(this.zoomOutUs, other.zoomOutUs) && EngineApiPigeonUtils.deepEquals(this.zoomOutScale, other.zoomOutScale) && EngineApiPigeonUtils.deepEquals(this.blurInUs, other.blurInUs) && EngineApiPigeonUtils.deepEquals(this.blurOutUs, other.blurOutUs) && EngineApiPigeonUtils.deepEquals(this.speed, other.speed) && EngineApiPigeonUtils.deepEquals(this.durationUs, other.durationUs) && EngineApiPigeonUtils.deepEquals(this.maxSpeed, other.maxSpeed) && EngineApiPigeonUtils.deepEquals(this.speedSteps, other.speedSteps) && EngineApiPigeonUtils.deepEquals(this.timelineStartUs, other.timelineStartUs) && EngineApiPigeonUtils.deepEquals(this.lutAsset, other.lutAsset) && EngineApiPigeonUtils.deepEquals(this.adjust, other.adjust)
+    return EngineApiPigeonUtils.deepEquals(this.sourceUri, other.sourceUri) && EngineApiPigeonUtils.deepEquals(this.sourceDurationUs, other.sourceDurationUs) && EngineApiPigeonUtils.deepEquals(this.startUs, other.startUs) && EngineApiPigeonUtils.deepEquals(this.endUs, other.endUs) && EngineApiPigeonUtils.deepEquals(this.volume, other.volume) && EngineApiPigeonUtils.deepEquals(this.scale, other.scale) && EngineApiPigeonUtils.deepEquals(this.rotationDegrees, other.rotationDegrees) && EngineApiPigeonUtils.deepEquals(this.offsetX, other.offsetX) && EngineApiPigeonUtils.deepEquals(this.offsetY, other.offsetY) && EngineApiPigeonUtils.deepEquals(this.isImage, other.isImage) && EngineApiPigeonUtils.deepEquals(this.fadeInUs, other.fadeInUs) && EngineApiPigeonUtils.deepEquals(this.fadeOutUs, other.fadeOutUs) && EngineApiPigeonUtils.deepEquals(this.zoomInUs, other.zoomInUs) && EngineApiPigeonUtils.deepEquals(this.zoomInScale, other.zoomInScale) && EngineApiPigeonUtils.deepEquals(this.zoomOutUs, other.zoomOutUs) && EngineApiPigeonUtils.deepEquals(this.zoomOutScale, other.zoomOutScale) && EngineApiPigeonUtils.deepEquals(this.blurInUs, other.blurInUs) && EngineApiPigeonUtils.deepEquals(this.blurOutUs, other.blurOutUs) && EngineApiPigeonUtils.deepEquals(this.steadyBlur, other.steadyBlur) && EngineApiPigeonUtils.deepEquals(this.speed, other.speed) && EngineApiPigeonUtils.deepEquals(this.durationUs, other.durationUs) && EngineApiPigeonUtils.deepEquals(this.maxSpeed, other.maxSpeed) && EngineApiPigeonUtils.deepEquals(this.speedSteps, other.speedSteps) && EngineApiPigeonUtils.deepEquals(this.timelineStartUs, other.timelineStartUs) && EngineApiPigeonUtils.deepEquals(this.lutAsset, other.lutAsset) && EngineApiPigeonUtils.deepEquals(this.adjust, other.adjust)
   }
 
   override fun hashCode(): Int {
@@ -425,6 +429,7 @@ data class ClipMessage (
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.zoomOutScale)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.blurInUs)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.blurOutUs)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.steadyBlur)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.speed)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.durationUs)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.maxSpeed)
@@ -435,7 +440,7 @@ data class ClipMessage (
     return result
   }
   override fun toString(): String {
-    return "ClipMessage(sourceUri=$sourceUri, sourceDurationUs=$sourceDurationUs, startUs=$startUs, endUs=$endUs, volume=$volume, scale=$scale, rotationDegrees=$rotationDegrees, offsetX=$offsetX, offsetY=$offsetY, isImage=$isImage, fadeInUs=$fadeInUs, fadeOutUs=$fadeOutUs, zoomInUs=$zoomInUs, zoomInScale=$zoomInScale, zoomOutUs=$zoomOutUs, zoomOutScale=$zoomOutScale, blurInUs=$blurInUs, blurOutUs=$blurOutUs, speed=$speed, durationUs=$durationUs, maxSpeed=$maxSpeed, speedSteps=$speedSteps, timelineStartUs=$timelineStartUs, lutAsset=$lutAsset, adjust=$adjust)"
+    return "ClipMessage(sourceUri=$sourceUri, sourceDurationUs=$sourceDurationUs, startUs=$startUs, endUs=$endUs, volume=$volume, scale=$scale, rotationDegrees=$rotationDegrees, offsetX=$offsetX, offsetY=$offsetY, isImage=$isImage, fadeInUs=$fadeInUs, fadeOutUs=$fadeOutUs, zoomInUs=$zoomInUs, zoomInScale=$zoomInScale, zoomOutUs=$zoomOutUs, zoomOutScale=$zoomOutScale, blurInUs=$blurInUs, blurOutUs=$blurOutUs, steadyBlur=$steadyBlur, speed=$speed, durationUs=$durationUs, maxSpeed=$maxSpeed, speedSteps=$speedSteps, timelineStartUs=$timelineStartUs, lutAsset=$lutAsset, adjust=$adjust)"
   }
 }
 
@@ -1070,6 +1075,8 @@ data class ClipLiveMessage (
   val zoomOutScale: Double,
   val blurInUs: Long,
   val blurOutUs: Long,
+  /** Blurs the whole clip, as its "Desenfoque" filter. */
+  val steadyBlur: Boolean,
   /** Asset of the clip's color filter; null for none. */
   val lutAsset: String? = null,
   /** Color adjustments; null for neutral. */
@@ -1087,9 +1094,10 @@ data class ClipLiveMessage (
       val zoomOutScale = pigeonVar_list[6] as Double
       val blurInUs = pigeonVar_list[7] as Long
       val blurOutUs = pigeonVar_list[8] as Long
-      val lutAsset = pigeonVar_list[9] as String?
-      val adjust = pigeonVar_list[10] as AdjustMessage?
-      return ClipLiveMessage(volume, fadeInUs, fadeOutUs, zoomInUs, zoomInScale, zoomOutUs, zoomOutScale, blurInUs, blurOutUs, lutAsset, adjust)
+      val steadyBlur = pigeonVar_list[9] as Boolean
+      val lutAsset = pigeonVar_list[10] as String?
+      val adjust = pigeonVar_list[11] as AdjustMessage?
+      return ClipLiveMessage(volume, fadeInUs, fadeOutUs, zoomInUs, zoomInScale, zoomOutUs, zoomOutScale, blurInUs, blurOutUs, steadyBlur, lutAsset, adjust)
     }
   }
   fun toList(): List<Any?> {
@@ -1103,6 +1111,7 @@ data class ClipLiveMessage (
       zoomOutScale,
       blurInUs,
       blurOutUs,
+      steadyBlur,
       lutAsset,
       adjust,
     )
@@ -1115,7 +1124,7 @@ data class ClipLiveMessage (
       return true
     }
     val other = other as ClipLiveMessage
-    return EngineApiPigeonUtils.deepEquals(this.volume, other.volume) && EngineApiPigeonUtils.deepEquals(this.fadeInUs, other.fadeInUs) && EngineApiPigeonUtils.deepEquals(this.fadeOutUs, other.fadeOutUs) && EngineApiPigeonUtils.deepEquals(this.zoomInUs, other.zoomInUs) && EngineApiPigeonUtils.deepEquals(this.zoomInScale, other.zoomInScale) && EngineApiPigeonUtils.deepEquals(this.zoomOutUs, other.zoomOutUs) && EngineApiPigeonUtils.deepEquals(this.zoomOutScale, other.zoomOutScale) && EngineApiPigeonUtils.deepEquals(this.blurInUs, other.blurInUs) && EngineApiPigeonUtils.deepEquals(this.blurOutUs, other.blurOutUs) && EngineApiPigeonUtils.deepEquals(this.lutAsset, other.lutAsset) && EngineApiPigeonUtils.deepEquals(this.adjust, other.adjust)
+    return EngineApiPigeonUtils.deepEquals(this.volume, other.volume) && EngineApiPigeonUtils.deepEquals(this.fadeInUs, other.fadeInUs) && EngineApiPigeonUtils.deepEquals(this.fadeOutUs, other.fadeOutUs) && EngineApiPigeonUtils.deepEquals(this.zoomInUs, other.zoomInUs) && EngineApiPigeonUtils.deepEquals(this.zoomInScale, other.zoomInScale) && EngineApiPigeonUtils.deepEquals(this.zoomOutUs, other.zoomOutUs) && EngineApiPigeonUtils.deepEquals(this.zoomOutScale, other.zoomOutScale) && EngineApiPigeonUtils.deepEquals(this.blurInUs, other.blurInUs) && EngineApiPigeonUtils.deepEquals(this.blurOutUs, other.blurOutUs) && EngineApiPigeonUtils.deepEquals(this.steadyBlur, other.steadyBlur) && EngineApiPigeonUtils.deepEquals(this.lutAsset, other.lutAsset) && EngineApiPigeonUtils.deepEquals(this.adjust, other.adjust)
   }
 
   override fun hashCode(): Int {
@@ -1129,12 +1138,13 @@ data class ClipLiveMessage (
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.zoomOutScale)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.blurInUs)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.blurOutUs)
+    result = 31 * result + EngineApiPigeonUtils.deepHash(this.steadyBlur)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.lutAsset)
     result = 31 * result + EngineApiPigeonUtils.deepHash(this.adjust)
     return result
   }
   override fun toString(): String {
-    return "ClipLiveMessage(volume=$volume, fadeInUs=$fadeInUs, fadeOutUs=$fadeOutUs, zoomInUs=$zoomInUs, zoomInScale=$zoomInScale, zoomOutUs=$zoomOutUs, zoomOutScale=$zoomOutScale, blurInUs=$blurInUs, blurOutUs=$blurOutUs, lutAsset=$lutAsset, adjust=$adjust)"
+    return "ClipLiveMessage(volume=$volume, fadeInUs=$fadeInUs, fadeOutUs=$fadeOutUs, zoomInUs=$zoomInUs, zoomInScale=$zoomInScale, zoomOutUs=$zoomOutUs, zoomOutScale=$zoomOutScale, blurInUs=$blurInUs, blurOutUs=$blurOutUs, steadyBlur=$steadyBlur, lutAsset=$lutAsset, adjust=$adjust)"
   }
 }
 
