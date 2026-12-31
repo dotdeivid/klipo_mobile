@@ -45,12 +45,14 @@ abstract class SpeechRecognizer {
   Future<bool> available();
 
   /// Recognizes [language] (one code of the pack, such as "es") in the sound
-  /// of the media at [uri], with the [models] of that language. Singing over
-  /// music counts as speech.
+  /// of the media at [uri], with the [models] of that language. With [vad]
+  /// only speech counts (voice-overs); without it singing over music counts
+  /// too (songs).
   SpeechJob transcribe({
     required String uri,
     required AsrModelPaths models,
     required String language,
+    bool vad = false,
   });
 }
 
@@ -69,11 +71,13 @@ class NativeSpeechRecognizer implements SpeechRecognizer {
     required String uri,
     required AsrModelPaths models,
     required String language,
+    bool vad = false,
   }) {
     final id = _nextId++;
     final words =
         _guard(
-          () => _api.transcribe(id, uri, models.pack, models.vad, language),
+          () =>
+              _api.transcribe(id, uri, models.pack, models.vad, language, vad),
         ).then(
           (list) => [
             for (final w in list) SpeechWord(w.text, w.startUs, w.endUs),

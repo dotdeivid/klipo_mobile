@@ -1,0 +1,123 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../editor/application/editor_controller.dart';
+import '../../../editor/domain/clip.dart';
+import '../../../editor/domain/overlay_edits.dart';
+import '../../../editor/domain/project.dart';
+import '../../../speech/asr_model_store.dart';
+import '../../../speech/asr_models.dart';
+import '../../../speech/speech_recognizer.dart';
+import '../domain/caption_lrc.dart';
+import '../domain/lyrics_content.dart';
+import '../domain/lyrics_style.dart';
+
+/// Captions of a voice recording, heard on the device: an empty overlay
+/// over the audio, locked to it, shows "Transcribiendo…" until the words
+/// arrive and fill it, with no undo step of their own (undoing the add
+/// removes the captions). When it cannot work (no model and no internet to
+/// download it, nothing heard) the overlay goes away and a short notice
+/// says why.
+///
+/// Its state is the audios being transcribed now, for the badge.
+class CaptionsController extends Notifier<Set<String>> {
+  /// Results that arrived during a trim: they land when it ends.
+  final _waiting = <Project Function(Project)>[];
+
+  @override
+  Set<String> build() {
+    ref.listen(editorProvider.select((s) => s.trim == null), (_, idle) {
+      if (idle) _land();
+    });
+    return const {};
+  }
+
+  /// Adds captions in [language] (a code such as "es") of what is said in
+  /// [audio]. Null once added; otherwise the notice to show.
+  Future<String?> add(AudioClip audio, String language) async {
+    if (state.contains(audio.id)) return 'Ese audio ya se está transcribiendo.';
+    final pack = asrPackFor(language);
+    final recognizer = ref.read(speechRecognizerProvider);
+    if (pack == null || !await recognizer.available()) {
+      return 'Este dispositivo no puede transcribir ese idioma.';
+    }
+    final id = ref
+        .read(editorProvider.notifier)
+        .overlays
+        .addOverlay(
+          LyricsContent(
+            lrc: '',
+            font: LyricsContent.fontFor(LyricsStyle.block),
+            sizeFraction: LyricsContent.sizeFor(LyricsStyle.block),
+            songOffsetUs: audio.startUs.us,
+            audioId: audio.id,
+            lockedToAudio: true,
+          ),
+          startUs: audio.timelineStartUs,
+          durationUs: audio.durationUs,
+        );
+    if (id == null) return 'Terminá de recortar y probá de nuevo.';
+    state = {...state, audio.id};
+    try {
+      final String? lrc;
+      try {
+        final models = await ref.read(asrModelStoreProvider).ensure(pack);
+        final words = await recognizer
+            .transcribe(
+              uri: audio.sourceUri,
+              models: models,
+              language: language,
+              vad: true,
+            )
+            .words;
+        lrc = captionLrc([
+          for (final w in words)
+            (text: w.text, startUs: w.startUs, endUs: w.endUs),
+        ]);
+      } on SpeechException {
+        _change((p) => p.removeOverlay(id));
+        return 'No se pudo transcribir el audio.';
+      } catch (_) {
+        _change((p) => p.removeOverlay(id));
+        return 'Sin conexión: no se pudo descargar el modelo de voz.';
+      }
+      if (lrc == null) {
+        _change((p) => p.removeOverlay(id));
+        return 'No se escuchó voz en el audio.';
+      }
+      _change(
+        (p) => p.updateOverlay(
+          id,
+          (o) => switch (o.content) {
+            final LyricsContent c => o.copyWith(content: c.copyWith(lrc: lrc)),
+            _ => o,
+          },
+        ),
+      );
+      return null;
+    } finally {
+      state = {...state}..remove(audio.id);
+    }
+  }
+
+  void _change(Project Function(Project) change) {
+    _waiting.add(change);
+    _land();
+  }
+
+  void _land() {
+    if (_waiting.isEmpty) return;
+    final changes = [..._waiting];
+    final landed = ref.read(editorProvider.notifier).amend((project) {
+      var result = project;
+      for (final change in changes) {
+        result = change(result);
+      }
+      return result;
+    });
+    if (landed) _waiting.removeRange(0, changes.length);
+  }
+}
+
+final captionsProvider = NotifierProvider<CaptionsController, Set<String>>(
+  CaptionsController.new,
+);

@@ -42,6 +42,14 @@ class SettingsStore {
     await _write('exportQuality', quality);
   }
 
+  /// The language last picked for automatic captions (a code such as
+  /// "es"); null before the first time.
+  Future<String?> readCaptionLanguage() async =>
+      (await _read())['captionLanguage'] as String?;
+
+  Future<void> writeCaptionLanguage(String code) =>
+      _write('captionLanguage', code);
+
   Future<Map<String, Object?>> _read() async {
     try {
       final file = await _file();

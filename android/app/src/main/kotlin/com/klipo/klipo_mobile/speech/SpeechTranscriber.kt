@@ -39,22 +39,23 @@ class SpeechTranscriber(private val context: Context) {
     // The last models loaded, kept a little while: syncing several songs in a row loads them once.
     private var loaded: Loaded? = null
 
-    private class Loaded(val packPath: String, val vadPath: String, val asr: TinyAsr) {
+    private class Loaded(val packPath: String, val vadPath: String, val vad: Boolean, val asr: TinyAsr) {
         var release: ScheduledFuture<*>? = null
     }
 
     /**
-     * The words of [language] in the sound of [uri]. Call it on [dispatcher]. The speech detector is off, so singing
-     * over music is heard too. [isCancelled] is checked between decoded buffers.
+     * The words of [language] in the sound of [uri]. Call it on [dispatcher]. With [vad] the speech detector skips what
+     * is not speech; without it singing over music is heard too. [isCancelled] is checked between decoded buffers.
      */
     fun transcribe(
         uri: String,
         packPath: String,
         vadPath: String,
         language: String,
+        vad: Boolean,
         isCancelled: () -> Boolean,
     ): List<Word> {
-        val asr = modelsFor(packPath, vadPath)
+        val asr = modelsFor(packPath, vadPath, vad)
         try {
             SpeechAudioDecoder(context, uri).use { audio ->
                 return asr.transcribe(language, audio.asSequence(), isCancelled = isCancelled)
@@ -67,14 +68,14 @@ class SpeechTranscriber(private val context: Context) {
         }
     }
 
-    private fun modelsFor(packPath: String, vadPath: String): TinyAsr {
+    private fun modelsFor(packPath: String, vadPath: String, vad: Boolean): TinyAsr {
         loaded?.let { current ->
             current.release?.cancel(false)
-            if (current.packPath == packPath && current.vadPath == vadPath) return current.asr
+            if (current.packPath == packPath && current.vadPath == vadPath && current.vad == vad) return current.asr
             release()
         }
-        val asr = TinyAsr.load(packPath, vadPath, threads = threads, vad = false)
-        loaded = Loaded(packPath, vadPath, asr)
+        val asr = TinyAsr.load(packPath, vadPath, threads = threads, vad = vad)
+        loaded = Loaded(packPath, vadPath, vad, asr)
         return asr
     }
 

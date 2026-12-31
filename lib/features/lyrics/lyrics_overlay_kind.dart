@@ -6,6 +6,7 @@ import '../../core/features/contracts/overlay_export.dart';
 import '../../core/features/ui/overlay_kind.dart';
 import '../../editor/application/editor_controller.dart';
 import '../../editor/domain/overlay.dart';
+import 'application/captions.dart';
 import 'application/lyrics_caches.dart';
 import 'application/lyrics_frame.dart';
 import 'application/lyrics_frame_painter.dart';
@@ -118,7 +119,8 @@ String _chipLabel(LyricsContent content) {
   return 'Letra';
 }
 
-/// "Sincronizando…" while the words of these lyrics are being timed.
+/// "Sincronizando…" while the words of these lyrics are being timed;
+/// "Transcribiendo…" while captions still wait for their words.
 class _SyncBadge extends ConsumerWidget {
   const _SyncBadge(this.content);
 
@@ -134,7 +136,12 @@ class _SyncBadge extends ConsumerWidget {
     final syncing =
         key != null &&
         ref.watch(lyricsSyncProvider.select((s) => s.contains(key)));
-    if (!syncing) return const SizedBox.shrink();
+    final audioId = content.audioId;
+    final transcribing =
+        content.lrc.isEmpty &&
+        audioId != null &&
+        ref.watch(captionsProvider.select((s) => s.contains(audioId)));
+    if (!syncing && !transcribing) return const SizedBox.shrink();
     final color = Theme.of(context).colorScheme.onSecondaryContainer;
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -144,7 +151,10 @@ class _SyncBadge extends ConsumerWidget {
           child: CircularProgressIndicator(strokeWidth: 1.5, color: color),
         ),
         const SizedBox(width: 4),
-        Text('Sincronizando…', style: TextStyle(fontSize: 11, color: color)),
+        Text(
+          transcribing ? 'Transcribiendo…' : 'Sincronizando…',
+          style: TextStyle(fontSize: 11, color: color),
+        ),
       ],
     );
   }
