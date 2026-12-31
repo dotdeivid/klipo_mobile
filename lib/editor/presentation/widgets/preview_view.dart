@@ -1,3 +1,5 @@
+import '../../application/reference_canvas.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -149,6 +151,7 @@ class _PreviewViewState extends ConsumerState<PreviewView> {
         baseDegrees: gesture.base.rotationDegrees,
         scale: t.scale,
         degrees: t.rotationDegrees,
+        size: ReferenceCanvas.of(fitted * t.scale, canvas),
       ),
     );
   }

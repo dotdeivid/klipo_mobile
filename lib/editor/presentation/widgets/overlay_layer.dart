@@ -17,6 +17,7 @@ import '../../application/text_draft_controller.dart';
 import '../../domain/audio_edits.dart';
 import '../../domain/clip.dart';
 import '../../domain/overlay.dart' as domain;
+import '../../application/reference_canvas.dart';
 import 'transform_readout.dart';
 
 /// The overlays showing at the playhead, drawn over the video on a canvas of
@@ -123,6 +124,7 @@ class OverlayLayer extends ConsumerWidget {
         baseDegrees: gesture.base.rotationDegrees,
         scale: at.scale,
         degrees: at.rotationDegrees,
+        size: ReferenceCanvas.of(box.size, canvas),
       ),
     );
   }

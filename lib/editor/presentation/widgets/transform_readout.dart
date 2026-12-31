@@ -2,17 +2,24 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-/// What a gesture changed, for the readout: the size as a percentage of the
-/// element's own size when the scale moved from [baseScale], and the angle
-/// in degrees (-180 to 180) when the rotation moved from [baseDegrees].
-/// Empty while the element only moves.
+import '../../application/reference_canvas.dart';
+
+/// What a gesture changed, for the readout: when the scale moved from
+/// [baseScale], the size as a percentage of the element's own size and its
+/// [size] in reference pixels (see [ReferenceCanvas]); the angle in degrees
+/// (-180 to 180) when the rotation moved from [baseDegrees]. Empty while
+/// the element only moves.
 List<String> transformReadoutLines({
   required double baseScale,
   required double baseDegrees,
   required double scale,
   required double degrees,
+  required Size size,
 }) => [
-  if (scale != baseScale) '${(scale * 100).round()}%',
+  if (scale != baseScale) ...[
+    '${(scale * 100).round()}%',
+    ReferenceCanvas.label(size),
+  ],
   if (degrees != baseDegrees) '${_signedDegrees(degrees).round()}°',
 ];
 
