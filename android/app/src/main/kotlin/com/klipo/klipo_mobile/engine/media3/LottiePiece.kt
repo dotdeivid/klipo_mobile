@@ -16,9 +16,10 @@ import kotlin.math.min
 /**
  * A scene piece that is an animated Lottie asset instead of a PNG file. The Dart side names it
  * `lottie:<width>x<height>:<asset path>` (`lottiePieceRef`, lottie_piece.dart): the size is the piece's natural size in
- * pixels, the path a Flutter asset.
+ * pixels, the path a Flutter asset. A split or start-trimmed sticker adds `@<offsetUs>` after the path: the loop phase
+ * its animation already has when the piece starts.
  */
-internal class LottiePieceRef(val width: Int, val height: Int, val asset: String)
+internal class LottiePieceRef(val width: Int, val height: Int, val asset: String, val offsetUs: Long = 0)
 
 /** The Lottie piece [piece] names; null for any other piece (a PNG path). */
 internal fun parseLottiePiece(piece: String): LottiePieceRef? {
@@ -29,7 +30,11 @@ internal fun parseLottiePiece(piece: String): LottiePieceRef? {
     val size = rest.substring(0, split).split('x')
     val width = size.getOrNull(0)?.toIntOrNull() ?: return null
     val height = size.getOrNull(1)?.toIntOrNull() ?: return null
-    return LottiePieceRef(width, height, rest.substring(split + 1))
+    val target = rest.substring(split + 1)
+    val at = target.lastIndexOf('@')
+    val offsetUs = if (at >= 0) target.substring(at + 1).toLongOrNull() else null
+    return if (offsetUs == null) LottiePieceRef(width, height, target)
+    else LottiePieceRef(width, height, target.substring(0, at), offsetUs)
 }
 
 /**
@@ -53,8 +58,8 @@ internal class LottiePiece(val ref: LottiePieceRef, composition: LottieCompositi
         setBounds(0, 0, ref.width, ref.height)
     }
 
-    /** The frame shown [elapsedUs] after the animation starts, looping. */
-    fun frameAt(elapsedUs: Long) = loopFrameIndex(elapsedUs, frames, frameRate)
+    /** The frame shown [elapsedUs] after the animation starts, looping, from the piece's own phase offset. */
+    fun frameAt(elapsedUs: Long) = loopFrameIndex(elapsedUs + ref.offsetUs, frames, frameRate)
 
     /** Draws [frame] over the canvas's origin, [ref] pixels wide and tall, with [alpha] (0 to 255). */
     fun draw(canvas: Canvas, frame: Int, alpha: Int) {

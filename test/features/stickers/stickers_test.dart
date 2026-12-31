@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/core/features/contracts/overlay_content_codec.dart';
+import 'package:klipo_mobile/editor/domain/clip.dart';
 import 'package:klipo_mobile/features/stickers/domain/sticker_content.dart';
 import 'package:klipo_mobile/features/stickers/stickers_overlay_kind.dart';
 import 'package:klipo_mobile/overlays/loop_frame.dart';
@@ -24,6 +25,20 @@ void main() {
     expect(overlay.content, const StickerContent('1f600'));
     expect(OverlayCodec.encode(overlay, codecs: codecs), json);
     expect(OverlayCodec.encode(OverlayCodec.decode(json)), json);
+    // A cut moves the loop phase, which is saved only when it is not zero.
+    final cut = const StickerContent('1f600')
+        .advancedBy(const TimelineUs(800000));
+    expect(cut, const StickerContent('1f600', offsetUs: 800000));
+    expect(cut.advancedBy(const TimelineUs(200000)).offsetUs, 1000000);
+    final cutJson = {...json, 'offsetUs': 800000};
+    expect(OverlayCodec.decode(cutJson, codecs: codecs).content, cut);
+    expect(
+      OverlayCodec.encode(
+        OverlayCodec.decode(cutJson, codecs: codecs),
+        codecs: codecs,
+      ),
+      cutJson,
+    );
     // A code point that is no catalog file name is refused.
     expect(
       () => OverlayCodec.decode({...json, 'codepoint': '../x'}, codecs: codecs),

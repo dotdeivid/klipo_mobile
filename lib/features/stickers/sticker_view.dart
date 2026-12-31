@@ -29,7 +29,8 @@ class _StickerViewState extends State<StickerView> {
   @override
   void didUpdateWidget(StickerView old) {
     super.didUpdateWidget(old);
-    if (old.content != widget.content) _composition = _load();
+    // The asset only: a new loop offset (split, trim) needs no reload.
+    if (old.content.asset != widget.content.asset) _composition = _load();
   }
 
   @override

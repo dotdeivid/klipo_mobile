@@ -24,9 +24,13 @@ final stickerCodec = OverlayContentCodec<StickerContent>(
     if (!_codepointPattern.hasMatch(codepoint)) {
       throw FormatException('Invalid sticker codepoint', codepoint);
     }
-    return StickerContent(codepoint);
+    return StickerContent(codepoint, offsetUs: json['offsetUs'] as int? ?? 0);
   },
-  encode: (content) => {'codepoint': content.codepoint},
+  // The offset is saved only once a cut sets it: older projects stay as is.
+  encode: (content) => {
+    'codepoint': content.codepoint,
+    if (content.offsetUs != 0) 'offsetUs': content.offsetUs,
+  },
 );
 
 /// What the core needs to save, measure, draw, label and export a sticker.
@@ -50,7 +54,8 @@ final stickerOverlayKind = OverlayKind<StickerContent>(
   },
   preview: (context, args) => StickerView(
     content: args.content,
-    elapsedUs: (args.positionUs - args.overlay.startUs).us,
+    elapsedUs:
+        (args.positionUs - args.overlay.startUs).us + args.content.offsetUs,
   ),
   exporter: (ref) => FunctionOverlayExporter<StickerContent>(_export),
 );
@@ -67,6 +72,13 @@ Future<OverlayExport?> _export(OverlayExportArgs<StickerContent> args) {
     overlay: args.overlay,
     pieceSize: Size(pixels.toDouble(), pixels.toDouble()),
     pieceWidthFraction: StickerContent.baseWidthFraction,
-    renderPiece: () async => lottiePieceRef(args.content.asset, pixels, pixels),
+    renderPiece: () async {
+      return lottiePieceRef(
+        args.content.asset,
+        pixels,
+        pixels,
+        offsetUs: args.content.offsetUs,
+      );
+    },
   );
 }

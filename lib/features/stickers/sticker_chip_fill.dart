@@ -26,6 +26,8 @@ Future<ui.Image?> _still(String asset, int side) =>
         picture.dispose();
         return image;
       } on Object {
+        // Not kept: a passing failure (e.g. memory) is tried again next time.
+        Future.microtask(() => _stills.remove('$asset@$side'));
         return null;
       }
     });

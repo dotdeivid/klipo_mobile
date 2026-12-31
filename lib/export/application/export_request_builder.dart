@@ -10,7 +10,6 @@ import '../../core/cache/cache_scope.dart';
 import '../../core/features/contracts/feature_contracts.dart';
 import '../../core/features/contracts/overlay_export.dart';
 import '../../editor/application/playback_plan.dart';
-import '../../editor/application/thumbnail_loader.dart';
 import '../../editor/domain/audio_edits.dart';
 import '../../editor/domain/clip.dart';
 import '../../editor/domain/project.dart';
@@ -26,17 +25,7 @@ import 'overlay_renderer.dart';
 final overlayExportersProvider = Provider<OverlayExporters>(
   (ref) => OverlayExporters([
     TextOverlayExporter(ref.watch(overlayRendererProvider)),
-    ImageOverlayExporter((uri, minShortEdgePx) {
-      final loader = ref.read(thumbnailLoaderProvider);
-      return loader
-          .load(
-            uri: uri,
-            timeUs: 0,
-            minShortEdgePx: minShortEdgePx,
-            exact: false,
-          )
-          .bytes;
-    }),
+    const ImageOverlayExporter(),
     ...ref.watch(featureOverlayExportersProvider).exporters,
   ]),
 );
