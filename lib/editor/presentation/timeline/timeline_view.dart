@@ -304,6 +304,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
             toPx: toPx,
             selectedId: selectedId,
             moving: _gestures.overlay,
+            followerStartUs: _gestures.followerStartUs,
           ),
         ),
         Positioned.fill(
@@ -313,6 +314,7 @@ class _TimelineViewState extends ConsumerState<TimelineView>
             toPx: toPx,
             selectedId: selectedId,
             moving: _gestures.audio,
+            followerStartUs: _gestures.followerStartUs,
             onHeldGone: () => _gestures.endRowMove(_gestures.audioMove),
           ),
         ),

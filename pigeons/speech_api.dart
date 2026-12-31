@@ -36,7 +36,8 @@ abstract class SpeechApi {
 
   /// Recognizes [language] (one code of the pack, such as "es") in the sound
   /// of the media at [uri], with the unpacked models at [packPath] and
-  /// [vadPath]. The speech detector is off, so singing over music counts.
+  /// [vadPath]. With [vad] the speech detector skips what is not speech
+  /// (voice-overs); without it singing over music counts too (songs).
   @async
   List<SpeechWordMessage> transcribe(
     int requestId,
@@ -44,6 +45,7 @@ abstract class SpeechApi {
     String packPath,
     String vadPath,
     String language,
+    bool vad,
   );
 
   /// Stops [transcribe] request [requestId], which then fails as `cancelled`.

@@ -20,12 +20,14 @@ class OverlayCommands extends EditCommands {
     final id = newClipId();
     state = EditorState(
       history: state.history.commit(
-        state.project.addOverlay(
-          content,
-          startUs: startUs,
-          durationUs: durationUs,
-          placement: placement,
-          newId: () => id,
+        settled(
+          state.project.addOverlay(
+            content,
+            startUs: startUs,
+            durationUs: durationUs,
+            placement: placement,
+            newId: () => id,
+          ),
         ),
       ),
       selection: OverlaySelection(id),
@@ -41,5 +43,10 @@ class OverlayCommands extends EditCommands {
   /// Moves overlay [id] to start at [startUs] (see
   /// [OverlayEdits.moveOverlay]); it stays selected. One history step.
   void moveOverlay(String id, TimelineUs startUs) =>
-      commitKeepingSelection(state.project.moveOverlay(id, startUs));
+      commitKeepingSelection(state.project.moveOverlayWithLocked(id, startUs));
+
+  /// Locks overlay [id] to its audio, or unlocks it (see
+  /// [OverlayContent.lockedToAudio]). One history step.
+  void setLockedToAudio(String id, bool locked) =>
+      commitKeepingSelection(state.project.setLockedToAudio(id, locked));
 }

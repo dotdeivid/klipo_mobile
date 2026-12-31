@@ -64,7 +64,7 @@ class EditToolbar extends ConsumerWidget {
       for (final tool in ref.watch(featureRegistryProvider).toolsFor(selection))
         _ToolButton(
           icon: tool.iconFor?.call(selection) ?? tool.icon,
-          label: tool.label,
+          label: tool.labelFor?.call(selection) ?? tool.label,
           onPressed: (tool.enabled?.call(selection) ?? selection.idle)
               ? () => pressTool(context, ref, tool, selection)
               : null,

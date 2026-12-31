@@ -219,13 +219,15 @@ class SpeechApi {
 
   /// Recognizes [language] (one code of the pack, such as "es") in the sound
   /// of the media at [uri], with the unpacked models at [packPath] and
-  /// [vadPath]. The speech detector is off, so singing over music counts.
+  /// [vadPath]. With [vad] the speech detector skips what is not speech
+  /// (voice-overs); without it singing over music counts too (songs).
   Future<List<SpeechWordMessage>> transcribe(
     int requestId,
     String uri,
     String packPath,
     String vadPath,
     String language,
+    bool vad,
   ) async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.klipo_mobile.SpeechApi.transcribe$pigeonVar_messageChannelSuffix';
@@ -235,7 +237,7 @@ class SpeechApi {
       binaryMessenger: pigeonVar_binaryMessenger,
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[requestId, uri, packPath, vadPath, language],
+      <Object?>[requestId, uri, packPath, vadPath, language, vad],
     );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(

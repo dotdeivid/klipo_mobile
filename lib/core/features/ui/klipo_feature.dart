@@ -62,6 +62,7 @@ class EditorTool {
     required this.placements,
     required this.onPressed,
     this.iconFor,
+    this.labelFor,
     this.enabled,
     this.visible,
     this.sideShortcutLabel,
@@ -76,6 +77,9 @@ class EditorTool {
 
   /// Overrides [icon] when it depends on the selection.
   final IconData Function(EditorToolContext context)? iconFor;
+
+  /// Overrides [label] when it depends on the selection.
+  final String Function(EditorToolContext context)? labelFor;
 
   /// Defaults to [EditorToolContext.idle].
   final bool Function(EditorToolContext context)? enabled;

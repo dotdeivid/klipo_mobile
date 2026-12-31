@@ -24,13 +24,14 @@ class SpeechBridge(private val transcriber: SpeechTranscriber) : SpeechApi {
         packPath: String,
         vadPath: String,
         language: String,
+        vad: Boolean,
     ): List<SpeechWordMessage> {
         if (!transcriber.available) throw SpeechApiError("unavailable", "No speech recognizer on this device")
         // Requests start in id order, so an unknown id above the last started one means its cancel came first.
         lastStarted = requestId
         if (earlyCancelled.remove(requestId)) throw cancelled(requestId)
         val job = scope.async(transcriber.dispatcher) {
-            transcriber.transcribe(uri, packPath, vadPath, language) { !isActive }
+            transcriber.transcribe(uri, packPath, vadPath, language, vad) { !isActive }
                 .also { ensureActive() }
                 .map { SpeechWordMessage(it.text, (it.start * 1e6).toLong(), (it.end * 1e6).toLong()) }
         }

@@ -1,6 +1,7 @@
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/media_time.dart';
 import '../../../../core/features/ui/klipo_feature.dart';
 import '../../../domain/clip.dart' show AudioClip;
 import '../audio_waveform.dart';
@@ -21,6 +22,7 @@ class AudioRowTrack extends StatelessWidget {
     required this.toPx,
     required this.selectedId,
     required this.moving,
+    required this.followerStartUs,
     required this.onHeldGone,
   });
 
@@ -31,6 +33,9 @@ class AudioRowTrack extends StatelessWidget {
 
   /// The audio move in progress.
   final RowMoveGesture moving;
+
+  /// Where a piece moving with the held one is drawn; null for the others.
+  final TimelineUs? Function(String id) followerStartUs;
 
   /// Called after the frame when the held audio is no longer in the project.
   final VoidCallback onHeldGone;
@@ -45,7 +50,11 @@ class AudioRowTrack extends StatelessWidget {
                 ? layout.visibleAudios(fromPx, toPx)
                 : const <ClipSpan<AudioClip>>[])
           if (span.clip.id != moving.pieceId)
-            _box(context, span, selected: span.clip.id == selectedId),
+            _box(
+              context,
+              _following(span),
+              selected: span.clip.id == selectedId,
+            ),
         if (moving.active) ..._held(context),
       ],
     );
@@ -82,6 +91,21 @@ class AudioRowTrack extends StatelessWidget {
       // it is dragged there) it is dropped on release.
       cutFromPx: layout.totalWidthPx - span.leftPx,
       cutBeforePx: span.leftPx < 0 ? -span.leftPx : null,
+    );
+  }
+
+  /// [span] where it is drawn: shifted while it moves with a held overlay.
+  ClipSpan<AudioClip> _following(ClipSpan<AudioClip> span) {
+    final startUs = followerStartUs(span.clip.id);
+    if (startUs == null) return span;
+    return ClipSpan(
+      clip: span.clip,
+      fromUs: span.fromUs,
+      leftPx: startUs.us * layout.pxPerUs,
+      widthPx: span.widthPx,
+      activeLeftPx: span.activeLeftPx,
+      activeRightPx: span.activeRightPx,
+      tiles: span.tiles,
     );
   }
 

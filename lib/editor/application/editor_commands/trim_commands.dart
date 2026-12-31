@@ -46,7 +46,7 @@ class TrimCommands extends EditCommands {
     if (trim == null) return;
     // The playback keeps its frame; see PlaybackController.
     state = EditorState(
-      history: state.history.commit(state.project),
+      history: state.history.commit(settled(state.project)),
       selection: state.selection,
     );
   }

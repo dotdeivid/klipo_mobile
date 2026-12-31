@@ -4,6 +4,15 @@ import 'lyric_line.dart';
 /// line) and, in the extended format, `<mm:ss.xx>` before each word. An
 /// `[offset:±ms]` tag moves every time (positive = earlier). Other tags and
 /// lines without a time are ignored.
+/// `mm:ss.xxx` of [us] (never negative), as [LrcParser] reads it.
+String lrcTime(int us) {
+  final ms = (us < 0 ? 0 : us) ~/ 1000;
+  final minutes = ms ~/ 60000;
+  final seconds = (ms % 60000) / 1000;
+  return '${minutes.toString().padLeft(2, '0')}:'
+      '${seconds.toStringAsFixed(3).padLeft(6, '0')}';
+}
+
 abstract final class LrcParser {
   static final _lineTag = RegExp(r'^\[(\d+):(\d{1,2})(?:[.:](\d{1,3}))?\]');
   static final _wordTag = RegExp(r'<(\d+):(\d{1,2})(?:[.:](\d{1,3}))?>');

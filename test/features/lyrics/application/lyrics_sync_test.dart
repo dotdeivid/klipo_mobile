@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,11 +8,11 @@ import 'package:klipo_mobile/editor/domain/project.dart';
 import 'package:klipo_mobile/features/lyrics/application/lyrics_sync.dart';
 import 'package:klipo_mobile/features/lyrics/domain/lyrics_content.dart';
 import 'package:klipo_mobile/speech/asr_model_store.dart';
-import 'package:klipo_mobile/speech/asr_models.dart';
 import 'package:klipo_mobile/speech/speech_recognizer.dart';
 
 import '../../../helpers/clip_faker.dart';
 import '../../../helpers/overlay_faker.dart';
+import '../../../helpers/speech_fakes.dart';
 
 const _lrc = '[00:01.00]Loca vos no entendés\n[00:04.00]Se fueron';
 const _heard = [
@@ -24,48 +23,6 @@ const _heard = [
   SpeechWord('se', 4000000, 4100000),
   SpeechWord('fueron', 4600000, 4900000),
 ];
-
-/// Hears the same words in every file, after [gate] completes when given; or fails.
-class _FakeRecognizer implements SpeechRecognizer {
-  _FakeRecognizer({this.gate, this.fails = false});
-
-  final Completer<void>? gate;
-  final bool fails;
-  final heardUris = <String>[];
-  var cancelled = 0;
-
-  @override
-  Future<bool> available() async => true;
-
-  @override
-  SpeechJob transcribe({
-    required String uri,
-    required AsrModelPaths models,
-    required String language,
-  }) {
-    heardUris.add(uri);
-    final cancel = Completer<List<SpeechWord>>();
-    Future<List<SpeechWord>> run() async {
-      await gate?.future;
-      if (fails) throw const SpeechException('no_audio');
-      return _heard;
-    }
-
-    return SpeechJob(Future.any([run(), cancel.future]), () {
-      cancelled++;
-      cancel.completeError(const SpeechException('cancelled'));
-    });
-  }
-}
-
-/// Has every model at once, without downloading.
-class _FakeStore extends AsrModelStore {
-  _FakeStore() : super(() async => Directory.systemTemp, (_) => throw 'no');
-
-  @override
-  Future<AsrModelPaths> ensure(AsrPack pack) async =>
-      const AsrModelPaths(pack: 'p.tzf', vad: 'v.onnx');
-}
 
 /// Lets queued work finish, including the alignment on its own isolate.
 Future<void> _settle() async {
@@ -79,15 +36,15 @@ void main() {
     LyricsContent lyricsOf(ProviderContainer c) =>
         c.read(editorProvider).project.overlays.single.content as LyricsContent;
 
-    Future<(ProviderContainer, _FakeRecognizer)> start(
-      _FakeRecognizer recognizer, {
+    Future<(ProviderContainer, FakeRecognizer)> start(
+      FakeRecognizer recognizer, {
       String lrc = _lrc,
       String? audioId = 'song',
     }) async {
       final container = ProviderContainer(
         overrides: [
           speechRecognizerProvider.overrideWithValue(recognizer),
-          asrModelStoreProvider.overrideWithValue(_FakeStore()),
+          asrModelStoreProvider.overrideWithValue(FakeModelStore()),
         ],
       );
       addTearDown(container.dispose);
@@ -113,7 +70,7 @@ void main() {
     }
 
     // Synced: the words take the times heard; undo has nothing to take back.
-    var (container, recognizer) = await start(_FakeRecognizer());
+    var (container, recognizer) = await start(FakeRecognizer(words: _heard));
     final synced = lyricsOf(container);
     expect(recognizer.heardUris, ['file:///loca.m4a']);
     expect(synced.lrc, _lrc);
@@ -148,7 +105,7 @@ void main() {
       (_lrc, null),
     ]) {
       (container, recognizer) = await start(
-        _FakeRecognizer(),
+        FakeRecognizer(words: _heard),
         lrc: lrc,
         audioId: audioId,
       );
@@ -157,7 +114,9 @@ void main() {
     }
 
     // A failure leaves the lyrics as they were, and is not retried.
-    (container, recognizer) = await start(_FakeRecognizer(fails: true));
+    (container, recognizer) = await start(
+      FakeRecognizer(words: _heard, failure: 'no_audio'),
+    );
     expect(lyricsOf(container).alignedLrc, isNull);
     container.read(editorProvider.notifier).toggleSelection('l');
     await pumpEventQueue();
@@ -165,7 +124,9 @@ void main() {
 
     // Shown as syncing while it runs; new lyrics stop it.
     final gate = Completer<void>();
-    (container, recognizer) = await start(_FakeRecognizer(gate: gate));
+    (container, recognizer) = await start(
+      FakeRecognizer(words: _heard, gate: gate),
+    );
     expect(container.read(lyricsSyncProvider).map((k) => k.lrc), [_lrc]);
     container
         .read(editorProvider.notifier)

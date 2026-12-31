@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'lrc_parser.dart';
 import 'lyric_line.dart';
 
 /// A word recognized in the song, heard from [startUs] (song time).
@@ -73,12 +74,13 @@ String? alignLyrics(List<LyricLine> lines, List<HeardWord> heard) {
   for (var i = 0; i < lines.length; i++) {
     final line = lines[i];
     final lineWords = line.hasWordTiming ? line.words : timed[i];
-    out.write('[${_time(line.startUs)}]');
+    out.write('[${lrcTime(line.startUs)}]');
     if (lineWords == null) {
       out.writeln(line.text);
     } else {
       out.writeln(
-        [for (final w in lineWords) '<${_time(w.startUs)}>${w.text}'].join(' '),
+        [for (final w in lineWords) '<${lrcTime(w.startUs)}>${w.text}']
+            .join(' '),
       );
     }
   }
@@ -265,12 +267,3 @@ const _accents = {
   'ú': 'u', 'ù': 'u', 'û': 'u', 'ü': 'u', 'ū': 'u', //
   'ñ': 'n', 'ç': 'c', 'ß': 'ss', 'ý': 'y', 'ÿ': 'y', //
 };
-
-/// `mm:ss.xxx`, as the LRC parser reads it.
-String _time(int us) {
-  final ms = (us < 0 ? 0 : us) ~/ 1000;
-  final minutes = ms ~/ 60000;
-  final seconds = (ms % 60000) / 1000;
-  return '${minutes.toString().padLeft(2, '0')}:'
-      '${seconds.toStringAsFixed(3).padLeft(6, '0')}';
-}

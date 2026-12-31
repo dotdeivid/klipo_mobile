@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/media_time.dart';
 import 'clip_reorder_controller.dart';
 import 'row_move_flow.dart';
 import 'row_piece_move_controller.dart';
@@ -56,6 +57,11 @@ class TimelineGestureCoordinator {
   RowMoveFlow get audioMove => _rowMoves.audioMove;
   RowMoveGesture get audio => _rowMoves.audio;
   RowMoveGesture get overlay => _rowMoves.overlay;
+
+  /// Where piece [id] is drawn while it moves with the held one (see
+  /// [RowMoveGesture.followerStartUs]); null when it stays.
+  TimelineUs? followerStartUs(String id) =>
+      audio.followerStartUs(id) ?? overlay.followerStartUs(id);
 
   /// A clip or an audio is held: other fingers neither pinch nor scroll.
   bool get holding => reorder.active || _rowMoves.active;

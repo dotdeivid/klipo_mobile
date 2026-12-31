@@ -9,6 +9,9 @@
 // To remove this module: delete this folder and its entry in lib/main.dart.
 // To turn it off without deleting it: --dart-define=KLIPO_DISABLED_FEATURES=<id>.
 
+import 'dart:ui' show PlatformDispatcher;
+
+import 'application/captions.dart';
 import 'application/lyrics_sync.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,7 +24,9 @@ import '../../editor/application/playback_controller.dart';
 import '../../editor/domain/clip.dart';
 import '../../editor/presentation/editor_actions.dart';
 import '../../editor/presentation/widgets/editor_panel.dart';
+import '../../settings/application/settings_store_provider.dart';
 import 'animation_panel.dart';
+import 'domain/caption_languages.dart';
 import 'domain/lyrics_content.dart';
 import 'lyrics_overlay_kind.dart';
 import 'lyrics_style_sheet.dart';
@@ -30,7 +35,11 @@ import 'lyrics_text_sheet.dart';
 final lyricsFeature = KlipoFeature(
   id: 'lyrics',
   // Word times for lyrics that lack them, found in the background.
-  init: (container) async => container.read(lyricsSyncProvider),
+  // Captions a closed project left waiting are cleared when it opens.
+  init: (container) async {
+    container.read(lyricsSyncProvider);
+    container.read(captionsProvider);
+  },
   overlayKinds: [lyricsOverlayKind],
   editorTools: [
     EditorTool(
@@ -136,6 +145,12 @@ Future<void> addTextToAudio(
             subtitle: const Text('Buscá la letra de la canción'),
             onTap: () => Navigator.pop(panel, _AudioText.lyrics),
           ),
+          ListTile(
+            leading: const Icon(Icons.closed_caption_outlined),
+            title: const Text('Subtítulos automáticos'),
+            subtitle: const Text('Transcribí lo que se dice en el audio'),
+            onTap: () => Navigator.pop(panel, _AudioText.captions),
+          ),
           if (textCreator != null)
             ListTile(
               leading: const Icon(Icons.title),
@@ -152,6 +167,8 @@ Future<void> addTextToAudio(
   switch (kind) {
     case _AudioText.text:
       await textCreator?.add(context, ref, startUs: audio.timelineStartUs);
+    case _AudioText.captions:
+      await _addCaptions(context, ref, audio);
     case _AudioText.lyrics:
       final choice = await _chooseLyrics(context, ref, audio: audio);
       if (choice == null) return;
@@ -166,7 +183,51 @@ Future<void> addTextToAudio(
   }
 }
 
-enum _AudioText { lyrics, text }
+enum _AudioText { lyrics, captions, text }
+
+/// Asks the language of what is said in [audio] (the last one picked comes
+/// first, else the device's) and adds its captions, locked to it.
+Future<void> _addCaptions(
+  BuildContext context,
+  WidgetRef ref,
+  AudioClip audio,
+) async {
+  final settings = ref.read(settingsStoreProvider);
+  final first = defaultCaptionLanguage(
+    last: await settings.readCaptionLanguage(),
+    device: PlatformDispatcher.instance.locale.languageCode,
+  );
+  if (!context.mounted) return;
+  final language = await showEditorPanel<String>(
+    context,
+    builder: (panel) => SafeArea(
+      child: SizedBox(
+        height: MediaQuery.sizeOf(panel).height * 0.5,
+        child: ListView(
+          children: [
+            const ListTile(title: Text('¿En qué idioma se habla?')),
+            ListTile(
+              leading: const Icon(Icons.check),
+              title: Text(captionLanguageName(first)),
+              onTap: () => Navigator.pop(panel, first),
+            ),
+            const Divider(),
+            for (final code in captionLanguages())
+              if (code != first)
+                ListTile(
+                  title: Text(captionLanguageName(code)),
+                  onTap: () => Navigator.pop(panel, code),
+                ),
+          ],
+        ),
+      ),
+    ),
+  );
+  if (language == null || !context.mounted) return;
+  await settings.writeCaptionLanguage(language);
+  final notice = await ref.read(captionsProvider.notifier).add(audio, language);
+  if (notice != null && context.mounted) showEditorMessage(context, notice);
+}
 
 /// Offers the animations for the selected lyrics and applies the chosen one
 /// as one history step.
@@ -210,12 +271,13 @@ Future<void> editSelectedLyrics(BuildContext context, WidgetRef ref) async {
       .overlays
       .updateOverlay(
         overlay.id,
-        // Onto the overlay as it is now: word times may have landed while the
-        // sheet was open (a new text drops them).
+        // Onto the overlay as it is now: word times or captions may have
+        // landed while the sheet was open (a new text replaces them; the
+        // same text keeps them).
         (o) => switch (o.content) {
           final LyricsContent now => o.copyWith(
             content: now.copyWith(
-              lrc: edited.lrc,
+              lrc: edited.lrc == content.lrc ? now.lrc : edited.lrc,
               style: edited.style,
               font: edited.font,
               weight: edited.weight,
@@ -257,5 +319,7 @@ LyricsContent _lyricsOf(LyricsChoice choice) {
     sizeFraction: LyricsContent.sizeFor(style),
     songOffsetUs: audio.startUs.us,
     audioId: audio.id,
+    // New lyrics move with their song until unlocked.
+    lockedToAudio: true,
   );
 }

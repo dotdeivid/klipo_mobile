@@ -280,9 +280,10 @@ interface SpeechApi {
   /**
    * Recognizes [language] (one code of the pack, such as "es") in the sound
    * of the media at [uri], with the unpacked models at [packPath] and
-   * [vadPath]. The speech detector is off, so singing over music counts.
+   * [vadPath]. With [vad] the speech detector skips what is not speech
+   * (voice-overs); without it singing over music counts too (songs).
    */
-  suspend fun transcribe(requestId: Long, uri: String, packPath: String, vadPath: String, language: String): List<SpeechWordMessage>
+  suspend fun transcribe(requestId: Long, uri: String, packPath: String, vadPath: String, language: String, vad: Boolean): List<SpeechWordMessage>
   /** Stops [transcribe] request [requestId], which then fails as `cancelled`. */
   fun cancel(requestId: Long)
 
@@ -320,9 +321,10 @@ interface SpeechApi {
             val packPathArg = args[2] as String
             val vadPathArg = args[3] as String
             val languageArg = args[4] as String
+            val vadArg = args[5] as Boolean
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
-                listOf(api.transcribe(requestIdArg, uriArg, packPathArg, vadPathArg, languageArg))
+                listOf(api.transcribe(requestIdArg, uriArg, packPathArg, vadPathArg, languageArg, vadArg))
               } catch (exception: Throwable) {
                 SpeechApiPigeonUtils.wrapError(exception)
               }

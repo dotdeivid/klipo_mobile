@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 
 import '../../application/editor_controller.dart';
 import '../../domain/media_time.dart';
+import '../../domain/project.dart';
 import '../../domain/project_edits.dart';
 import '../../domain/timeline_snapping.dart';
 import 'row_move_flow.dart';
@@ -46,6 +47,7 @@ class RowPieceMoveController {
       commit: (id, startUs) =>
           _host.ref.read(editorProvider.notifier).audios.moveAudio(id, startUs),
       minStartUs: AudioEdits.minStartUs,
+      partners: _audioPartners,
     );
     overlayMove = RowMoveFlow(
       locate: (layout, local, x, fingerUs) {
@@ -61,10 +63,16 @@ class RowPieceMoveController {
           startUs: overlay.startUs,
         );
       },
-      rowEdges: (project, id) => [
-        for (final other in project.overlays)
-          if (other.id != id) ...[other.startUs, other.endUs],
-      ],
+      rowEdges: (project, id) {
+        final moving = _overlayPartners(project, id);
+        return [
+          for (final other in project.overlays)
+            if (other.id != id && !moving.containsKey(other.id)) ...[
+              other.startUs,
+              other.endUs,
+            ],
+        ];
+      },
       place: (project, id, startUs) {
         // Never past the point where the video has ended.
         final latest = (project.durationUs - minOverlayDuration).max(
@@ -82,7 +90,35 @@ class RowPieceMoveController {
           .read(editorProvider.notifier)
           .overlays
           .moveOverlay(id, startUs),
+      partners: _overlayPartners,
     );
+  }
+
+  /// An audio with locked overlays moves them and the parts split from it
+  /// (see [LinkedEdits.moveAudioWithLocked]).
+  static Map<String, TimelineUs> _audioPartners(Project project, String id) {
+    final locked = project.lockedTo(id).toList();
+    if (locked.isEmpty) return const {};
+    return {
+      for (final part in audioParts(project.audios, id))
+        if (part.id != id) part.id: part.timelineStartUs,
+      for (final o in locked) o.id: o.startUs,
+    };
+  }
+
+  /// A locked overlay moves its audio, with everything that audio moves
+  /// (see [LinkedEdits.moveOverlayWithLocked]).
+  static Map<String, TimelineUs> _overlayPartners(Project project, String id) {
+    final content = project.findOverlay(id)?.content;
+    final audioId = content?.lockedToAudio ?? false
+        ? content!.linkedAudioId
+        : null;
+    final index = audioId == null ? -1 : project.indexOfAudio(audioId);
+    if (index < 0) return const {};
+    return {
+      audioId!: project.audios[index].timelineStartUs,
+      ..._audioPartners(project, audioId),
+    }..remove(id);
   }
 
   final TimelineGestureHost _host;
@@ -121,6 +157,7 @@ class RowPieceMoveController {
         pieceStartUs: piece.startUs,
         fingerUs: fingerUs,
         fingerX: local.dx,
+        partners: flow.partners(layout.project, piece.id),
       );
     });
     _host.startAutoScroll(() => _scrollRow(flow));
