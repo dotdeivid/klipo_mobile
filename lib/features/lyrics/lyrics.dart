@@ -174,7 +174,12 @@ Future<void> changeSelectedLyricsStyle(
       .overlays
       .updateOverlay(
         overlay.id,
-        (o) => o.copyWith(content: content.withStyle(style)),
+        // From the overlay as it is now: word times may have landed while
+        // the sheet was open.
+        (o) => switch (o.content) {
+          final LyricsContent now => o.copyWith(content: now.withStyle(style)),
+          _ => o,
+        },
       );
 }
 
@@ -191,7 +196,26 @@ Future<void> editSelectedLyrics(BuildContext context, WidgetRef ref) async {
   ref
       .read(editorProvider.notifier)
       .overlays
-      .updateOverlay(overlay.id, (o) => o.copyWith(content: edited));
+      .updateOverlay(
+        overlay.id,
+        // Onto the overlay as it is now: word times may have landed while the
+        // sheet was open (a new text drops them).
+        (o) => switch (o.content) {
+          final LyricsContent now => o.copyWith(
+            content: now.copyWith(
+              lrc: edited.lrc,
+              style: edited.style,
+              font: edited.font,
+              weight: edited.weight,
+              sizeFraction: edited.sizeFraction,
+              color: edited.color,
+              background: edited.background,
+              clearBackground: edited.background == null,
+            ),
+          ),
+          _ => o,
+        },
+      );
 }
 
 /// The animation panel (for [audio] when it is already placed).
