@@ -20,6 +20,24 @@ class AudioImporter {
     return mapConcurrently(uris, _audioOf);
   }
 
+  /// The sound of video [clip] as an audio of its own: the same part of
+  /// its file at the same speed, so it plays in step when placed where the
+  /// clip starts. The rest of the file stays recoverable by trimming. Fails
+  /// with `EngineFailureKind.noAudio` when the clip has no sound.
+  Future<AudioClip> audioOfClip(VisualClip clip) async {
+    final source = await _probe.probeAudio(clip.sourceUri);
+    final endUs = clip.endUs.min(source.durationUs);
+    return AudioClip(
+      id: newClipId(),
+      sourceUri: source.uri,
+      sourceDurationUs: source.durationUs,
+      startUs: clip.startUs.min(endUs),
+      endUs: endUs,
+      speed: clip.speed,
+      name: source.name,
+    );
+  }
+
   Future<AudioClip> _audioOf(String uri) async {
     final source = await _probe.probeAudio(uri);
     return AudioClip(
