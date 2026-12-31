@@ -59,4 +59,25 @@ void main() {
     expect(aligned.copyWith(lrc: '[00:01.00]Otra').alignedLrc, isNull);
     expect(aligned == plain, isFalse);
   });
+
+  test('lyrics lock to their song only while they follow it', () {
+    final song = LyricsContent(lrc: '[00:01.00]Loca vos', audioId: 'm');
+    final locked = song.withLockedToAudio(true);
+    expect((song.linkedAudioId, song.lockedToAudio), ('m', false));
+    expect(locked.lockedToAudio, isTrue);
+    expect(locked == song, isFalse);
+    // Edits, new text and word times keep the lock.
+    expect(locked.withStyle(LyricsStyle.wheel).lockedToAudio, isTrue);
+    expect(locked.copyWith(lrc: '[00:01.00]Otra').lockedToAudio, isTrue);
+    expect(
+      locked.withAlignment('[00:01.00]<00:01.00>Loca').lockedToAudio,
+      isTrue,
+    );
+    // Without a song there is nothing to be locked to.
+    expect(locked.unlinked(0).lockedToAudio, isFalse);
+    expect(
+      LyricsContent(lrc: 'x').withLockedToAudio(true).lockedToAudio,
+      isFalse,
+    );
+  });
 }
