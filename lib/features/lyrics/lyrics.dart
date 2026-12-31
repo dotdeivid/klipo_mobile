@@ -32,6 +32,9 @@ import 'lyrics_overlay_kind.dart';
 import 'lyrics_style_sheet.dart';
 import 'lyrics_text_sheet.dart';
 
+/// Where the language last picked for captions is kept.
+const _captionLanguageKey = 'captionLanguage';
+
 final lyricsFeature = KlipoFeature(
   id: 'lyrics',
   // Word times for lyrics that lack them, found in the background.
@@ -194,7 +197,7 @@ Future<void> _addCaptions(
 ) async {
   final settings = ref.read(settingsStoreProvider);
   final first = defaultCaptionLanguage(
-    last: await settings.readCaptionLanguage(),
+    last: await settings.readString(_captionLanguageKey),
     device: PlatformDispatcher.instance.locale.languageCode,
   );
   if (!context.mounted) return;
@@ -224,7 +227,7 @@ Future<void> _addCaptions(
     ),
   );
   if (language == null || !context.mounted) return;
-  await settings.writeCaptionLanguage(language);
+  await settings.writeString(_captionLanguageKey, language);
   final notice = await ref.read(captionsProvider.notifier).add(audio, language);
   if (notice != null && context.mounted) showEditorMessage(context, notice);
 }
