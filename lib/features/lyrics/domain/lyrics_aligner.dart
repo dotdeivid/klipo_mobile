@@ -12,9 +12,10 @@ typedef HeardWord = ({String text, int startUs});
 /// purpose, so the recognized times shift by how much later than its line
 /// the first word is usually heard. Words stay inside their line; those not
 /// heard take a time between their neighbours. A line with fewer than half
-/// of its words heard keeps no word times (it shows whole, as before), and
-/// lines that already had word times keep them. Null when nothing could be
-/// placed: the lyrics stay as they are.
+/// of its words heard (a loud chorus the recognizer misses) gets estimated
+/// times, its words spread from the line's start at a singing pace, and
+/// lines that already had word times keep them. Null when no word of the
+/// song matched the lyrics: the lyrics stay as they are.
 String? alignLyrics(List<LyricLine> lines, List<HeardWord> heard) {
   final words = <_LyricWord>[];
   for (var line = 0; line < lines.length; line++) {
@@ -24,10 +25,22 @@ String? alignLyrics(List<LyricLine> lines, List<HeardWord> heard) {
     }
   }
   if (words.isEmpty || heard.isEmpty) return null;
+  // A heard word may only pair with a lyric word whose line is near in time:
+  // a chorus sung several times must not take the times of another round.
+  bool near(int i, int j) {
+    final line = lines[words[i].line];
+    final us = heard[j].startUs;
+    final endUs = line.endUs;
+    return us >= line.startUs - _nearBeforeUs &&
+        (endUs == null || us <= endUs + _nearAfterUs);
+  }
+
   final pairs = _align(
     [for (final w in words) _norm(w.text)],
     [for (final w in heard) _norm(w.text)],
+    near,
   );
+  if (pairs.isEmpty) return null;
   for (final MapEntry(key: i, value: j) in pairs.entries) {
     words[i].heardUs = heard[j].startUs;
   }
@@ -52,11 +65,9 @@ String? alignLyrics(List<LyricLine> lines, List<HeardWord> heard) {
       end++;
     }
     final line = lines[words[start].line];
-    final placed = _placeLine(words.sublist(start, end), line, lag);
-    if (placed != null) timed[words[start].line] = placed;
+    timed[words[start].line] = _placeLine(words.sublist(start, end), line, lag);
     start = end;
   }
-  if (timed.isEmpty) return null;
 
   final out = StringBuffer();
   for (var i = 0; i < lines.length; i++) {
@@ -77,6 +88,11 @@ String? alignLyrics(List<LyricLine> lines, List<HeardWord> heard) {
 const _maxLagUs = 1000000;
 const _minLineShare = 0.5;
 const _slackUs = 1000000;
+
+// How far before its line, and after it (LRC sites start lines early), a
+// word may be heard and still pair with it.
+const _nearBeforeUs = 2000000;
+const _nearAfterUs = 3000000;
 final _space = RegExp(r'\s+');
 
 class _LyricWord {
@@ -87,10 +103,10 @@ class _LyricWord {
   int? heardUs;
 }
 
-/// The times of one line's words, or null when too few were heard. The first
-/// word starts with the line; the rest keep their order inside the line. A
-/// word heard well outside its line was paired by mistake: not heard.
-List<LyricWord>? _placeLine(List<_LyricWord> words, LyricLine line, int lag) {
+/// The times of one line's words. The first word starts with the line; the
+/// rest keep their order inside the line. A word heard well outside its line
+/// was paired by mistake: not heard. With too few heard, all are estimated.
+List<LyricWord> _placeLine(List<_LyricWord> words, LyricLine line, int lag) {
   final endUs = line.endUs;
   int? near(int? heardUs) {
     if (heardUs == null) return null;
@@ -101,8 +117,10 @@ List<LyricWord>? _placeLine(List<_LyricWord> words, LyricLine line, int lag) {
     return outside ? null : us;
   }
 
-  final heard = [for (final w in words) near(w.heardUs)];
-  if (heard.nonNulls.length < words.length * _minLineShare) return null;
+  var heard = [for (final w in words) near(w.heardUs)];
+  if (heard.nonNulls.length < words.length * _minLineShare) {
+    heard = List.filled(words.length, null);
+  }
   int inLine(int us) {
     final upper = endUs == null ? us : endUs - 1;
     return us.clamp(line.startUs, upper < line.startUs ? line.startUs : upper);
@@ -127,9 +145,12 @@ List<LyricWord>? _placeLine(List<_LyricWord> words, LyricLine line, int lag) {
       after++;
     }
     final from = times[before]!;
+    // Words after the last known one go at most at a singing pace: a line
+    // may last until a long instrumental ends.
+    final paced = from + (after - before) * _wordGuessUs;
     final to = after < times.length
         ? times[after]!
-        : (endUs ?? from + (after - before) * _wordGuessUs);
+        : (endUs == null || endUs > paced ? paced : endUs);
     final share = (i - before) / (after - before);
     times[i] = inLine(from + ((to - from) * share).round());
   }
@@ -139,7 +160,7 @@ List<LyricWord>? _placeLine(List<_LyricWord> words, LyricLine line, int lag) {
 }
 
 /// Spacing of trailing words not heard in the last line, which has no end.
-const _wordGuessUs = 300000;
+const _wordGuessUs = 500000; // a sung word, when nothing else tells
 
 int _lastKnown(List<int?> times, int before) {
   for (var i = before - 1; i >= 0; i--) {
@@ -149,8 +170,14 @@ int _lastKnown(List<int?> times, int before) {
 }
 
 /// Needleman-Wunsch over words with fuzzy match scores: lyric index to heard
-/// index, for the pairs that look alike.
-Map<int, int> _align(List<String> lyric, List<String> heard) {
+/// index, for the pairs that look alike and are [near] in time.
+Map<int, int> _align(
+  List<String> lyric,
+  List<String> heard,
+  bool Function(int lyric, int heard) near,
+) {
+  double alike(int i, int j) =>
+      near(i, j) ? _similarity(lyric[i], heard[j]) : 0;
   const gap = -0.4;
   final n = lyric.length, m = heard.length;
   final moves = Uint8List(
@@ -166,8 +193,7 @@ Map<int, int> _align(List<String> lyric, List<String> heard) {
     current[0] = i * gap;
     moves[i * (m + 1)] = 1;
     for (var j = 1; j <= m; j++) {
-      final pair =
-          previous[j - 1] + _similarity(lyric[i - 1], heard[j - 1]) * 2 - 1;
+      final pair = previous[j - 1] + alike(i - 1, j - 1) * 2 - 1;
       final skipLyric = previous[j] + gap;
       final skipHeard = current[j - 1] + gap;
       var best = pair, move = 0;
@@ -183,7 +209,7 @@ Map<int, int> _align(List<String> lyric, List<String> heard) {
   while (i > 0 || j > 0) {
     switch (moves[i * (m + 1) + j]) {
       case 0:
-        if (_similarity(lyric[i - 1], heard[j - 1]) >= _minSimilarity) {
+        if (alike(i - 1, j - 1) >= _minSimilarity) {
           pairs[i - 1] = j - 1;
         }
         i--;
