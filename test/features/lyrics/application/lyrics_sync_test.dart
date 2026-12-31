@@ -166,7 +166,7 @@ void main() {
     // Shown as syncing while it runs; new lyrics stop it.
     final gate = Completer<void>();
     (container, recognizer) = await start(_FakeRecognizer(gate: gate));
-    expect(container.read(lyricsSyncProvider), {_lrc});
+    expect(container.read(lyricsSyncProvider).map((k) => k.lrc), [_lrc]);
     container
         .read(editorProvider.notifier)
         .overlays

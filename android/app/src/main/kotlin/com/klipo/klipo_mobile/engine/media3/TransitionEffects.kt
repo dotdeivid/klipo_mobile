@@ -93,10 +93,25 @@ internal class ZoomTransition(private val zoom: ZoomSource, private val timeline
     }
 }
 
-/** Blurs a clip's frames at its transitions; a pass-through kernel when idle. */
+/**
+ * Blurs a clip's frames at its transitions; a pass-through kernel when idle. With [bypassIdle] the
+ * idle frames skip the convolution altogether (preview, where the effect is always attached).
+ */
 @OptIn(UnstableApi::class)
-internal class BlurTransition(private val span: FadeSource, private val timelineStartUs: Long) : GlEffect {
-    override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
+internal class BlurTransition(
+    private val span: FadeSource,
+    private val timelineStartUs: Long,
+    private val bypassIdle: Boolean = false,
+) : GlEffect {
+    override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram {
+        val blur = convolution(context, useHdr)
+        if (!bypassIdle) return blur
+        return IdleBlurShaderProgram(blur) { presentationTimeUs, heightPx ->
+            blurSigma(presentationTimeUs - timelineStartUs, span.durationUs, span.inUs(), span.outUs(), heightPx) <= 0f
+        }
+    }
+
+    private fun convolution(context: Context, useHdr: Boolean) =
         SeparableConvolutionShaderProgram(
             context,
             useHdr,

@@ -120,6 +120,13 @@ class MainActivity : FlutterFragmentActivity() {
         notificationPermission.launch(permission)
     }
 
+    // The recognizer's models (~80 MB) are the first thing to give back.
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (isMemoryPressure(level)) speechBridge?.trimMemory()
+    }
+
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         EngineApi.setUp(messenger, null)

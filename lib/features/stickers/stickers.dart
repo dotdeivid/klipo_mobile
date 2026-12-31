@@ -29,6 +29,18 @@ final stickersFeature = KlipoFeature(
       onPressed: (context, ref, _) => addSticker(context, ref),
     ),
   ],
+  // Stickers live in the picture row: declared here too (the picture
+  // feature's wins when both are on), so they show without it.
+  timelineRows: [
+    TimelineRow(
+      id: 'image',
+      order: 30,
+      kind: TimelineRowKind.image,
+      icon: Icons.emoji_emotions_outlined,
+      addLabel: 'Agregar sticker',
+      onAdd: addSticker,
+    ),
+  ],
 );
 
 /// Opens the library and adds the chosen sticker, centered, at the playhead.

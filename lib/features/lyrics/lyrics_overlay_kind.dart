@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/features/contracts/overlay_content_codec.dart';
 import '../../core/features/contracts/overlay_export.dart';
 import '../../core/features/ui/overlay_kind.dart';
+import '../../editor/application/editor_controller.dart';
 import '../../editor/domain/overlay.dart';
 import 'application/lyrics_caches.dart';
 import 'application/lyrics_frame.dart';
@@ -59,7 +60,7 @@ final lyricsOverlayKind = OverlayKind<LyricsContent>(
   icon: Icons.lyrics_outlined,
   splitMessage: 'Mové el cursor dentro de la letra para dividirla.',
   chipLabel: _chipLabel,
-  chipBadge: (context, content) => _SyncBadge(content.lrc),
+  chipBadge: (context, content) => _SyncBadge(content),
   measure: (content, canvas, scale, caches) =>
       LyricsCaches.of(caches)
           .layoutOf(content)
@@ -116,15 +117,20 @@ String _chipLabel(LyricsContent content) {
 
 /// "Sincronizando…" while the words of these lyrics are being timed.
 class _SyncBadge extends ConsumerWidget {
-  const _SyncBadge(this.lrc);
+  const _SyncBadge(this.content);
 
-  final String lrc;
+  final LyricsContent content;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final syncing = ref.watch(
-      lyricsSyncProvider.select((s) => s.contains(lrc)),
+    // Keyed by lyrics and song: the same text on another song, or already
+    // synced, is not syncing.
+    final key = ref.watch(
+      editorProvider.select((s) => lyricsSyncKeyOf(s.project, content)),
     );
+    final syncing =
+        key != null &&
+        ref.watch(lyricsSyncProvider.select((s) => s.contains(key)));
     if (!syncing) return const SizedBox.shrink();
     final color = Theme.of(context).colorScheme.onSecondaryContainer;
     return Row(

@@ -27,7 +27,7 @@ typedef LyricsSyncKey = ({String lrc, String sourceUri});
 /// the lyrics or changing their text stops the work.
 ///
 /// Its state is the lyrics being synced now, for the "Sincronizando…" badge.
-class LyricsSyncController extends Notifier<Set<String>> {
+class LyricsSyncController extends Notifier<Set<LyricsSyncKey>> {
   /// What each finished sync gave: word-timed lyrics, or null when it cannot
   /// work (no model for the language, lyrics that do not match the song, a
   /// failure). Kept for the session, so lyrics that come back (redo, added
@@ -38,7 +38,7 @@ class LyricsSyncController extends Notifier<Set<String>> {
   SpeechJob? _job;
 
   @override
-  Set<String> build() {
+  Set<LyricsSyncKey> build() {
     ref.listen(
       editorProvider.select((state) => state.project),
       (_, project) => _onProject(project),
@@ -71,7 +71,7 @@ class LyricsSyncController extends Notifier<Set<String>> {
   Future<void> _next() async {
     if (_running != null || _queue.isEmpty) return;
     final key = _running = _queue.removeAt(0);
-    state = {...state, key.lrc};
+    state = {...state, key};
     try {
       _results[key] = await _sync(key);
     } on _Stopped {
@@ -81,7 +81,7 @@ class LyricsSyncController extends Notifier<Set<String>> {
     } finally {
       _running = null;
       _job = null;
-      state = {...state}..remove(key.lrc);
+      state = {...state}..remove(key);
       _onProject(ref.read(editorProvider).project);
     }
   }
@@ -121,9 +121,7 @@ class LyricsSyncController extends Notifier<Set<String>> {
   // Lands the results of the lyrics [waiting], with no undo step; during a
   // trim they wait for its end.
   void _apply(Set<LyricsSyncKey> waiting) {
-    final ready = {
-      for (final key in waiting) key: ?_results[key],
-    };
+    final ready = {for (final key in waiting) key: ?_results[key]};
     if (ready.isEmpty) return;
     ref
         .read(editorProvider.notifier)
@@ -136,17 +134,21 @@ class _Stopped implements Exception {
   const _Stopped();
 }
 
-final lyricsSyncProvider = NotifierProvider<LyricsSyncController, Set<String>>(
-  LyricsSyncController.new,
-);
+final lyricsSyncProvider =
+    NotifierProvider<LyricsSyncController, Set<LyricsSyncKey>>(
+      LyricsSyncController.new,
+    );
 
 /// The lyrics of [project] that need word times: following an audio, not
 /// synced yet, and with some line that does not time its words.
 Set<LyricsSyncKey> waitingLyrics(Project project) => {
-  for (final overlay in project.overlays) ?_keyOf(project, overlay.content),
+  for (final overlay in project.overlays)
+    ?lyricsSyncKeyOf(project, overlay.content),
 };
 
-LyricsSyncKey? _keyOf(Project project, Object content) {
+/// What [content] waits to be synced with in [project], or null when it
+/// does not wait.
+LyricsSyncKey? lyricsSyncKeyOf(Project project, Object content) {
   if (content is! LyricsContent || content.alignedLrc != null) return null;
   final audioId = content.audioId;
   if (audioId == null) return null;
@@ -163,7 +165,7 @@ LyricsSyncKey? _keyOf(Project project, Object content) {
 Project withAlignedLyrics(Project project, Map<LyricsSyncKey, String> aligned) {
   var result = project;
   for (final overlay in project.overlays) {
-    final key = _keyOf(project, overlay.content);
+    final key = lyricsSyncKeyOf(project, overlay.content);
     final timed = key == null ? null : aligned[key];
     if (timed == null) continue;
     final content = overlay.content as LyricsContent;

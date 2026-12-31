@@ -80,9 +80,31 @@ class AsrModelStore {
   File _readyFile(Directory folder, AsrModelFile file) =>
       File('${folder.path}/${file.unpackedName}');
 
+  // Removes the parts of downloads cut by the process dying (the finally
+  // below never ran), once, before this process downloads anything. Best
+  // effort: a part it cannot remove must not stop the downloads.
+  Future<void> _sweep(Directory folder) async {
+    try {
+      await for (final entry in folder.list()) {
+        if (entry is File && entry.path.endsWith('.part')) {
+          try {
+            await entry.delete();
+          } on FileSystemException {
+            // Left for the next start.
+          }
+        }
+      }
+    } on FileSystemException {
+      // Nothing listed: nothing to sweep.
+    }
+  }
+
+  Future<void>? _swept;
+
   Future<String> _download(AsrModelFile file) async {
     final folder = await _directory();
     await folder.create(recursive: true);
+    await (_swept ??= _sweep(folder));
     final ready = _readyFile(folder, file);
     if (await ready.exists() && await ready.length() > 0) return ready.path;
 
@@ -117,11 +139,18 @@ class AsrModelStore {
   }
 }
 
-/// Downloads over HTTPS, following redirects.
+/// Downloads over HTTPS, following redirects. A server that connects but
+/// sends no answer in 30 s is given up, its socket closed.
 Future<Stream<List<int>>> httpAsrFetch(Uri url) async {
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
   try {
-    final response = await (await client.getUrl(url)).close();
+    final response = await (await client.getUrl(url)).close().timeout(
+      const Duration(seconds: 30),
+      onTimeout: () {
+        client.close(force: true);
+        throw AsrModelException('${url.path}: no answer');
+      },
+    );
     if (response.statusCode != HttpStatus.ok) {
       throw AsrModelException('${url.path}: HTTP ${response.statusCode}');
     }

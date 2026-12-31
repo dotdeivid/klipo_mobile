@@ -12,6 +12,33 @@ class AudioCommands extends EditCommands {
   void moveAudio(String audioId, TimelineUs startUs) =>
       commitKeepingSelection(state.project.moveAudio(audioId, startUs));
 
+  /// Sets the volume of audio [audioId]; 0 silences it. One history step.
+  void setVolume(String audioId, double volume) {
+    if (!_has(audioId)) return;
+    commitKeepingSelection(state.project.setVolume(audioId, volume));
+  }
+
+  /// Sets the fades of audio [audioId] (see [ProjectEdits.setFades]).
+  void setFades(String audioId, {int? fadeInUs, int? fadeOutUs}) {
+    if (!_has(audioId)) return;
+    commitKeepingSelection(
+      state.project.setFades(audioId, fadeInUs: fadeInUs, fadeOutUs: fadeOutUs),
+    );
+  }
+
+  /// Removes the fade at one end of audio [audioId], the start when
+  /// [atStart]; an audio has no zoom or speed ramp. One history step.
+  void clearEdgeEffects(String audioId, {required bool atStart}) {
+    if (!_has(audioId)) return;
+    commitKeepingSelection(
+      atStart
+          ? state.project.setFades(audioId, fadeInUs: 0)
+          : state.project.setFades(audioId, fadeOutUs: 0),
+    );
+  }
+
+  bool _has(String audioId) => state.project.audios.any((a) => a.id == audioId);
+
   /// Adds [audios] after the last audio; the playhead stays.
   void appendAudios(List<AudioClip> audios) {
     if (audios.isEmpty || state.trim != null) return;

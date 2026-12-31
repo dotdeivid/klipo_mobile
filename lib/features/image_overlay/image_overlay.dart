@@ -15,7 +15,6 @@ import '../../editor/application/video_import.dart';
 import '../../editor/domain/overlay.dart';
 import '../../editor/presentation/editor_actions.dart';
 import '../../export/domain/export_failure.dart';
-import '../../editor/presentation/widgets/overlay_preview_layer.dart';
 
 final imageOverlayFeature = KlipoFeature(
   id: 'image_overlay',
@@ -39,7 +38,6 @@ final imageOverlayFeature = KlipoFeature(
       onAdd: addImageOverlay,
     ),
   ],
-  previewLayers: [overlayPreviewLayer],
 );
 
 /// Picks a picture and adds it, centered, at the playhead.

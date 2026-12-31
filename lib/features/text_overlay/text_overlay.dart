@@ -13,7 +13,6 @@ import '../../editor/domain/media_time.dart';
 import '../../editor/application/playback_controller.dart';
 import '../../editor/application/text_draft_controller.dart';
 import '../../editor/domain/overlay.dart';
-import '../../editor/presentation/widgets/overlay_preview_layer.dart';
 import 'text_overlay_sheet.dart';
 
 final textOverlayFeature = KlipoFeature(
@@ -45,7 +44,6 @@ final textOverlayFeature = KlipoFeature(
       onAdd: addTextOverlay,
     ),
   ],
-  previewLayers: [overlayPreviewLayer],
   textCreators: [TextCreator(id: 'text', add: addTextOverlay)],
 );
 

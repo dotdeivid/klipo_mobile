@@ -6,6 +6,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.database.ContentObserver
 import android.net.Uri
+import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.os.Bundle
@@ -13,6 +14,8 @@ import android.provider.MediaStore
 import android.util.Size
 import com.klipo.klipo_mobile.bridge.toIntChecked
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -124,9 +127,14 @@ class GalleryBridge(context: Context) : GalleryApi {
     override suspend fun thumbnail(uri: String, sizePx: Long): ByteArray? = withContext(Dispatchers.IO) {
         thumbnailSlots.withPermit {
             var bitmap: Bitmap? = null
+            // A cancelled request (a tile scrolled away) stops the provider's decode instead of finishing it.
+            val signal = CancellationSignal()
+            val registration = currentCoroutineContext().job.invokeOnCompletion { cause ->
+                if (cause != null) signal.cancel()
+            }
             try {
                 val size = sizePx.toIntChecked("sizePx")
-                bitmap = resolver.loadThumbnail(Uri.parse(uri), Size(size, size), null)
+                bitmap = resolver.loadThumbnail(Uri.parse(uri), Size(size, size), signal)
                 ByteArrayOutputStream().use { out ->
                     bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
                     out.toByteArray()
@@ -135,6 +143,7 @@ class GalleryBridge(context: Context) : GalleryApi {
                 // Deleted or unreadable file: the gallery shows a placeholder.
                 null
             } finally {
+                registration.dispose()
                 bitmap?.recycle()
             }
         }

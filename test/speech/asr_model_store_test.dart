@@ -63,6 +63,8 @@ void main() {
       // A wrong size, and bytes that are not gzip at all.
       server.bodies['short.tzf.gz'] = server.bodies['short.tzf.gz']!.sublist(1);
       server.bodies['bad.tzf.gz'] = List.filled(40, 7);
+      // Left by a download the process died in.
+      File('${root.path}/p.tzf.gz.dead.part').writeAsStringSync('half');
       final store = AsrModelStore(
         () async => root,
         server.fetch,
@@ -89,7 +91,7 @@ void main() {
         await expectLater(store.ensure(bad), throwsA(anything), reason: name);
         expect(await store.has(bad), isFalse, reason: name);
       }
-      // Nothing half-written is left behind.
+      // Nothing half-written is left behind, from this run or an earlier one.
       final left = root.listSync().map((e) => e.uri.pathSegments.last).toSet();
       expect(left, {'p.tzf', 'v.onnx'});
     },

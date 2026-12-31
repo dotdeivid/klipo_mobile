@@ -3,7 +3,6 @@ package com.klipo.klipo_mobile.speech
 import com.klipo.klipo_mobile.engine.EngineException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -30,7 +29,7 @@ class SpeechBridge(private val transcriber: SpeechTranscriber) : SpeechApi {
         // Requests start in id order, so an unknown id above the last started one means its cancel came first.
         lastStarted = requestId
         if (earlyCancelled.remove(requestId)) throw cancelled(requestId)
-        val job = scope.async(Dispatchers.Default) {
+        val job = scope.async(transcriber.dispatcher) {
             transcriber.transcribe(uri, packPath, vadPath, language) { !isActive }
                 .also { ensureActive() }
                 .map { SpeechWordMessage(it.text, (it.start * 1e6).toLong(), (it.end * 1e6).toLong()) }
@@ -60,7 +59,13 @@ class SpeechBridge(private val transcriber: SpeechTranscriber) : SpeechApi {
         }
     }
 
-    fun dispose() = scope.cancel()
+    /** Frees the loaded models (memory is short). */
+    fun trimMemory() = transcriber.trimMemory()
+
+    fun dispose() {
+        scope.cancel()
+        transcriber.dispose()
+    }
 
     private fun cancelled(requestId: Long) = SpeechApiError("cancelled", "Speech request $requestId was cancelled")
 }

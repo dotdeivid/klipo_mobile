@@ -34,6 +34,22 @@ void main() {
     }
   });
 
+  test('an amendment does not send the playhead back to the last focus', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final editor = container.read(editorProvider.notifier);
+    editor.open(Project([fakeClip(id: 'a'), fakeClip(id: 'b')]));
+    editor.toggleSelection('b');
+    editor.clips.deleteSelected(playheadUs: TimelineUs(15000000));
+    expect(container.read(editorProvider).focusUs, isNotNull);
+
+    // A background result (e.g. lyrics word times) lands later.
+    expect(editor.amend((project) => project.copyWith()), isTrue);
+    final state = container.read(editorProvider);
+    expect(state.focusUs, isNull);
+    expect(state.canUndo, isTrue, reason: 'the delete stays undoable');
+  });
+
   test('an audio and its overlay are added together, one undo step', () {
     final cases = <String, (int, (int, int))>{
       'the overlay covers the audio': (2000000, (2000000, 4000000)),
