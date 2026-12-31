@@ -7,6 +7,7 @@ import '../application/editor_controller.dart';
 import '../application/playback_controller.dart';
 import 'core_overlay_kinds.dart';
 import 'editor_actions.dart';
+import 'widgets/overlay_preview_layer.dart';
 
 /// What is part of the editor itself: the add video, split and delete tools
 /// and the text and picture overlay kinds. It is registered first in the
@@ -14,6 +15,9 @@ import 'editor_actions.dart';
 final builtinEditorFeature = KlipoFeature(
   id: 'core',
   overlayKinds: coreOverlayKinds,
+  // The core draws every overlay, so it also selects them on a tap, whatever
+  // features are on.
+  previewLayers: [overlayPreviewLayer],
   editorTools: [
     EditorTool(
       id: 'add_video',

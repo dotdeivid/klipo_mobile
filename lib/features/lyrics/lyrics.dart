@@ -68,6 +68,18 @@ final lyricsFeature = KlipoFeature(
       },
     ),
   ],
+  // Lyrics live in the text row: declared here too (the text feature's wins
+  // when both are on), so they show without it.
+  timelineRows: [
+    TimelineRow(
+      id: 'text',
+      order: 20,
+      kind: TimelineRowKind.text,
+      icon: Icons.lyrics_outlined,
+      addLabel: 'Agregar animación',
+      onAdd: addAnimation,
+    ),
+  ],
 );
 
 /// Opens the animations panel; with a lyrics style, a song and its audio

@@ -1,7 +1,6 @@
-// Shared by the text and picture overlay features: a tap on the preview selects
-// the overlay under the finger (and opens a text's editor). Both declare it with
-// the same id, so it runs once. The overlays themselves are drawn by the core
-// (OverlayLayer), so a project's overlays still show with neither feature.
+// A tap on the preview selects the overlay under the finger (and opens a text's
+// editor). Part of the core, like the drawing of the overlays (OverlayLayer), so
+// every overlay kind can be picked whatever features are on.
 
 import 'package:material_ui/material_ui.dart';
 

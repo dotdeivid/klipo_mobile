@@ -9,6 +9,10 @@ import 'package:klipo_mobile/editor/application/editor_controller.dart';
 import 'package:klipo_mobile/editor/domain/project.dart';
 import 'package:klipo_mobile/editor/presentation/widgets/edit_toolbar.dart';
 import 'package:klipo_mobile/editor/presentation/widgets/editor_panel.dart';
+import 'package:klipo_mobile/features/image_overlay/image_overlay.dart';
+import 'package:klipo_mobile/features/lyrics/lyrics.dart';
+import 'package:klipo_mobile/features/stickers/stickers.dart';
+import 'package:klipo_mobile/features/text_overlay/text_overlay.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/clip_faker.dart';
@@ -108,6 +112,32 @@ void main() {
     // No features at all: the editor still has its own tools.
     await pump(const []);
     expect(labels(), ['Agregar', 'Dividir']);
+  });
+
+  test('rows and the overlay tap do not depend on the text or picture '
+      'features', () {
+    String rows(FeatureRegistry r) =>
+        [for (final row in r.timelineRows) '${row.kind.name}:${row.addLabel}']
+            .join(', ');
+
+    // Stickers and lyrics alone keep their rows and can be tapped.
+    final alone = FeatureRegistry([
+      builtinEditorFeature,
+      stickersFeature,
+      lyricsFeature,
+    ]);
+    expect(rows(alone), 'text:Agregar animación, image:Agregar sticker');
+    expect(alone.previewLayers.map((l) => l.id), contains('overlays'));
+    // With them, the text and picture features' rows win, once each.
+    final all = FeatureRegistry([
+      builtinEditorFeature,
+      textOverlayFeature,
+      imageOverlayFeature,
+      stickersFeature,
+      lyricsFeature,
+    ]);
+    expect(rows(all), 'text:Agregar texto, image:Agregar imagen');
+    expect(all.previewLayers.where((l) => l.id == 'overlays'), hasLength(1));
   });
 
   test('disabled feature ids are parsed from the define', () {
