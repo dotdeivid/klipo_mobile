@@ -1,3 +1,4 @@
+import 'audio_edits.dart';
 import 'clip.dart';
 import 'overlay.dart';
 import 'overlay_motion.dart';
@@ -23,25 +24,45 @@ extension OverlayEdits on Project {
     return index < 0 ? null : overlays[index];
   }
 
-  /// The overlays that belong to audio [audioId] (see
-  /// [OverlayContent.linkedAudioId]) placed over its span on the timeline:
-  /// same start and length, as when they were added (what passes the video's
-  /// end is not exported). A part before the timeline's start is left out.
+  /// The overlays that belong to audio [audioId]: linked to it or to a part
+  /// split from it, or from which it was split (see [audioParts]).
+  Iterable<Overlay> linkedTo(String audioId) => overlays.where((o) {
+    final linked = o.content.linkedAudioId;
+    return linked != null &&
+        audioParts(audios, linked).any((a) => a.id == audioId);
+  });
+
+  /// The overlays that belong to audio [audioId] (see [linkedTo]) placed
+  /// over its span on the timeline, every split part included: same start
+  /// and length, as when they were added (what passes the video's end is not
+  /// exported). A part before the timeline's start is left out. What they
+  /// show stays at the same time.
   Project syncLinkedOverlays(String audioId) {
-    final audio = audios.where((a) => a.id == audioId).firstOrNull;
-    if (audio == null) return this;
-    final startUs = audio.timelineStartUs.max(TimelineUs.zero);
-    final durationUs = audio.timelineStartUs + audio.durationUs - startUs;
-    if (durationUs <= TimelineUs.zero) return this;
     var result = this;
-    for (final overlay in overlays) {
-      if (overlay.content.linkedAudioId != audioId) continue;
+    for (final overlay in linkedTo(audioId)) {
+      // Over every part of a split song, from the first to the last.
+      final parts = audioParts(audios, overlay.content.linkedAudioId!);
+      var startUs = parts.first.timelineStartUs;
+      var endUs = startUs + parts.first.durationUs;
+      for (final part in parts.skip(1)) {
+        startUs = startUs.min(part.timelineStartUs);
+        endUs = endUs.max(part.timelineStartUs + part.durationUs);
+      }
+      startUs = startUs.max(TimelineUs.zero);
+      final durationUs = endUs - startUs;
+      if (durationUs <= TimelineUs.zero) continue;
       if (overlay.startUs == startUs && overlay.durationUs == durationUs) {
         continue;
       }
       result = result.updateOverlay(
         overlay.id,
-        (o) => o.copyWith(startUs: startUs, durationUs: durationUs),
+        // What it shows stays at the same time; its motion fits the new length.
+        (o) => o.copyWith(
+          startUs: startUs,
+          durationUs: durationUs,
+          content: o.content.advancedBy(startUs - o.startUs),
+          motion: o.motion.fittedTo(durationUs.us),
+        ),
       );
     }
     return result;
