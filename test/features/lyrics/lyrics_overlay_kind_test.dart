@@ -28,6 +28,7 @@ void main() {
       'songOffsetUs': 2000000,
       'audioId': 'm',
       'alignedLrc': '[00:01.00]<00:01.00>Hola <00:01.40>mundo',
+      'lockedToAudio': true,
     };
     final overlay = OverlayCodec.decode(json, codecs: codecs);
     final content = overlay.content as LyricsContent;
@@ -36,14 +37,20 @@ void main() {
         content.style,
         content.weight,
         content.audioId,
+        content.lockedToAudio,
         content.lines.single.words.last.startUs,
       ),
-      (LyricsStyle.wheel, OverlayWeight.black, 'm', 1400000),
+      (LyricsStyle.wheel, OverlayWeight.black, 'm', true, 1400000),
     );
     expect(OverlayCodec.encode(overlay, codecs: codecs), json);
     // Without the feature the same data is kept as it is.
     final kept = OverlayCodec.decode(json);
     expect(OverlayCodec.encode(kept), json);
+    // Lyrics saved before locking existed open unlocked, and save as such.
+    final unlocked = Map.of(json)..remove('lockedToAudio');
+    final opened = OverlayCodec.decode(unlocked, codecs: codecs);
+    expect(opened.content.lockedToAudio, isFalse);
+    expect(OverlayCodec.encode(opened, codecs: codecs), unlocked);
     // Lyrics saved before the weight existed take their style's.
     final older = Map.of(json)..remove('weight');
     for (final (style, weight) in [

@@ -39,6 +39,8 @@ final lyricsCodec = OverlayContentCodec<LyricsContent>(
     songOffsetUs: json['songOffsetUs'] as int,
     audioId: json['audioId'] as String?,
     alignedLrc: json['alignedLrc'] as String?,
+    // Absent in projects saved before locking existed: unlocked.
+    lockedToAudio: json['lockedToAudio'] as bool? ?? false,
   ),
   encode: (content) => {
     'lrc': content.lrc,
@@ -51,6 +53,7 @@ final lyricsCodec = OverlayContentCodec<LyricsContent>(
     'songOffsetUs': content.songOffsetUs,
     'audioId': ?content.audioId,
     'alignedLrc': ?content.alignedLrc,
+    if (content.lockedToAudio) 'lockedToAudio': true,
   },
 );
 
