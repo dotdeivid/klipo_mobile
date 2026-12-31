@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 
 import '../../application/editor_controller.dart';
 import '../../domain/media_time.dart';
+import '../../domain/project.dart';
 import '../../domain/project_edits.dart';
 import '../../domain/timeline_snapping.dart';
 import 'row_move_flow.dart';
@@ -46,6 +47,9 @@ class RowPieceMoveController {
       commit: (id, startUs) =>
           _host.ref.read(editorProvider.notifier).audios.moveAudio(id, startUs),
       minStartUs: AudioEdits.minStartUs,
+      partners: (project, id) => {
+        for (final o in project.lockedTo(id)) o.id: o.startUs,
+      },
     );
     overlayMove = RowMoveFlow(
       locate: (layout, local, x, fingerUs) {
@@ -61,10 +65,16 @@ class RowPieceMoveController {
           startUs: overlay.startUs,
         );
       },
-      rowEdges: (project, id) => [
-        for (final other in project.overlays)
-          if (other.id != id) ...[other.startUs, other.endUs],
-      ],
+      rowEdges: (project, id) {
+        final moving = _overlayPartners(project, id);
+        return [
+          for (final other in project.overlays)
+            if (other.id != id && !moving.containsKey(other.id)) ...[
+              other.startUs,
+              other.endUs,
+            ],
+        ];
+      },
       place: (project, id, startUs) {
         // Never past the point where the video has ended.
         final latest = (project.durationUs - minOverlayDuration).max(
@@ -82,7 +92,24 @@ class RowPieceMoveController {
           .read(editorProvider.notifier)
           .overlays
           .moveOverlay(id, startUs),
+      partners: _overlayPartners,
     );
+  }
+
+  /// A locked overlay moves its audio and the audio's other locked
+  /// overlays (see [LinkedEdits.moveOverlayWithLocked]).
+  static Map<String, TimelineUs> _overlayPartners(Project project, String id) {
+    final content = project.findOverlay(id)?.content;
+    final audioId = content?.lockedToAudio ?? false
+        ? content!.linkedAudioId
+        : null;
+    final index = audioId == null ? -1 : project.indexOfAudio(audioId);
+    if (index < 0) return const {};
+    return {
+      audioId!: project.audios[index].timelineStartUs,
+      for (final o in project.lockedTo(audioId))
+        if (o.id != id) o.id: o.startUs,
+    };
   }
 
   final TimelineGestureHost _host;
@@ -121,6 +148,7 @@ class RowPieceMoveController {
         pieceStartUs: piece.startUs,
         fingerUs: fingerUs,
         fingerX: local.dx,
+        partners: flow.partners(layout.project, piece.id),
       );
     });
     _host.startAutoScroll(() => _scrollRow(flow));

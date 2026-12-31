@@ -7,10 +7,24 @@ import 'edit_commands.dart';
 class AudioCommands extends EditCommands {
   AudioCommands(super.store);
 
-  /// Moves audio [audioId] to start at [startUs] (see
-  /// [ProjectEdits.moveAudio]); it stays selected. One history step.
-  void moveAudio(String audioId, TimelineUs startUs) =>
-      commitKeepingSelection(state.project.moveAudio(audioId, startUs));
+  /// Moves audio [audioId] to start at [startUs], with the overlays locked
+  /// to it (see [LinkedEdits.moveAudioWithLocked]); it stays selected. One
+  /// history step.
+  void moveAudio(String audioId, TimelineUs startUs) => commitKeepingSelection(
+    state.project.moveAudioWithLocked(audioId, startUs),
+  );
+
+  /// Locks the overlays of audio [audioId] to it, or unlocks them (see
+  /// [OverlayContent.lockedToAudio]). One history step.
+  void setLinkedLocked(String audioId, bool locked) {
+    var project = state.project;
+    for (final overlay in project.overlays) {
+      if (overlay.content.linkedAudioId == audioId) {
+        project = project.setLockedToAudio(overlay.id, locked);
+      }
+    }
+    commitKeepingSelection(project);
+  }
 
   /// Places the overlays of audio [audioId] (its lyrics, its captions) over
   /// its span (see [OverlayEdits.syncLinkedOverlays]); it stays selected.

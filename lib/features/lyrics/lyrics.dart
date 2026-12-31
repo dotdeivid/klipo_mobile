@@ -257,5 +257,7 @@ LyricsContent _lyricsOf(LyricsChoice choice) {
     sizeFraction: LyricsContent.sizeFor(style),
     songOffsetUs: audio.startUs.us,
     audioId: audio.id,
+    // New lyrics move with their song until unlocked.
+    lockedToAudio: true,
   );
 }
