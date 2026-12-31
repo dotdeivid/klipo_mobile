@@ -70,6 +70,18 @@ void main() {
       'the native engine wire messages leak out of lib/engine': (i) =>
           !i.from.startsWith('engine/') &&
           i.target.startsWith('engine/generated/'),
+      'speech imports a feature, the editor, home or UI': (i) =>
+          i.from.startsWith('speech/') &&
+          (const [
+                'features/',
+                'editor/',
+                'home/',
+                'settings/',
+              ].any(i.target.startsWith) ||
+              i.target.startsWith('package:material_ui/')),
+      'the speech wire messages leak out of lib/speech': (i) =>
+          !i.from.startsWith('speech/') &&
+          i.target.startsWith('speech/generated/'),
       'the contracts import Flutter UI or the UI contributions': (i) =>
           i.from.startsWith('core/features/contracts/') &&
           (i.target.startsWith('package:flutter/') ||

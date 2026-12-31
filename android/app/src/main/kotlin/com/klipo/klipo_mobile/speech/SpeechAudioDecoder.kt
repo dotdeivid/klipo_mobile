@@ -159,8 +159,7 @@ internal class SpeechAudioDecoder(private val context: Context, private val uri:
                 if (info.size > 0) {
                     val buffer = codec.getOutputBuffer(index)!!
                     buffer.position(info.offset).limit(info.offset + info.size)
-                    val samples = buffer.order(ByteOrder.nativeOrder()).asShortBuffer()
-                    out.addMono(samples, output, info.presentationTimeUs - originUs, range)
+                    out.addMono(pcmOf(buffer, output), output, info.presentationTimeUs - originUs, range)
                 }
                 codec.releaseOutputBuffer(index, false)
                 if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
@@ -210,10 +209,10 @@ private class FloatList {
 
     // 16-bit interleaved frames to mono floats, keeping those whose time ([timeUs] for the first) falls inside
     // [range]. Each lands at the place its time gives, so pieces meet without a gap or an overlap.
-    fun addMono(samples: java.nio.ShortBuffer, format: MediaFormat, timeUs: Long, range: LongRange) {
+    fun addMono(samples: Pcm, format: MediaFormat, timeUs: Long, range: LongRange) {
         val channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
         val rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-        val frames = samples.remaining() / channels
+        val frames = samples.size / channels
         val first = Math.round((timeUs - range.first) * rate / 1e6)
         val lastIndex = ((range.last - range.first) * rate / 1_000_000L)
         for (frame in 0 until frames) {
@@ -222,8 +221,8 @@ private class FloatList {
             if (index > lastIndex) break
             while (size < index) add(0f) // a hole in the stream: silence
             var sum = 0f
-            for (channel in 0 until channels) sum += samples.get(frame * channels + channel)
-            add(sum / (channels * 32768f))
+            for (channel in 0 until channels) sum += samples[frame * channels + channel]
+            add(sum / channels)
         }
     }
 
@@ -233,4 +232,28 @@ private class FloatList {
     }
 
     fun toArray(): FloatArray = data.copyOf(size)
+}
+
+/** Decoded samples in [-1, 1], whatever their encoding. Subclasses, not a lambda: no boxing per sample. */
+internal sealed class Pcm(val size: Int) {
+    abstract operator fun get(index: Int): Float
+
+    class Shorts(private val buffer: java.nio.ShortBuffer) : Pcm(buffer.remaining()) {
+        override fun get(index: Int) = buffer.get(index) / 32768f
+    }
+
+    class Floats(private val buffer: java.nio.FloatBuffer) : Pcm(buffer.remaining()) {
+        override fun get(index: Int) = buffer.get(index)
+    }
+}
+
+/**
+ * The samples of a decoded [buffer]. 16-bit is asked for, but a decoder may still give floats (some FLAC or float
+ * WAV decoders): read as shorts, they would be noise.
+ */
+internal fun pcmOf(buffer: java.nio.ByteBuffer, format: MediaFormat): Pcm {
+    val ordered = buffer.order(ByteOrder.nativeOrder())
+    val float = format.containsKey(MediaFormat.KEY_PCM_ENCODING) &&
+        format.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT
+    return if (float) Pcm.Floats(ordered.asFloatBuffer()) else Pcm.Shorts(ordered.asShortBuffer())
 }
