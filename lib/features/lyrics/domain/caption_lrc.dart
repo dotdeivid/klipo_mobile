@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'lrc_parser.dart';
 
 /// A word heard in a recording, at its times in the file.
@@ -26,7 +28,11 @@ String? captionLrc(
       '${[for (final w in line) '<${lrcTime(w.startUs)}>${w.text.trim()}'].join(' ')}'
       '<${lrcTime(line.last.endUs)}>',
     );
-    if (clear) out.writeln('[${lrcTime(line.last.endUs)}]');
+    // Strictly after the line starts, so it always sorts after it.
+    if (clear) {
+      final clearUs = math.max(line.last.endUs, line.first.startUs + 1000);
+      out.writeln('[${lrcTime(clearUs)}]');
+    }
     line = [];
   }
 

@@ -16,7 +16,8 @@ import '../domain/lyrics_style.dart';
 /// arrive and fill it, with no undo step of their own (undoing the add
 /// removes the captions). When it cannot work (no model and no internet to
 /// download it, nothing heard) the overlay goes away and a short notice
-/// says why.
+/// says why. Captions whose transcription was left behind (the project
+/// closed, the app stopped) are removed when their project shows again.
 ///
 /// Its state is the audios being transcribed now, for the badge.
 class CaptionsController extends Notifier<Set<String>> {
@@ -28,18 +29,43 @@ class CaptionsController extends Notifier<Set<String>> {
     ref.listen(editorProvider.select((s) => s.trim == null), (_, idle) {
       if (idle) _land();
     });
+    ref.listen(
+      editorProvider.select((s) => s.project),
+      (_, project) => _clearAbandoned(project),
+    );
+    Future.microtask(() => _clearAbandoned(ref.read(editorProvider).project));
     return const {};
+  }
+
+  /// Empty captions with no transcription running for their audio.
+  void _clearAbandoned(Project project) {
+    final abandoned = [
+      for (final o in project.overlays)
+        if (o.content case LyricsContent(lrc: '', :final audioId?)
+            when !state.contains(audioId))
+          o.id,
+    ];
+    if (abandoned.isEmpty) return;
+    _change((p) {
+      var result = p;
+      for (final id in abandoned) {
+        result = result.removeOverlay(id);
+      }
+      return result;
+    });
   }
 
   /// Adds captions in [language] (a code such as "es") of what is said in
   /// [audio]. Null once added; otherwise the notice to show.
   Future<String?> add(AudioClip audio, String language) async {
     if (state.contains(audio.id)) return 'Ese audio ya se está transcribiendo.';
+    // Running before its overlay lands, so it is never taken as abandoned.
     final pack = asrPackFor(language);
     final recognizer = ref.read(speechRecognizerProvider);
     if (pack == null || !await recognizer.available()) {
       return 'Este dispositivo no puede transcribir ese idioma.';
     }
+    state = {...state, audio.id};
     final id = ref
         .read(editorProvider.notifier)
         .overlays
@@ -55,8 +81,10 @@ class CaptionsController extends Notifier<Set<String>> {
           startUs: audio.timelineStartUs,
           durationUs: audio.durationUs,
         );
-    if (id == null) return 'Terminá de recortar y probá de nuevo.';
-    state = {...state, audio.id};
+    if (id == null) {
+      state = {...state}..remove(audio.id);
+      return 'Terminá de recortar y probá de nuevo.';
+    }
     try {
       final String? lrc;
       try {
@@ -88,7 +116,10 @@ class CaptionsController extends Notifier<Set<String>> {
         (p) => p.updateOverlay(
           id,
           (o) => switch (o.content) {
-            final LyricsContent c => o.copyWith(content: c.copyWith(lrc: lrc)),
+            // Unless a text was written in meanwhile.
+            final LyricsContent c when c.lrc.isEmpty => o.copyWith(
+              content: c.copyWith(lrc: lrc),
+            ),
             _ => o,
           },
         ),

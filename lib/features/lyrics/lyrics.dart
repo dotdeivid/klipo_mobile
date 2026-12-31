@@ -35,7 +35,11 @@ import 'lyrics_text_sheet.dart';
 final lyricsFeature = KlipoFeature(
   id: 'lyrics',
   // Word times for lyrics that lack them, found in the background.
-  init: (container) async => container.read(lyricsSyncProvider),
+  // Captions a closed project left waiting are cleared when it opens.
+  init: (container) async {
+    container.read(lyricsSyncProvider);
+    container.read(captionsProvider);
+  },
   overlayKinds: [lyricsOverlayKind],
   editorTools: [
     EditorTool(
@@ -267,12 +271,13 @@ Future<void> editSelectedLyrics(BuildContext context, WidgetRef ref) async {
       .overlays
       .updateOverlay(
         overlay.id,
-        // Onto the overlay as it is now: word times may have landed while the
-        // sheet was open (a new text drops them).
+        // Onto the overlay as it is now: word times or captions may have
+        // landed while the sheet was open (a new text replaces them; the
+        // same text keeps them).
         (o) => switch (o.content) {
           final LyricsContent now => o.copyWith(
             content: now.copyWith(
-              lrc: edited.lrc,
+              lrc: edited.lrc == content.lrc ? now.lrc : edited.lrc,
               style: edited.style,
               font: edited.font,
               weight: edited.weight,

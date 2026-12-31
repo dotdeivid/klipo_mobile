@@ -24,5 +24,14 @@ void main() {
     );
     expect([for (final w in lines[1].words) w.startUs], [2800000, 3200000]);
     expect(captionLrc(const [(text: ' ', startUs: 0, endUs: 1)]), isNull);
+
+    // A last word with no length still clears after its line.
+    final instant = LrcParser.parse(
+      captionLrc(const [(text: 'ya', startUs: 2000000, endUs: 2000000)])!,
+    );
+    expect(
+      [for (final l in instant) (l.startUs, l.text)],
+      [(2000000, 'ya'), (2001000, '')],
+    );
   });
 }

@@ -63,6 +63,44 @@ void main() {
     container.read(editorProvider.notifier).undo();
     expect(container.read(editorProvider).project.overlays, isEmpty);
 
+    // A text written while it works stays.
+    final slow = Completer<void>();
+    final typed = start(FakeRecognizer(words: _said, gate: slow));
+    final pending = typed.read(captionsProvider.notifier).add(voice, 'es');
+    await Future<void>.delayed(Duration.zero);
+    final placeholder = typed.read(editorProvider).project.overlays.single;
+    typed
+        .read(editorProvider.notifier)
+        .overlays
+        .updateOverlay(
+          placeholder.id,
+          (o) => o.copyWith(
+            content: (o.content as LyricsContent).copyWith(
+              lrc: '[00:00.00]Mi texto',
+            ),
+          ),
+        );
+    slow.complete();
+    expect(await pending, isNull);
+    expect(
+      (typed.read(editorProvider).project.overlays.single.content
+              as LyricsContent)
+          .lrc,
+      '[00:00.00]Mi texto',
+    );
+
+    // Empty captions left by a closed project go away when it opens.
+    final reopened = start(FakeRecognizer());
+    reopened.read(captionsProvider);
+    reopened
+        .read(editorProvider.notifier)
+        .open(
+          Project([fakeClip()])
+              .copyWith(audios: [voice], overlays: [placeholder]),
+        );
+    await Future<void>.delayed(Duration.zero);
+    expect(reopened.read(editorProvider).project.overlays, isEmpty);
+
     // Without the model and no internet, or nothing said: a notice, and
     // nothing stays.
     final cases = <String, (FakeRecognizer, bool, String)>{
