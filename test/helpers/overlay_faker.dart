@@ -42,3 +42,31 @@ class FakeSyncedContent extends OverlayContent {
   @override
   int get hashCode => songOffsetUs.hashCode;
 }
+
+/// Content that belongs to audio [audioId] (like lyrics), locked to it or
+/// not.
+class FakeLinkedContent extends OverlayContent {
+  const FakeLinkedContent(this.audioId, {this.locked = false});
+
+  final String audioId;
+  final bool locked;
+
+  @override
+  String? get linkedAudioId => audioId;
+
+  @override
+  bool get lockedToAudio => locked;
+
+  @override
+  FakeLinkedContent withLockedToAudio(bool locked) =>
+      FakeLinkedContent(audioId, locked: locked);
+
+  @override
+  bool operator ==(Object other) =>
+      other is FakeLinkedContent &&
+      other.audioId == audioId &&
+      other.locked == locked;
+
+  @override
+  int get hashCode => Object.hash(audioId, locked);
+}

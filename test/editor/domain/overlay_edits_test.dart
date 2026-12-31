@@ -128,6 +128,55 @@ void main() {
     );
   });
 
+  test('the overlays of an audio go back over its span', () {
+    // A 10 s video; audio 'm' plays 2 s -> 8 s, audio 'v' 5 s -> 15 s.
+    final project = Project([fakeClip()]).copyWith(
+      audios: [
+        fakeAudio(id: 'm', sourceDurationUs: 6000000, timelineStartUs: 2000000),
+        fakeAudio(id: 'v', timelineStartUs: 5000000),
+      ],
+      overlays: [
+        fakeOverlay(id: 'lyr', content: const FakeLinkedContent('m')),
+        fakeOverlay(id: 'cap', content: const FakeLinkedContent('v')),
+        fakeOverlay(id: 'txt'),
+      ],
+    );
+    List<(String, int, int)> ranges(Project p) => [
+      for (final o in p.overlays) (o.id, o.startUs.us, o.durationUs.us),
+    ];
+
+    final cases = <String, (String, List<(String, int, int)>)>{
+      'only its own overlays move': (
+        'm',
+        [
+          ('lyr', 2000000, 6000000),
+          ('cap', 1000000, 3000000),
+          ('txt', 1000000, 3000000),
+        ],
+      ),
+      'past the video end they keep the audio length': (
+        'v',
+        [
+          ('lyr', 1000000, 3000000),
+          ('cap', 5000000, 10000000),
+          ('txt', 1000000, 3000000),
+        ],
+      ),
+    };
+    for (final MapEntry(key: name, value: (audioId, expected))
+        in cases.entries) {
+      expect(
+        ranges(project.syncLinkedOverlays(audioId)),
+        expected,
+        reason: name,
+      );
+    }
+    // Already in place, or an unknown audio: nothing changes.
+    final synced = project.syncLinkedOverlays('m');
+    expect(identical(synced.syncLinkedOverlays('m'), synced), isTrue);
+    expect(identical(project.syncLinkedOverlays('x'), project), isTrue);
+  });
+
   test('overlay motion follows split, trim and duplicate', () {
     // 'a' lasts [1 s, 4 s) with a 1 s entry and a 1.5 s exit.
     const entry = MotionEdge(OverlayMotionKind.slide, 1000000);

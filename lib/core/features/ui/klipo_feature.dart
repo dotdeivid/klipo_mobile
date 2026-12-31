@@ -30,6 +30,7 @@ class EditorToolContext {
     this.selectedId,
     this.clip,
     this.overlay,
+    this.linkedOverlays = const [],
   });
 
   final EditorContext kind;
@@ -45,6 +46,10 @@ class EditorToolContext {
   /// The selected video clip or audio, if any.
   final Clip? clip;
   final model.Overlay? overlay;
+
+  /// With an audio selected, the overlays that belong to it (its lyrics,
+  /// its captions: see `OverlayContent.linkedAudioId`).
+  final List<model.Overlay> linkedOverlays;
 }
 
 /// A button of the editor toolbar. The toolbar shows, for the current

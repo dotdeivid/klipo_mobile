@@ -5,6 +5,7 @@ import '../../../core/features/ui/feature_registry.dart';
 import '../../../core/features/ui/klipo_feature.dart';
 import '../../application/editor_controller.dart';
 import '../../application/reorder_controller.dart';
+import '../../domain/overlay.dart' as model;
 import '../../domain/project_edits.dart';
 import 'editor_panel.dart';
 
@@ -34,6 +35,10 @@ class EditToolbar extends ConsumerWidget {
 
     final overlay = ref.watch(editorProvider.select((s) => s.selectedOverlay));
     final audio = ref.watch(editorProvider.select((s) => s.audioSelected));
+    // Only while an audio is selected: the list changes with any overlay edit.
+    final overlays = ref.watch(
+      editorProvider.select((s) => audio ? s.project.overlays : null),
+    );
     final selection = EditorToolContext(
       kind: overlay != null
           ? ref
@@ -52,6 +57,10 @@ class EditToolbar extends ConsumerWidget {
       selectedId: selected,
       clip: selectedClip,
       overlay: overlay,
+      linkedOverlays: [
+        for (final o in overlays ?? const <model.Overlay>[])
+          if (selected != null && o.content.linkedAudioId == selected) o,
+      ],
     );
     final tools = [
       for (final tool in ref.watch(featureRegistryProvider).toolsFor(selection))

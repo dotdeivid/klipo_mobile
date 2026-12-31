@@ -23,6 +23,30 @@ extension OverlayEdits on Project {
     return index < 0 ? null : overlays[index];
   }
 
+  /// The overlays that belong to audio [audioId] (see
+  /// [OverlayContent.linkedAudioId]) placed over its span on the timeline:
+  /// same start and length, as when they were added (what passes the video's
+  /// end is not exported). A part before the timeline's start is left out.
+  Project syncLinkedOverlays(String audioId) {
+    final audio = audios.where((a) => a.id == audioId).firstOrNull;
+    if (audio == null) return this;
+    final startUs = audio.timelineStartUs.max(TimelineUs.zero);
+    final durationUs = audio.timelineStartUs + audio.durationUs - startUs;
+    if (durationUs <= TimelineUs.zero) return this;
+    var result = this;
+    for (final overlay in overlays) {
+      if (overlay.content.linkedAudioId != audioId) continue;
+      if (overlay.startUs == startUs && overlay.durationUs == durationUs) {
+        continue;
+      }
+      result = result.updateOverlay(
+        overlay.id,
+        (o) => o.copyWith(startUs: startUs, durationUs: durationUs),
+      );
+    }
+    return result;
+  }
+
   /// Adds an overlay at [startUs] (clamped to 0), on top of the others. It
   /// lasts [durationUs] or, by default, [defaultOverlayDuration], even
   /// near or past the video's end.
