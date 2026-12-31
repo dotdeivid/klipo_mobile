@@ -8,99 +8,103 @@ import '../../../editor/application/thumbnail_loader.dart';
 import '../../../projects/application/projects_controller.dart';
 import '../../../projects/domain/saved_project.dart';
 
-/// Saved projects, newest first. Tapping one opens it; a long press offers
-/// to delete it. Shows nothing while there are none.
-class ProjectsRow extends ConsumerWidget {
+/// Saved projects, newest first. Tapping one opens it; a long press starts
+/// selecting: then taps pick projects to delete together. Shows nothing
+/// while there are none.
+class ProjectsRow extends ConsumerStatefulWidget {
   const ProjectsRow({super.key, required this.onOpen});
 
   final void Function(SavedProject saved) onOpen;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final projects = ref.watch(projectsProvider).value ?? const [];
-    if (projects.isEmpty) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Text(
-            'Proyectos',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-        ),
-        const SizedBox(height: 12),
-        SizedBox(
-          height: _ProjectCard.height,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            itemCount: projects.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 16),
-            itemBuilder: (context, index) => _ProjectCard(
-              key: ValueKey(projects[index].id),
-              saved: projects[index],
-              onOpen: onOpen,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+  ConsumerState<ProjectsRow> createState() => _ProjectsRowState();
 }
 
-class _ProjectCard extends ConsumerWidget {
-  const _ProjectCard({super.key, required this.saved, required this.onOpen});
+class _ProjectsRowState extends ConsumerState<ProjectsRow> {
+  /// Ids of the projects picked; empty when not selecting.
+  Set<String> _selected = const {};
 
-  static const _coverHeight = 140.0;
-  static const height = _coverHeight + 52;
+  bool get _selecting => _selected.isNotEmpty;
 
-  final SavedProject saved;
-  final void Function(SavedProject saved) onOpen;
+  void _toggle(String id) => setState(() {
+    _selected = _selected.contains(id)
+        ? ({..._selected}..remove(id))
+        : {..._selected, id};
+  });
+
+  void _clear() => setState(() => _selected = const {});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final project = saved.project;
-    final aspect = project.canvasAspectRatio.clamp(0.5, 2.0);
-    final textTheme = Theme.of(context).textTheme;
-    return SizedBox(
-      width: _coverHeight * aspect,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: () => onOpen(saved),
-        onLongPress: () => _confirmDelete(context, ref),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: SizedBox(
-                height: _coverHeight,
-                width: double.infinity,
-                child: ColoredBox(
-                  color: Colors.black,
-                  child: _Cover(saved: saved),
-                ),
-              ),
+  Widget build(BuildContext context) {
+    final projects = ref.watch(projectsProvider).value ?? const [];
+    if (projects.isEmpty) return const SizedBox.shrink();
+    // Projects deleted elsewhere drop out of the selection.
+    final ids = {for (final saved in projects) saved.id};
+    final selected = _selected.intersection(ids);
+    return PopScope(
+      // Back leaves the selection first.
+      canPop: !_selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _clear();
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: SizedBox(
+              height: 40,
+              child: selected.isEmpty
+                  ? Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Proyectos',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    )
+                  : _SelectionBar(
+                      count: selected.length,
+                      onCancel: _clear,
+                      onDelete: () => _confirmDelete(selected),
+                    ),
             ),
-            const SizedBox(height: 6),
-            Text(
-              formatTimecode(project.durationUs.us),
-              style: textTheme.labelLarge,
+          ),
+          const SizedBox(height: 4),
+          SizedBox(
+            height: _ProjectCard.height,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              itemCount: projects.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 16),
+              itemBuilder: (context, index) {
+                final saved = projects[index];
+                return _ProjectCard(
+                  key: ValueKey(saved.id),
+                  saved: saved,
+                  selected: selected.contains(saved.id),
+                  onTap: _selecting
+                      ? () => _toggle(saved.id)
+                      : () => widget.onOpen(saved),
+                  onLongPress: () => _toggle(saved.id),
+                );
+              },
             ),
-            Text(_shortDate(saved.updatedAt), style: textTheme.bodySmall),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
-  Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
+  Future<void> _confirmDelete(Set<String> ids) async {
+    final one = ids.length == 1;
     final delete = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('¿Eliminar el proyecto?'),
+        title: Text(
+          one ? '¿Eliminar el proyecto?' : '¿Eliminar ${ids.length} proyectos?',
+        ),
         content: const Text('Los videos originales no se borran.'),
         actions: [
           TextButton(
@@ -114,9 +118,129 @@ class _ProjectCard extends ConsumerWidget {
         ],
       ),
     );
-    if (delete == true) {
-      await ref.read(projectsProvider.notifier).delete(saved.id);
-    }
+    if (delete != true || !mounted) return;
+    _clear();
+    await ref.read(projectsProvider.notifier).delete(ids);
+  }
+}
+
+/// How many projects are picked, with the way out and the delete action.
+class _SelectionBar extends StatelessWidget {
+  const _SelectionBar({
+    required this.count,
+    required this.onCancel,
+    required this.onDelete,
+  });
+
+  final int count;
+  final VoidCallback onCancel;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        IconButton(
+          onPressed: onCancel,
+          tooltip: 'Cancelar',
+          icon: const Icon(Icons.close),
+        ),
+        const SizedBox(width: 4),
+        Text(
+          count == 1 ? '1 seleccionado' : '$count seleccionados',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const Spacer(),
+        FilledButton.tonalIcon(
+          onPressed: onDelete,
+          icon: const Icon(Icons.delete_outline),
+          label: const Text('Eliminar'),
+        ),
+      ],
+    );
+  }
+}
+
+class _ProjectCard extends ConsumerWidget {
+  const _ProjectCard({
+    super.key,
+    required this.saved,
+    required this.selected,
+    required this.onTap,
+    required this.onLongPress,
+  });
+
+  static const _coverHeight = 140.0;
+  static const height = _coverHeight + 52;
+
+  final SavedProject saved;
+  final bool selected;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final project = saved.project;
+    final aspect = project.canvasAspectRatio.clamp(0.5, 2.0);
+    final theme = Theme.of(context);
+    final textTheme = theme.textTheme;
+    return SizedBox(
+      width: _coverHeight * aspect,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: SizedBox(
+                height: _coverHeight,
+                width: double.infinity,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ColoredBox(
+                      color: Colors.black,
+                      child: _Cover(saved: saved),
+                    ),
+                    if (selected) ...[
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.primary.withValues(
+                            alpha: 0.25,
+                          ),
+                          border: Border.all(
+                            color: theme.colorScheme.primary,
+                            width: 3,
+                          ),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      Positioned(
+                        top: 8,
+                        right: 8,
+                        child: Icon(
+                          Icons.check_circle,
+                          color: theme.colorScheme.primary,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              formatTimecode(project.durationUs.us),
+              style: textTheme.labelLarge,
+            ),
+            Text(_shortDate(saved.updatedAt), style: textTheme.bodySmall),
+          ],
+        ),
+      ),
+    );
   }
 }
 
