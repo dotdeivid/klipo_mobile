@@ -29,6 +29,14 @@ class RowMoveGesture {
   TimelineUs fromUs = TimelineUs.zero;
   Map<String, TimelineUs> partners = const {};
 
+  /// False on the first frame, when the piece still has its own length, so
+  /// it then shrinks into a square under the finger, like a reordered clip.
+  bool settled = false;
+
+  /// While it shrinks (just [settled]) its moves are animated; after that it
+  /// follows the finger at once.
+  bool shrinking = false;
+
   bool get active => pieceId != null;
 
   /// Where piece [id] is drawn while it moves with the held one: shifted as
@@ -66,6 +74,8 @@ class RowMoveGesture {
     landingUs = pieceStartUs;
     landingDurationUs = durationUs;
     snappedToUs = null;
+    settled = false;
+    shrinking = false;
   }
 
   /// Timeline start of a piece of [durationUs] held at [grabUs] with the

@@ -305,6 +305,9 @@ class _TimelineViewState extends ConsumerState<TimelineView>
             selectedId: selectedId,
             moving: _gestures.overlay,
             followerStartUs: _gestures.followerStartUs,
+            hiddenIds: _reorder.active
+                ? ClipReorderLayer.followerIds(layout)
+                : const {},
           ),
         ),
         Positioned.fill(
