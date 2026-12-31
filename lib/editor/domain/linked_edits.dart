@@ -22,6 +22,17 @@ extension LinkedEdits on Project {
     final index = indexOfAudio(audioId);
     if (index < 0) return this;
     final audio = audios[index];
+    final parts = lockedTo(audioId).isEmpty
+        ? const <AudioClip>[]
+        : audioParts(audios, audioId);
+    // No further back than every part can go, so they all move the same.
+    for (final part in parts) {
+      final lowestUs =
+          audio.timelineStartUs +
+          AudioEdits.minStartUs(part.durationUs) -
+          part.timelineStartUs;
+      startUs = startUs.max(lowestUs);
+    }
     var moved = moveAudio(audioId, startUs);
     if (identical(moved, this)) return this;
     // The part cut before 0 still moved: what plays at each time stays.
@@ -31,22 +42,26 @@ extension LinkedEdits on Project {
         landed.timelineStartUs -
         audio.timelineStartUs -
         (-asked).max(TimelineUs.zero);
-    if (lockedTo(audioId).isNotEmpty) {
+    if (parts.isNotEmpty) {
       // The rest of the song, from the end it moves towards, so the parts
       // never push each other.
-      final parts = [
-        for (final part in audioParts(audios, audioId))
+      final others = [
+        for (final part in parts)
           if (part.id != audioId) part,
       ]..sort((a, b) => (a.timelineStartUs - b.timelineStartUs).us.sign);
-      for (final part in deltaUs.isNegative ? parts : parts.reversed) {
+      for (final part in deltaUs.isNegative ? others : others.reversed) {
         moved = moved.moveAudio(part.id, part.timelineStartUs + deltaUs);
       }
     }
-    return moved.followLocked(this, deltasUs: {audioId: deltaUs});
+    // Every part moved the same, even one cut before 0.
+    return moved.followLocked(
+      this,
+      deltasUs: {audioId: deltaUs, for (final part in parts) part.id: deltaUs},
+    );
   }
 
   /// After an edit from [before]: each overlay locked to an audio the edit
-  /// moved without trimming it (its source start stays; a push by another
+  /// moved without trimming it (of a split song, the part it starts over) (its source start stays; a push by another
   /// audio, a move) shifts as much as that audio, unless the edit already
   /// placed the overlay itself. [deltasUs] overrides the shift of an audio
   /// (one cut before 0 by a move). What would land before 0 is cut, what it
@@ -62,12 +77,24 @@ extension LinkedEdits on Project {
           : null;
       final was = before.findOverlay(overlay.id);
       if (linked == null || was == null || overlay != was) continue;
-      final from = before.indexOfAudio(linked);
-      final to = indexOfAudio(linked);
-      if (from < 0 || to < 0) continue;
-      final (a, b) = (before.audios[from], audios[to]);
+      // The part of the song it starts over follows; the audio it was added
+      // on otherwise.
+      final parts = audioParts(before.audios, linked);
+      if (parts.isEmpty) continue;
+      final a =
+          parts
+              .where(
+                (p) =>
+                    overlay.startUs >= p.timelineStartUs &&
+                    overlay.startUs < p.timelineStartUs + p.durationUs,
+              )
+              .firstOrNull ??
+          parts.first;
+      final to = indexOfAudio(a.id);
+      if (to < 0) continue;
+      final b = audios[to];
       final deltaUs =
-          deltasUs[linked] ??
+          deltasUs[a.id] ??
           (a.startUs == b.startUs
               ? b.timelineStartUs - a.timelineStartUs
               : TimelineUs.zero);

@@ -59,6 +59,10 @@ class EditToolbar extends ConsumerWidget {
       linkedOverlays: project == null || selected == null
           ? const []
           : project.linkedTo(selected).toList(),
+      linkedInSync:
+          project == null ||
+          selected == null ||
+          identical(project.syncLinkedOverlays(selected), project),
     );
     final tools = [
       for (final tool in ref.watch(featureRegistryProvider).toolsFor(selection))

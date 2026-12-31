@@ -137,6 +137,7 @@ class OverlayRowsTrack extends StatelessWidget {
         overlay: span.overlay,
         selected: held || id == selectedId,
         cutFromPx: cutFromPx < span.widthPx ? cutFromPx : null,
+        cutBeforePx: leftPx < 0 ? math.min(-leftPx, span.widthPx) : null,
       ),
     );
   }

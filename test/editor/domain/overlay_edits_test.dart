@@ -209,6 +209,15 @@ void main() {
       const OverlayMotion(entry: MotionEdge(OverlayMotionKind.slide, 11000000)),
     );
     expect(identical(synced.syncLinkedOverlays('m'), synced), isTrue);
+    // Lyrics split in two move as a run: the cut stays, the last piece
+    // ends with the song.
+    final halves = project
+        .splitOverlayAt('lyr', const TimelineUs(6000000), newId: () => 'lyr2')
+        .syncLinkedOverlays('m');
+    expect(ranges(halves).where((r) => r.$1.startsWith('lyr')).toSet(), {
+      ('lyr', 2000000, 5000000),
+      ('lyr2', 7000000, 6000000),
+    });
     expect(identical(project.syncLinkedOverlays('x'), project), isTrue);
   });
 

@@ -48,6 +48,7 @@ final builtinEditorFeature = KlipoFeature(
       // The audio's lyrics (or captions) back over it after moving either.
       placements: const {EditorContext.audio: 36},
       visible: (c) => c.linkedOverlays.isNotEmpty,
+      enabled: (c) => c.idle && !c.linkedInSync,
       onPressed: (context, ref, tool) {
         if (tool.selectedId case final id?) {
           ref.read(editorProvider.notifier).audios.syncLinked(id);

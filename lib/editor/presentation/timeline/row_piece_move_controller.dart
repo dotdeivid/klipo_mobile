@@ -35,7 +35,8 @@ class RowPieceMoveController {
           ],
       ],
       place: (project, id, startUs) {
-        final landed = project.moveAudio(id, startUs);
+        // With its locked overlays and split parts, where they all can go.
+        final landed = project.moveAudioWithLocked(id, startUs);
         final landing = landed.audios.where((a) => a.id == id).firstOrNull;
         final whole = project.audios.firstWhere((a) => a.id == id);
         return (
@@ -80,10 +81,12 @@ class RowPieceMoveController {
         );
         final start = startUs.min(latest);
         final overlay = project.overlays.firstWhere((o) => o.id == id);
+        // Locked, it lands where its audio can go (another audio in the way).
+        final landed = project.moveOverlayWithLocked(id, start).findOverlay(id);
         return (
           startUs: start,
-          landingUs: start,
-          landingDurationUs: overlay.durationUs,
+          landingUs: landed?.startUs ?? start,
+          landingDurationUs: landed?.durationUs ?? overlay.durationUs,
         );
       },
       commit: (id, startUs) => _host.ref
