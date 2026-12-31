@@ -46,6 +46,16 @@ class _VolumeSheetState extends ConsumerState<_VolumeSheet>
     ref.read(editorProvider).project.setVolume(widget.clipId, volume),
   );
 
+  /// Commits the volume through the group that owns [clip].
+  void _setVolume(Clip clip, double volume) {
+    final editor = ref.read(editorProvider.notifier);
+    if (clip is AudioClip) {
+      editor.audios.setVolume(clip.id, volume);
+    } else {
+      editor.clips.setVolume(clip.id, volume);
+    }
+  }
+
   @override
   void restore() => _playback.restorePreview();
 
@@ -75,12 +85,7 @@ class _VolumeSheetState extends ConsumerState<_VolumeSheet>
                 label: '$percent %',
                 // Heard while dragging; committed when released.
                 onChanged: update,
-                onChangeEnd: (value) => commit(
-                  () => ref
-                      .read(editorProvider.notifier)
-                      .clips
-                      .setVolume(widget.clipId, value),
-                ),
+                onChangeEnd: (value) => commit(() => _setVolume(clip, value)),
               ),
             ),
             const Icon(Icons.volume_up),
@@ -89,10 +94,7 @@ class _VolumeSheetState extends ConsumerState<_VolumeSheet>
         Align(
           alignment: Alignment.centerRight,
           child: TextButton(
-            onPressed: () => ref
-                .read(editorProvider.notifier)
-                .clips
-                .setVolume(widget.clipId, 1),
+            onPressed: () => _setVolume(clip, 1),
             child: const Text('Restablecer'),
           ),
         ),

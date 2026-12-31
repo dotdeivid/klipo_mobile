@@ -111,10 +111,12 @@ class ClipCommands extends EditCommands {
     );
   }
 
-  /// Sets the volume of clip or audio [clipId]; 0 silences it. One history
-  /// step.
-  void setVolume(String clipId, double volume) =>
-      commitKeepingSelection(state.project.setVolume(clipId, volume));
+  /// Sets the volume of clip [clipId]; 0 silences it. One history step.
+  /// Audios go through [AudioCommands.setVolume].
+  void setVolume(String clipId, double volume) {
+    if (state.project.indexOfClip(clipId) < 0) return;
+    commitKeepingSelection(state.project.setVolume(clipId, volume));
+  }
 
   /// Sets the color filter of video clip [clipId], or of every video clip
   /// when null; a null [filter] removes it. One history step.
@@ -137,15 +139,14 @@ class ClipCommands extends EditCommands {
   void setTransition(String clipId, ClipTransition? transition) =>
       commitKeepingSelection(state.project.setTransition(clipId, transition));
 
-  /// Sets the fades of a clip or audio (see [ProjectEdits.setFades]).
-  void setFades(String clipId, {int? fadeInUs, int? fadeOutUs}) =>
-      commitKeepingSelection(
-        state.project.setFades(
-          clipId,
-          fadeInUs: fadeInUs,
-          fadeOutUs: fadeOutUs,
-        ),
-      );
+  /// Sets the fades of clip [clipId] (see [ProjectEdits.setFades]). Audios go
+  /// through [AudioCommands.setFades].
+  void setFades(String clipId, {int? fadeInUs, int? fadeOutUs}) {
+    if (state.project.indexOfClip(clipId) < 0) return;
+    commitKeepingSelection(
+      state.project.setFades(clipId, fadeInUs: fadeInUs, fadeOutUs: fadeOutUs),
+    );
+  }
 
   /// Sets the zoom at the ends of clip [clipId] (see [ProjectEdits.setZoom]).
   void setZoom(
@@ -168,6 +169,7 @@ class ClipCommands extends EditCommands {
   /// start when [atStart]. One history step.
   void clearEdgeEffects(String clipId, {required bool atStart}) {
     final project = state.project;
+    if (project.indexOfClip(clipId) < 0) return;
     commitKeepingSelection(
       atStart
           ? project
