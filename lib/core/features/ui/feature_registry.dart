@@ -89,6 +89,11 @@ class FeatureRegistry {
   /// (the first registered wins).
   late final TextCreator? textCreator = _all((f) => f.textCreators).firstOrNull;
 
+  /// What adds captions of an audio, if a feature provides it (the first
+  /// registered wins).
+  late final CaptionCreator? captionCreator = _all((f) => f.captionCreators)
+      .firstOrNull;
+
   /// Layers over the preview; one per id, the first registered wins.
   late final List<PreviewLayer> previewLayers = () {
     final seen = <String>{};

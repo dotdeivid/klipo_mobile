@@ -3,22 +3,42 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/features/ui/feature_registry.dart';
 import '../../editor/application/editor_controller.dart';
 import '../../editor/application/playback_controller.dart';
 import '../../editor/domain/media_time.dart';
 import '../../editor/presentation/widgets/editor_panel.dart';
 import '../../editor/presentation/widgets/sheet_scaffold.dart';
+import '../../settings/application/settings_store_provider.dart';
 import 'voiceover_ports.dart';
 import 'voiceover_session.dart';
 
+/// Where the switch "Agregar subtítulos" is remembered.
+const _captionsKey = 'voiceoverCaptions';
+
+/// What a recording left: the audio added, and whether to caption it.
+typedef _Recorded = ({String audioId, bool captions});
+
 /// Opens the recording panel over the editor (the preview stays visible).
+/// With "Agregar subtítulos" on, the recording gets its captions once added
+/// (when a feature provides them).
 Future<void> showVoiceoverPanel(BuildContext context, WidgetRef ref) async {
   await ref.read(playbackProvider.notifier).pause();
   if (!context.mounted) return;
-  await showEditorPanel<void>(
+  final recorded = await showEditorPanel<_Recorded>(
     context,
     builder: (context) => const _VoiceoverPanel(),
   );
+  final creator = ref.read(featureRegistryProvider).captionCreator;
+  if (recorded == null || !recorded.captions || creator == null) return;
+  // Where it landed: an audio in the way moves it.
+  final audio = ref
+      .read(editorProvider)
+      .project
+      .audios
+      .where((a) => a.id == recorded.audioId)
+      .firstOrNull;
+  if (audio != null && context.mounted) await creator.add(context, ref, audio);
 }
 
 /// The editor's preview as the [VoiceoverSession] sees it.
@@ -90,6 +110,10 @@ class _VoiceoverPanel extends ConsumerStatefulWidget {
 class _VoiceoverPanelState extends ConsumerState<_VoiceoverPanel> {
   late final EditorVoiceoverPlayback _playback;
   late final VoiceoverSession _session;
+  String? _recordedId;
+
+  /// "Agregar subtítulos", as last left; null without captions to add.
+  bool? _captions;
 
   @override
   void initState() {
@@ -102,15 +126,32 @@ class _VoiceoverPanelState extends ConsumerState<_VoiceoverPanel> {
       playback: _playback,
       audioNames: () =>
           ref.read(editorProvider).project.audios.map((a) => a.name),
-      onRecorded: (clip, startUs) =>
-          ref.read(editorProvider.notifier).audios.addAudioAt(clip, startUs),
+      onRecorded: (clip, startUs) {
+        _recordedId = clip.id;
+        ref.read(editorProvider.notifier).audios.addAudioAt(clip, startUs);
+      },
     )..addListener(_onChanged);
+    if (ref.read(featureRegistryProvider).captionCreator != null) {
+      unawaited(
+        ref.read(settingsStoreProvider).readFlag(_captionsKey).then((on) {
+          if (mounted) setState(() => _captions = on);
+        }),
+      );
+    }
   }
 
   void _onChanged() {
     if (_session.value.phase == VoiceoverPhase.done && mounted) {
-      Navigator.of(context).maybePop();
+      final id = _recordedId;
+      Navigator.of(context).maybePop<_Recorded>(
+        id == null ? null : (audioId: id, captions: _captions ?? false),
+      );
     }
+  }
+
+  void _setCaptions(bool on) {
+    setState(() => _captions = on);
+    unawaited(ref.read(settingsStoreProvider).writeFlag(_captionsKey, on));
   }
 
   @override
@@ -138,6 +179,8 @@ class _VoiceoverPanelState extends ConsumerState<_VoiceoverPanel> {
                 await _session.cancel();
               },
               onOpenSettings: _session.openSettings,
+              captions: _captions,
+              onCaptions: _setCaptions,
             ),
           ),
         ),
@@ -154,6 +197,8 @@ class _Body extends StatelessWidget {
     required this.onStop,
     required this.onCancel,
     required this.onOpenSettings,
+    required this.captions,
+    required this.onCaptions,
   });
 
   final VoiceoverState state;
@@ -162,6 +207,8 @@ class _Body extends StatelessWidget {
   final VoidCallback onStop;
   final VoidCallback onCancel;
   final VoidCallback onOpenSettings;
+  final bool? captions;
+  final ValueChanged<bool> onCaptions;
 
   @override
   Widget build(BuildContext context) {
@@ -215,6 +262,14 @@ class _Body extends StatelessWidget {
             'Usá auriculares para evitar el eco.',
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall,
+          ),
+        if (captions != null && state.phase == VoiceoverPhase.idle)
+          SwitchListTile(
+            value: captions!,
+            onChanged: onCaptions,
+            secondary: const Icon(Icons.closed_caption_outlined),
+            title: const Text('Agregar subtítulos'),
+            subtitle: const Text('Al terminar, transcribí lo que dijiste'),
           ),
         if (recording)
           FilledButton.icon(

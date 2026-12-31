@@ -289,6 +289,20 @@ class TextCreator {
   add;
 }
 
+/// Adds automatic captions of what is said in an audio already on the
+/// timeline (asking what it needs, such as the language).
+class CaptionCreator {
+  const CaptionCreator({required this.id, required this.add});
+
+  final String id;
+  final Future<void> Function(
+    BuildContext context,
+    WidgetRef ref,
+    AudioClip audio,
+  )
+  add;
+}
+
 /// An optional piece of the app. It plugs into the core only through its
 /// contributions, so leaving it out of the list in main.dart removes it
 /// completely.
@@ -306,6 +320,7 @@ class KlipoFeature {
     this.mediaPickers = const [],
     this.audioSources = const [],
     this.textCreators = const [],
+    this.captionCreators = const [],
     this.overlayKinds = const [],
     this.init,
   });
@@ -323,6 +338,7 @@ class KlipoFeature {
   final List<MediaPickerOverride> mediaPickers;
   final List<AudioSourceOption> audioSources;
   final List<TextCreator> textCreators;
+  final List<CaptionCreator> captionCreators;
 
   /// Kinds of overlay content this feature adds.
   final List<OverlayKind> overlayKinds;

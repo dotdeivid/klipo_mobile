@@ -41,6 +41,7 @@ final lyricsFeature = KlipoFeature(
     container.read(captionsProvider);
   },
   overlayKinds: [lyricsOverlayKind],
+  captionCreators: [CaptionCreator(id: 'captions', add: _addCaptions)],
   editorTools: [
     EditorTool(
       id: 'animation',
