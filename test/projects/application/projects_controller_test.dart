@@ -38,8 +38,14 @@ class _FakeRepository implements ProjectRepository {
       ..add(saved);
   }
 
+  /// When set, deleting files waits for it.
+  Completer<void>? deleteGate;
+
   @override
-  Future<void> delete(String id) async => stored.removeWhere((s) => s.id == id);
+  Future<void> delete(String id) async {
+    await deleteGate?.future;
+    stored.removeWhere((s) => s.id == id);
+  }
 
   @override
   Future<Set<String>?> sourceUris() async => {
@@ -121,7 +127,13 @@ void main() {
         'other',
       ], reason: 'a saved project moves to the top');
 
-      await notifier.delete({'new', 'other'});
+      repository.deleteGate = Completer();
+      final deleting = notifier.delete({'new', 'other'});
+      await pumpEventQueue();
+      expect(ids(), ['old'], reason: 'they leave the list before the files');
+      expect(repository.stored, hasLength(3));
+      repository.deleteGate!.complete();
+      await deleting;
       expect(ids(), ['old'], reason: 'several are deleted at once');
       expect(repository.stored.map((s) => s.id), ['old']);
     },
