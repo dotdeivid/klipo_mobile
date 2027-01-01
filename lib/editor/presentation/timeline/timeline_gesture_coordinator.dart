@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -98,7 +99,11 @@ class TimelineGestureCoordinator {
       final clipId = _lockedClipOf(
         _rowMoves.pieceAt(_rowMoves.overlayMove, local),
       );
-      if (clipId != null && _reorder.beginClip(clipId, local.dx)) return;
+      if (clipId != null) {
+        // With one clip there is nothing to reorder; they do not move alone.
+        _reorder.beginClip(clipId, local.dx);
+        return;
+      }
       _rowMoves.begin(_rowMoves.overlayMove, local);
       return;
     }
@@ -124,7 +129,9 @@ class TimelineGestureCoordinator {
     if (_trim.updateFromLongPress(dx)) return;
     final flow = _rowMoves.activeFlow;
     if (flow != null) {
-      flow.gesture.fingerX = dx;
+      final gesture = flow.gesture;
+      if ((dx - gesture.fingerX).abs() > kTouchSlop) gesture.moved = true;
+      if (gesture.moved) gesture.fingerX = dx;
       _rowMoves.update(flow);
       return;
     }

@@ -129,7 +129,7 @@ class ClipReorderLayer extends StatelessWidget {
         held.id,
         left: reorder.fingerX - TimelineMetrics.stripHeight / 2,
         width: TimelineMetrics.stripHeight,
-        duration: reorder.settled
+        duration: reorder.settled && !reorder.shrinking
             ? Duration.zero
             : TimelineMetrics.reorderAnimation,
       ),
@@ -138,7 +138,7 @@ class ClipReorderLayer extends StatelessWidget {
       AnimatedPositioned(
         key: ValueKey(held.id),
         // Follows the finger at once; only the first shrink is animated.
-        duration: reorder.settled
+        duration: reorder.settled && !reorder.shrinking
             ? Duration.zero
             : TimelineMetrics.reorderAnimation,
         left: reorder.settled

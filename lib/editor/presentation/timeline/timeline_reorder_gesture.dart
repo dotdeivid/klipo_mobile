@@ -18,6 +18,13 @@ class ReorderGesture {
   /// sizes, so they shrink into place.
   bool settled = false;
 
+  /// While the held square shrinks (just [settled]) its moves are animated;
+  /// after that it follows the finger at once.
+  bool shrinking = false;
+
+  /// Counts holds, so a late timer of an earlier hold leaves this one alone.
+  int hold = 0;
+
   bool get active => clipId != null;
 
   /// Distance between the left edges of two neighbouring squares.
@@ -37,6 +44,8 @@ class ReorderGesture {
     this.fingerX = fingerX;
     rowLeft = fingerX - index * squareStepPx - TimelineMetrics.stripHeight / 2;
     settled = false;
+    shrinking = false;
+    hold++;
   }
 
   /// Index the held clip would take if dropped now, among [count] clips.

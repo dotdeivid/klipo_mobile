@@ -175,14 +175,17 @@ class RowPieceMoveController {
     });
     update(flow);
     final gesture = flow.gesture;
+    final hold = gesture.hold;
     SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (!_host.isMounted() || gesture.pieceId != piece.id) return;
+      if (!_host.isMounted() || gesture.hold != hold || !gesture.active) {
+        return;
+      }
       _host.notify(() {
         gesture.settled = true;
         gesture.shrinking = true;
       });
       Future.delayed(TimelineMetrics.reorderAnimation, () {
-        if (_host.isMounted() && gesture.shrinking) {
+        if (_host.isMounted() && gesture.hold == hold && gesture.shrinking) {
           _host.notify(() => gesture.shrinking = false);
         }
       });
@@ -199,6 +202,7 @@ class RowPieceMoveController {
       _host.scroll.viewportWidth,
     );
     if (delta == 0) return;
+    flow.gesture.moved = true;
     _host.scroll.setScroll(_host.scroll.scrollPx.value - delta, scrub: false);
     update(flow);
   }
@@ -237,15 +241,16 @@ class RowPieceMoveController {
     });
   }
 
-  /// Ends the move: dropped, the piece goes where it was drawn; otherwise it
-  /// stays where it was.
+  /// Ends the move: dropped after moving, the piece goes where it was
+  /// drawn; otherwise it stays where it was.
   void end(RowMoveFlow flow, {bool drop = false}) {
     final id = flow.gesture.pieceId;
     if (id == null) return;
     _host.stopAutoScroll();
     final startUs = flow.gesture.startUs;
+    final moved = flow.gesture.moved;
     _host.notify(() => flow.gesture.pieceId = null);
     _host.drop();
-    if (drop) flow.commit(id, startUs);
+    if (drop && moved) flow.commit(id, startUs);
   }
 }
