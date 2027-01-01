@@ -38,6 +38,10 @@ class TransitionEffectsTest {
         // Monotonic towards the cut, blur is quantized.
         assertTrue(blurSigma(duration - span / 4, duration, 0, span, height) > blurSigma(duration - span / 2, duration, 0, span, height))
         assertEquals(0f, blurSigma(duration - span, duration, 0, span, height) % 0.5f, 0f)
+        // The "Desenfoque" filter keeps the full blur all along, spans or not.
+        listOf(0L, 2_000_000L, duration).forEach { position ->
+            assertEquals("steady at $position", maxSigma, blurSigma(position, duration, 0L, 0L, height, steady = true), 0.5f)
+        }
     }
 
     @Test

@@ -38,8 +38,14 @@ class _FakeRepository implements ProjectRepository {
       ..add(saved);
   }
 
+  /// When set, deleting files waits for it.
+  Completer<void>? deleteGate;
+
   @override
-  Future<void> delete(String id) async => stored.removeWhere((s) => s.id == id);
+  Future<void> delete(String id) async {
+    await deleteGate?.future;
+    stored.removeWhere((s) => s.id == id);
+  }
 
   @override
   Future<Set<String>?> sourceUris() async => {
@@ -99,7 +105,10 @@ void main() {
   test(
     'save during the initial load is not lost and delete updates the list',
     () async {
-      setUpWith([_saved('old', 'content://old')]);
+      setUpWith([
+        _saved('old', 'content://old'),
+        _saved('other', 'content://other'),
+      ]);
       final notifier = container.read(projectsProvider.notifier);
       container.read(projectsProvider); // starts the load
 
@@ -109,13 +118,24 @@ void main() {
 
       List<String> ids() =>
           container.read(projectsProvider).value!.map((s) => s.id).toList();
-      expect(ids(), ['new', 'old']);
+      expect(ids(), ['new', 'old', 'other']);
 
       await notifier.save('old', Project([fakeClip(id: 'o')]));
-      expect(ids(), ['old', 'new'], reason: 'a saved project moves to the top');
+      expect(ids(), [
+        'old',
+        'new',
+        'other',
+      ], reason: 'a saved project moves to the top');
 
-      await notifier.delete('new');
-      expect(ids(), ['old']);
+      repository.deleteGate = Completer();
+      final deleting = notifier.delete({'new', 'other'});
+      await pumpEventQueue();
+      expect(ids(), ['old'], reason: 'they leave the list before the files');
+      expect(repository.stored, hasLength(3));
+      repository.deleteGate!.complete();
+      await deleting;
+      expect(ids(), ['old'], reason: 'several are deleted at once');
+      expect(repository.stored.map((s) => s.id), ['old']);
     },
   );
 
@@ -133,7 +153,7 @@ void main() {
           .read(editorProvider.notifier)
           .open(Project([fakeClip(sourceUri: 'content://open')]));
 
-      await container.read(projectsProvider.notifier).delete('gone');
+      await container.read(projectsProvider.notifier).delete({'gone'});
       await Future<void>.delayed(Duration.zero);
 
       final expected = {'content://kept', 'content://open'};

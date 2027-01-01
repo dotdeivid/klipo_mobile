@@ -7,6 +7,8 @@ import '../application/editor_controller.dart';
 import '../application/playback_controller.dart';
 import 'core_overlay_kinds.dart';
 import 'editor_actions.dart';
+import 'widgets/size_panel.dart';
+import 'widgets/sync_panel.dart';
 import 'widgets/overlay_preview_layer.dart';
 
 /// What is part of the editor itself: the add video, split and delete tools
@@ -42,18 +44,36 @@ final builtinEditorFeature = KlipoFeature(
       onPressed: (context, ref, _) => splitAtPlayhead(context, ref),
     ),
     EditorTool(
+      id: 'size',
+      icon: Icons.aspect_ratio,
+      label: 'Tamaño',
+      // Types the size of the element: a percentage or reference pixels.
+      placements: const {
+        EditorContext.video: 12,
+        EditorContext.textOverlay: 12,
+        EditorContext.imageOverlay: 12,
+        EditorContext.overlay: 12,
+      },
+      onPressed: (context, ref, tool) => showSizePanel(
+        context,
+        ref,
+        overlayId: tool.overlay?.id,
+        clipId: tool.overlay == null ? tool.clip?.id : null,
+      ),
+    ),
+    EditorTool(
       id: 'sync_linked',
       icon: Icons.sync,
-      label: 'Sincronizar letra',
-      // The audio's lyrics (or captions) back over it after moving either.
-      placements: const {EditorContext.audio: 36},
-      visible: (c) => c.linkedOverlays.isNotEmpty,
-      enabled: (c) => c.idle && !c.linkedInSync,
-      onPressed: (context, ref, tool) {
-        if (tool.selectedId case final id?) {
-          ref.read(editorProvider.notifier).audios.syncLinked(id);
-        }
-      },
+      label: 'Sincronizar',
+      // On lyrics or captions (LRC): picks an element with sound and the
+      // text, then puts the text over it, locked to it.
+      placements: const {EditorContext.overlay: 2},
+      visible: (c) => c.overlay?.content.canLinkAudio ?? false,
+      onPressed: (context, ref, tool) => showSyncPanel(
+        context,
+        soundId: tool.overlay?.content.linkedAudioId,
+        overlayId: tool.overlay?.id,
+      ),
     ),
     EditorTool(
       id: 'lock_linked',
@@ -63,6 +83,7 @@ final builtinEditorFeature = KlipoFeature(
       // move together.
       placements: const {
         EditorContext.audio: 37,
+        EditorContext.video: 37,
         EditorContext.textOverlay: 25,
         EditorContext.imageOverlay: 25,
         EditorContext.overlay: 25,

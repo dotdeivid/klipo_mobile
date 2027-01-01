@@ -9,9 +9,12 @@ import '../../application/canvas_gesture_controller.dart';
 import '../../application/editor_controller.dart';
 import '../../application/overlay_gesture_controller.dart';
 import '../../application/playback_controller.dart';
+import '../../application/reference_canvas.dart';
 import '../../domain/clip_transform.dart';
+import '../../domain/project_queries.dart';
 import '../../domain/transform_snapping.dart';
 import 'overlay_layer.dart';
+import 'transform_readout.dart';
 
 /// The project's black canvas with the clip under the playhead fitted,
 /// centered and placed by its transform, like the export composes it.
@@ -39,8 +42,9 @@ class _PreviewViewState extends ConsumerState<PreviewView> {
       editorProvider.select((s) => s.project.canvasAspectRatio),
     );
     final transform = ref.watch(shownTransformProvider);
+    final clipGesture = ref.watch(canvasGestureProvider);
     final snapped =
-        ref.watch(canvasGestureProvider.select((g) => g?.current)) ??
+        clipGesture?.current ??
         ref.watch(overlayGestureProvider.select((g) => g?.snap));
     ref.listen(canvasGestureProvider, (previous, next) {
       _haptics(previous?.current, next?.current);
@@ -94,6 +98,8 @@ class _PreviewViewState extends ConsumerState<PreviewView> {
                                     .watch(featureRegistryProvider)
                                     .previewLayers)
                               layer.builder(context, ref, size),
+                            if (clipGesture != null)
+                              _clipReadout(clipGesture, geometry, size),
                             if (snapped != null)
                               IgnorePointer(
                                 child: CustomPaint(
@@ -116,6 +122,38 @@ class _PreviewViewState extends ConsumerState<PreviewView> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  /// The size and angle [gesture] gives the clip, at its corner: the clip
+  /// fits the [canvas] by its own aspect ratio (the preview texture has the
+  /// canvas's), then takes its transform.
+  Widget _clipReadout(
+    CanvasGesture gesture,
+    PreviewGeometry geometry,
+    Size canvas,
+  ) {
+    final t = gesture.current.transform;
+    final clip = ref.read(editorProvider).project.findVisual(gesture.clipId);
+    final fitted = ReferenceCanvas.fit(
+      clip?.sourceAspectRatio ?? geometry.aspectRatio,
+      canvas,
+    );
+    return TransformReadout(
+      bounds: turnedBounds(
+        canvas.center(
+          Offset(t.offsetX * canvas.width, t.offsetY * canvas.height),
+        ),
+        fitted * t.scale,
+        degreesToRadians(t.rotationDegrees),
+      ),
+      lines: transformReadoutLines(
+        baseScale: gesture.base.scale,
+        baseDegrees: gesture.base.rotationDegrees,
+        scale: t.scale,
+        degrees: t.rotationDegrees,
+        size: ReferenceCanvas.of(fitted * t.scale, canvas),
       ),
     );
   }

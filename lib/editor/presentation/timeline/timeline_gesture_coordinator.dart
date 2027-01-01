@@ -1,7 +1,9 @@
+import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/media_time.dart';
+import '../../domain/overlay_edits.dart';
 import 'clip_reorder_controller.dart';
 import 'row_move_flow.dart';
 import 'row_piece_move_controller.dart';
@@ -92,6 +94,16 @@ class TimelineGestureCoordinator {
       return;
     }
     if (layout.overlayLaneAt(y) != null) {
+      // Lyrics locked to a video clip move with it: holding them lifts the
+      // clip, like holding the clip does.
+      final clipId = _lockedClipOf(
+        _rowMoves.pieceAt(_rowMoves.overlayMove, local),
+      );
+      if (clipId != null) {
+        // With one clip there is nothing to reorder; they do not move alone.
+        _reorder.beginClip(clipId, local.dx);
+        return;
+      }
       _rowMoves.begin(_rowMoves.overlayMove, local);
       return;
     }
@@ -102,12 +114,24 @@ class TimelineGestureCoordinator {
     _reorder.begin(local);
   }
 
+  /// The video clip overlay [id] is locked to, or null.
+  String? _lockedClipOf(String? id) {
+    if (id == null) return null;
+    final project = _host.layout().project;
+    final content = project.findOverlay(id)?.content;
+    if (content == null || !content.lockedToAudio) return null;
+    final clipId = content.linkedAudioId;
+    return project.clips.any((clip) => clip.id == clipId) ? clipId : null;
+  }
+
   void onLongPressMoveUpdate(LongPressMoveUpdateDetails details) {
     final dx = details.localPosition.dx;
     if (_trim.updateFromLongPress(dx)) return;
     final flow = _rowMoves.activeFlow;
     if (flow != null) {
-      flow.gesture.fingerX = dx;
+      final gesture = flow.gesture;
+      if ((dx - gesture.fingerX).abs() > kTouchSlop) gesture.moved = true;
+      if (gesture.moved) gesture.fingerX = dx;
       _rowMoves.update(flow);
       return;
     }

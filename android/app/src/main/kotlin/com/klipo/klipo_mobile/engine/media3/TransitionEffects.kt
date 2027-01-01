@@ -67,9 +67,13 @@ internal fun zoomScale(
 /** A zoom's spans (see [FadeSource]) with the scales it reaches at the start and at the end. */
 internal class ZoomSource(val span: FadeSource, val inScale: () -> Float, val outScale: () -> Float)
 
-/** Blur transition: Gaussian sigma in pixels for a frame of [heightPx], linear towards and from the cut. */
-internal fun blurSigma(positionUs: Long, durationUs: Long, inUs: Long, outUs: Long, heightPx: Int): Float {
-    val sigma = transitionAmount(positionUs, durationUs, inUs, outUs) * MAX_BLUR_SIGMA_FRACTION * heightPx
+/**
+ * Blur transition: Gaussian sigma in pixels for a frame of [heightPx], linear towards and from the cut. A [steady]
+ * blur (the "Desenfoque" filter) keeps the strongest one over the whole clip.
+ */
+internal fun blurSigma(positionUs: Long, durationUs: Long, inUs: Long, outUs: Long, heightPx: Int, steady: Boolean = false): Float {
+    val amount = if (steady) 1f else transitionAmount(positionUs, durationUs, inUs, outUs)
+    val sigma = amount * MAX_BLUR_SIGMA_FRACTION * heightPx
     return Math.round(sigma / BLUR_STEP_PX) * BLUR_STEP_PX
 }
 
@@ -94,20 +98,21 @@ internal class ZoomTransition(private val zoom: ZoomSource, private val timeline
 }
 
 /**
- * Blurs a clip's frames at its transitions; a pass-through kernel when idle. With [bypassIdle] the
- * idle frames skip the convolution altogether (preview, where the effect is always attached).
+ * Blurs a clip's frames at its transitions, or all of them while [steady]; a pass-through kernel when idle.
+ * With [bypassIdle] the idle frames skip the convolution altogether (preview, where the effect is always attached).
  */
 @OptIn(UnstableApi::class)
 internal class BlurTransition(
     private val span: FadeSource,
     private val timelineStartUs: Long,
     private val bypassIdle: Boolean = false,
+    private val steady: () -> Boolean = { false },
 ) : GlEffect {
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram {
         val blur = convolution(context, useHdr)
         if (!bypassIdle) return blur
         return IdleBlurShaderProgram(blur) { presentationTimeUs, heightPx ->
-            blurSigma(presentationTimeUs - timelineStartUs, span.durationUs, span.inUs(), span.outUs(), heightPx) <= 0f
+            sigmaAt(presentationTimeUs, heightPx) <= 0f
         }
     }
 
@@ -124,13 +129,15 @@ internal class BlurTransition(
                 }
 
                 override fun getConvolution(presentationTimeUs: Long): ConvolutionFunction1D {
-                    val sigma = blurSigma(
-                        presentationTimeUs - timelineStartUs, span.durationUs, span.inUs(), span.outUs(), heightPx,
-                    )
+                    val sigma = sigmaAt(presentationTimeUs, heightPx)
                     return if (sigma > 0f) GaussianFunction(sigma, 3f) else PassThrough
                 }
             },
         )
+
+    private fun sigmaAt(presentationTimeUs: Long, heightPx: Int) = blurSigma(
+        presentationTimeUs - timelineStartUs, span.durationUs, span.inUs(), span.outUs(), heightPx, steady(),
+    )
 
     /** Samples only the pixel itself. */
     private object PassThrough : ConvolutionFunction1D {
@@ -150,7 +157,9 @@ internal fun EngineClip.zoomEffect(timelineStartUs: Long): Effect? =
         )
     } else null
 
-/** The blur effect for the transitions of [this] clip, placed at [timelineStartUs]; null without any. */
+/** The blur effect of [this] clip (its filter's and its transitions'), placed at [timelineStartUs]; null without any. */
 @OptIn(UnstableApi::class)
 internal fun EngineClip.blurEffect(timelineStartUs: Long): Effect? =
-    if (blurInUs > 0 || blurOutUs > 0) BlurTransition(FadeSource(durationUs, { blurInUs }, { blurOutUs }), timelineStartUs) else null
+    if (steadyBlur || blurInUs > 0 || blurOutUs > 0) {
+        BlurTransition(FadeSource(durationUs, { blurInUs }, { blurOutUs }), timelineStartUs, steady = { steadyBlur })
+    } else null

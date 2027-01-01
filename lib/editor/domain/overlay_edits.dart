@@ -24,33 +24,32 @@ extension OverlayEdits on Project {
     return index < 0 ? null : overlays[index];
   }
 
-  /// The overlays that belong to audio [audioId]: linked to it or to a part
-  /// split from it, or from which it was split (see [audioParts]).
-  Iterable<Overlay> linkedTo(String audioId) => overlays.where((o) {
-    final linked = o.content.linkedAudioId;
-    return linked != null &&
-        audioParts(audios, linked).any((a) => a.id == audioId);
-  });
+  /// The overlays that belong to audio [audioId] (or video clip).
+  Iterable<Overlay> linkedTo(String audioId) =>
+      overlays.where((o) => o.content.linkedAudioId == audioId);
 
-  /// The overlays that belong to audio [audioId] (see [linkedTo]) placed
-  /// over its span on the timeline, every split part included: same start
-  /// and length, as when they were added (what passes the video's end is not
+  /// The overlays that belong to audio or video clip [audioId] (see
+  /// [linkedTo]) placed over its span on the timeline: same start and
+  /// length, as when they were added (what passes the video's end is not
   /// exported). A part before the timeline's start is left out. Pieces
   /// split from one overlay move as a run: their cuts stay, the run starting
   /// with the song and its last piece ending with it. What they show stays
-  /// at the same time.
-  Project syncLinkedOverlays(String audioId) {
-    final linked = linkedTo(audioId).toList();
+  /// at the same time. With [only], just that overlay moves, or with
+  /// [withRun] the run it belongs to.
+  Project syncLinkedOverlays(
+    String audioId, {
+    String? only,
+    bool withRun = false,
+  }) {
+    final linked = [
+      for (final overlay in linkedTo(audioId))
+        if (only == null || withRun || overlay.id == only) overlay,
+    ];
     if (linked.isEmpty) return this;
-    // Over every part of a split song, from the first to the last.
-    final parts = audioParts(audios, linked.first.content.linkedAudioId!);
-    var songStartUs = parts.first.timelineStartUs;
-    var songEndUs = songStartUs + parts.first.durationUs;
-    for (final part in parts.skip(1)) {
-      songStartUs = songStartUs.min(part.timelineStartUs);
-      songEndUs = songEndUs.max(part.timelineStartUs + part.durationUs);
-    }
-    songStartUs = songStartUs.max(TimelineUs.zero);
+    final song = soundOf(audioId);
+    if (song == null) return this;
+    final songStartUs = song.timelineStartUs.max(TimelineUs.zero);
+    final songEndUs = song.timelineStartUs + song.durationUs;
     if (songEndUs - songStartUs <= TimelineUs.zero) return this;
     // Runs of pieces one after another (a split); overlapping ones (lyrics
     // and captions of one audio) each make their own.
@@ -64,6 +63,7 @@ extension OverlayEdits on Project {
     }
     var result = this;
     for (final run in runs) {
+      if (only != null && !run.any((o) => o.id == only)) continue;
       final deltaUs = songStartUs - run.first.startUs;
       for (final overlay in run) {
         final startUs = overlay.startUs + deltaUs;

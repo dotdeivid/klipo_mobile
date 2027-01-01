@@ -8,6 +8,7 @@ import '../timeline_constants.dart';
 import '../timeline_hit_test.dart';
 import '../timeline_layout.dart';
 import '../timeline_row_move_gesture.dart';
+import '../widgets/held_piece.dart';
 import '../widgets/overlay_chip.dart';
 import '../widgets/timeline_buttons.dart';
 
@@ -24,6 +25,7 @@ class OverlayRowsTrack extends StatelessWidget {
     required this.selectedId,
     required this.moving,
     required this.followerStartUs,
+    this.hiddenIds = const {},
   });
 
   final TimelineLayout layout;
@@ -39,6 +41,10 @@ class OverlayRowsTrack extends StatelessWidget {
 
   /// Where a piece moving with the held one is drawn; null for the others.
   final TimelineUs? Function(String id) followerStartUs;
+
+  /// Overlays another layer draws for now (lyrics moving with a reordered
+  /// clip): left out of the row.
+  final Set<String> hiddenIds;
 
   @override
   Widget build(BuildContext context) {
@@ -108,6 +114,7 @@ class OverlayRowsTrack extends StatelessWidget {
         // Only the chips in the window, like clips and audios; the held one
         // always stays so the gesture keeps its widget.
         if (layout.overlayHasRow(i) &&
+            !hiddenIds.contains(overlays[i].id) &&
             (overlays[i].id == moving.pieceId ||
                 followerStartUs(overlays[i].id) != null ||
                 TimelineHitTest.overlayInWindow(layout, i, fromPx, toPx)))
@@ -115,10 +122,28 @@ class OverlayRowsTrack extends StatelessWidget {
     ];
   }
 
+  /// The held overlay, shrunk under the finger.
+  Widget _held(int index, double rowTop, int lane) {
+    final span = layout.overlaySpan(index);
+    final pxPerUs = layout.pxPerUs;
+    final top = TimelineMetrics.overlayLaneTop(rowTop, lane);
+    return HeldPiecePosition(
+      key: ValueKey('overlay-${span.overlay.id}'),
+      moving: moving,
+      leftPx: span.leftPx,
+      widthPx: span.widthPx,
+      pxPerUs: pxPerUs,
+      top: top,
+      height: TimelineMetrics.overlayLaneHeight,
+      child: OverlayChip(overlay: span.overlay, selected: false),
+    );
+  }
+
   Widget _chip(int index, double rowTop, int lane) {
     final span = layout.overlaySpan(index);
     final id = span.overlay.id;
     final held = id == moving.pieceId;
+    if (held) return _held(index, rowTop, lane);
     final followUs = followerStartUs(id);
     final leftPx = held
         ? moving.startUs.us * layout.pxPerUs

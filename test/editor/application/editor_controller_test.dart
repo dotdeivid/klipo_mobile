@@ -7,6 +7,7 @@ import 'package:klipo_mobile/editor/domain/project.dart';
 import 'package:klipo_mobile/editor/domain/project_edits.dart';
 
 import '../../helpers/clip_faker.dart';
+import '../../helpers/overlay_faker.dart';
 
 void main() {
   test('deleteSelected keeps the playhead on the frame it shows', () {
@@ -221,5 +222,32 @@ void main() {
       editor.clips.freezeFrame(const SourcePoint('p', SourceUs(0)), frame),
       isFalse,
     );
+  });
+
+  test('trimming a clip keeps lyrics locked to the next one on it', () {
+    // Two 10 s clips; lyrics locked to the second over its span.
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final editor = container.read(editorProvider.notifier);
+    editor.open(
+      Project([fakeClip(id: 'a'), fakeClip(id: 'b')]).copyWith(
+        overlays: [
+          fakeOverlay(
+            id: 'lyr',
+            content: const FakeLinkedContent('b', locked: true),
+            startUs: 10000000,
+            durationUs: 10000000,
+          ),
+        ],
+      ),
+    );
+    int lyricsStartUs() =>
+        container.read(editorProvider).project.findOverlay('lyr')!.startUs.us;
+
+    editor.trims.beginTrim('a', TrimEdge.end);
+    editor.trims.updateTrim(const SourceUs(6000000));
+    expect(lyricsStartUs(), 6000000, reason: 'they follow during the drag');
+    editor.trims.endTrim();
+    expect(lyricsStartUs(), 6000000, reason: 'and stay on release');
   });
 }

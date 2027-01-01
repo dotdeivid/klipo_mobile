@@ -44,12 +44,20 @@ class ProjectsController extends AsyncNotifier<List<SavedProject>> {
     state = AsyncData([saved, ..._without(id)]);
   }
 
-  Future<void> delete(String id) async {
+  /// Deletes the projects with [ids] and gives back what only they used.
+  /// They leave the list at once, before their files go.
+  Future<void> delete(Set<String> ids) async {
     await _loaded();
     if (!ref.mounted) return;
-    await ref.read(projectRepositoryProvider).delete(id);
-    if (!ref.mounted) return;
-    state = AsyncData(_without(id));
+    state = AsyncData([
+      for (final saved in state.value ?? const <SavedProject>[])
+        if (!ids.contains(saved.id)) saved,
+    ]);
+    final repository = ref.read(projectRepositoryProvider);
+    for (final id in ids) {
+      await repository.delete(id);
+      if (!ref.mounted) return;
+    }
     fireAndLog(_releaseUnusedAccess(), 'Release unused access');
   }
 

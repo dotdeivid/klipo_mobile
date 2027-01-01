@@ -88,6 +88,8 @@ internal class LiveEffectStore {
 
     fun blurOutUs(index: Int) = snapshot.clips.getOrNull(index)?.blurOutUs ?: 0L
 
+    fun steadyBlur(index: Int) = snapshot.clips.getOrNull(index)?.steadyBlur ?: false
+
     private fun EngineClip.live() = LiveClip(
         volume = volume,
         lutAsset = lutAsset,
@@ -100,5 +102,6 @@ internal class LiveEffectStore {
         zoomOutScale = zoomOutScale,
         blurInUs = blurInUs,
         blurOutUs = blurOutUs,
+        steadyBlur = steadyBlur,
     )
 }

@@ -21,6 +21,7 @@ import '../../core/features/ui/feature_registry.dart';
 import '../../core/features/ui/klipo_feature.dart';
 import '../../editor/application/editor_controller.dart';
 import '../../editor/application/playback_controller.dart';
+import '../../editor/domain/audio_edits.dart';
 import '../../editor/domain/clip.dart';
 import '../../editor/presentation/editor_actions.dart';
 import '../../editor/presentation/widgets/editor_panel.dart';
@@ -78,6 +79,24 @@ final lyricsFeature = KlipoFeature(
         if (tool.clip case final AudioClip audio?) {
           addTextToAudio(context, ref, audio);
         }
+      },
+    ),
+    EditorTool(
+      id: 'clip_text',
+      icon: Icons.lyrics_outlined,
+      label: 'Texto',
+      // A music video brings its song: its lyrics follow the clip itself.
+      placements: const {EditorContext.video: 35},
+      visible: (tool) => switch (tool.clip) {
+        final VisualClip clip => !clip.isImage,
+        _ => false,
+      },
+      onPressed: (context, ref, tool) {
+        final id = tool.clip?.id;
+        final sound = id == null
+            ? null
+            : ref.read(editorProvider).project.soundOf(id);
+        if (sound != null) addTextToAudio(context, ref, sound);
       },
     ),
   ],

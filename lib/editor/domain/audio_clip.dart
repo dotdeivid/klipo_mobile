@@ -67,3 +67,22 @@ final class AudioClip extends Clip {
   @override
   int get hashCode => Object.hashAll([...spanFields, name, timelineStartUs]);
 }
+
+/// The sound of a video clip seen as an audio, for what follows sound
+/// (lyrics, captions): the clip's id and part of its file, at its speed,
+/// placed at [timelineStartUs], where the clip plays. Never on the audio row.
+final class ClipSound extends AudioClip {
+  ClipSound.of(VisualClip clip, TimelineUs timelineStartUs)
+    : super(
+        id: clip.id,
+        sourceUri: clip.sourceUri,
+        sourceDurationUs: clip.sourceDurationUs,
+        startUs: clip.startUs,
+        endUs: clip.endUs,
+        limitStartUs: clip.limitStartUs,
+        limitEndUs: clip.limitEndUs,
+        volume: clip.volume,
+        speed: clip.speed,
+        timelineStartUs: timelineStartUs,
+      );
+}

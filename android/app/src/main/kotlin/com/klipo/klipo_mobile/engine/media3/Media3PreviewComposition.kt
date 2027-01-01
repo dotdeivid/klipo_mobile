@@ -29,6 +29,7 @@ internal fun buildPreviewComposition(
     clipFade: (Int) -> FadeSource,
     clipZoom: (Int) -> ZoomSource,
     clipBlur: (Int) -> FadeSource,
+    clipSteadyBlur: (Int) -> Boolean = { false },
     colorEffect: (Int) -> Effect? = { null },
 ): Composition {
     val items = clips.mapIndexed { index, clip ->
@@ -48,7 +49,7 @@ internal fun buildPreviewComposition(
                         presentation,
                         // Always present, idle until a transition gives them a span.
                         ZoomTransition(clipZoom(index), starts[index]),
-                        BlurTransition(clipBlur(index), starts[index], bypassIdle = true),
+                        BlurTransition(clipBlur(index), starts[index], bypassIdle = true, steady = { clipSteadyBlur(index) }),
                     ),
                 ),
             )

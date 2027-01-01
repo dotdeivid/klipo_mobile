@@ -84,6 +84,7 @@ internal fun ClipLiveMessage.toLiveClip() = LiveClip(
     zoomOutScale = zoomOutScale.toFloat(),
     blurInUs = blurInUs,
     blurOutUs = blurOutUs,
+    steadyBlur = steadyBlur,
 )
 
 internal fun ClipMessage.toEngineClip() = EngineClip(
@@ -107,6 +108,7 @@ internal fun ClipMessage.toEngineClip() = EngineClip(
     zoomOutScale = zoomOutScale.toFloat(),
     blurInUs = blurInUs,
     blurOutUs = blurOutUs,
+    steadyBlur = steadyBlur,
     speed = speed.toFloat(),
     speedSteps = speedSteps.map { SpeedStep(it.startUs, it.speed.toFloat()) },
     timelineStartUs = timelineStartUs,
