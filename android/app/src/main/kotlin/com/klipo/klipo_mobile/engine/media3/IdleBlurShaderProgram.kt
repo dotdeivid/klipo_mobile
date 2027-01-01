@@ -65,7 +65,8 @@ internal class IdleBlurShaderProgram(
     override fun signalEndOfCurrentInputStream() = inner.signalEndOfCurrentInputStream()
 
     override fun flush() {
-        flushed.clear()
+        // Kept across flushes: one still downstream from an earlier flush may
+        // come back after this one. Entries leave on release.
         flushed += bypassed
         bypassed.clear()
         inner.flush()
