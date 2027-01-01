@@ -4,8 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/cache/cache_providers.dart';
 import '../../../core/features/ui/feature_registry.dart';
-import '../../../engine/engine_providers.dart';
 import '../../application/editor_controller.dart';
+import '../../application/playback_controller.dart';
 import '../../application/reference_canvas.dart';
 import '../../domain/overlay_edits.dart';
 import '../../domain/project_queries.dart';
@@ -17,16 +17,21 @@ const _maxScale = 10.0;
 
 /// Lets the user type the size of the overlay [overlayId], or of the video
 /// clip or picture [clipId]: a percentage of its own size, or its width and
-/// height in reference pixels (see [ReferenceCanvas]).
+/// height in reference pixels (see [ReferenceCanvas]). Pauses the preview.
 Future<void> showSizePanel(
-  BuildContext context, {
+  BuildContext context,
+  WidgetRef ref, {
   String? overlayId,
   String? clipId,
-}) => showEditorPanel<void>(
-  context,
-  isScrollControlled: true,
-  builder: (_) => _SizePanel(overlayId: overlayId, clipId: clipId),
-);
+}) async {
+  await ref.read(playbackProvider.notifier).pause();
+  if (!context.mounted) return;
+  await showEditorPanel<void>(
+    context,
+    isScrollControlled: true,
+    builder: (_) => _SizePanel(overlayId: overlayId, clipId: clipId),
+  );
+}
 
 class _SizePanel extends ConsumerWidget {
   const _SizePanel({this.overlayId, this.clipId});
@@ -61,50 +66,32 @@ class _SizePanel extends ConsumerWidget {
       );
     }
     final clip = clipId == null ? null : project.findVisual(clipId!);
-    if (clip == null) return const SizedBox.shrink();
-    return FutureBuilder(
-      future: ref.read(mediaProbeProvider).probe(clip.sourceUri),
-      builder: (context, snapshot) {
-        final info = snapshot.data;
-        if (snapshot.hasError ||
-            (info != null && (info.width <= 0 || info.height <= 0))) {
-          return const Padding(
-            padding: EdgeInsets.all(24),
-            child: Center(child: Text('No se pudo leer el tamaño del clip.')),
-          );
-        }
-        if (info == null) {
-          return const Padding(
-            padding: EdgeInsets.all(24),
-            child: Center(child: CircularProgressIndicator()),
-          );
-        }
-        final turned = info.rotationDegrees % 180 != 0;
-        final aspect = turned
-            ? info.height / info.width
-            : info.width / info.height;
-        // Fitted to the canvas, as the preview and the export place it.
-        final fitted = canvas.aspectRatio > aspect
-            ? Size(canvas.height * aspect, canvas.height)
-            : Size(canvas.width, canvas.width / aspect);
-        return SizeForm(
-          size: fitted * clip.transform.scale,
-          scale: clip.transform.scale,
-          onApply: (scale) => editor.clips.setTransform(
-            clip.id,
-            clip.transform.copyWith(scale: scale),
-          ),
-        );
-      },
+    if (clip == null || clip.sourceAspectRatio <= 0) {
+      return const SizedBox.shrink();
+    }
+    final scale = clip.transform.scale;
+    return SizeForm(
+      // The clip's own shape fitted to the canvas, as the preview and the
+      // export place it.
+      size: ReferenceCanvas.fit(clip.sourceAspectRatio, canvas) * scale,
+      scale: scale,
+      onApply: (scale) => editor.clips.setTransform(
+        clip.id,
+        clip.transform.copyWith(scale: scale),
+      ),
     );
   }
 }
 
 enum _Unit { percent, pixels }
 
+/// The field the user typed in last, the one the scale comes from.
+enum _Field { percent, width, height }
+
 /// The size fields of an element now [size] (reference pixels) at [scale]:
 /// a percentage, or a width and height that keep its shape. Applying hands
-/// [onApply] the new scale, within the limits of a pinch, and closes.
+/// [onApply] the new scale, within the limits of a pinch, and closes; with
+/// nothing typed it changes nothing.
 class SizeForm extends StatefulWidget {
   const SizeForm({
     required this.size,
@@ -123,15 +110,19 @@ class SizeForm extends StatefulWidget {
 
 class _SizeFormState extends State<SizeForm> {
   var _unit = _Unit.percent;
-  late final _percent = TextEditingController(
-    text: '${(widget.scale * 100).round()}',
-  );
-  late final _width = TextEditingController(
-    text: '${widget.size.width.round()}',
-  );
-  late final _height = TextEditingController(
-    text: '${widget.size.height.round()}',
-  );
+
+  /// The field the scale comes from; null while none was typed in.
+  _Field? _edited;
+
+  final _percent = TextEditingController();
+  final _width = TextEditingController();
+  final _height = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _show(widget.scale);
+  }
 
   @override
   void dispose() {
@@ -141,41 +132,74 @@ class _SizeFormState extends State<SizeForm> {
     super.dispose();
   }
 
-  /// Keeps the shape: one side typed sets the other.
-  void _sideChanged(String text, {required bool width}) {
+  /// Fills every field with the size at [scale].
+  void _show(double scale) {
+    final size = widget.scale > 0
+        ? widget.size * (scale / widget.scale)
+        : widget.size;
+    _percent.text = '${(scale * 100).round()}';
+    _width.text = '${size.width.round()}';
+    _height.text = '${size.height.round()}';
+  }
+
+  /// Field [field] was typed in: the other side follows to keep the shape.
+  void _changed(_Field field, String text) {
+    _edited = field;
+    if (field == _Field.percent || widget.size.isEmpty) return;
+    final other = field == _Field.width ? _height : _width;
     final value = double.tryParse(text);
-    if (value == null || widget.size.isEmpty) return;
-    final ratio = widget.size.height / widget.size.width;
-    final other = width ? value * ratio : value / ratio;
-    (width ? _height : _width).text = '${other.round()}';
-  }
-
-  /// The scale the fields ask for, or null while they hold no number.
-  double? get _scale {
-    final double? scale;
-    if (_unit == _Unit.percent) {
-      final percent = double.tryParse(_percent.text);
-      scale = percent == null ? null : percent / 100;
-    } else {
-      final width = double.tryParse(_width.text);
-      scale = width == null || widget.size.width <= 0
-          ? null
-          : widget.scale * width / widget.size.width;
+    if (value == null) {
+      other.clear();
+      return;
     }
-    if (scale == null || scale <= 0) return null;
-    return scale.clamp(_minScale, _maxScale);
+    final ratio = widget.size.height / widget.size.width;
+    final side = field == _Field.width ? value * ratio : value / ratio;
+    other.text = '${side.round()}';
   }
 
-  /// Whether the fields of the current unit still show the size it opened
-  /// with: applying them would only round the scale.
-  bool get _untouched => _unit == _Unit.percent
-      ? _percent.text == '${(widget.scale * 100).round()}'
-      : _width.text == '${widget.size.width.round()}';
+  /// The scale the typed field asks for, before the pinch limits; null while
+  /// it holds no number or nothing was typed.
+  double? get _typedScale {
+    final double? value;
+    final double whole;
+    switch (_edited) {
+      case null:
+        return null;
+      case _Field.percent:
+        value = double.tryParse(_percent.text);
+        whole = 100 * widget.scale;
+      case _Field.width:
+        value = double.tryParse(_width.text);
+        whole = widget.size.width;
+      case _Field.height:
+        value = double.tryParse(_height.text);
+        whole = widget.size.height;
+    }
+    if (value == null || value <= 0 || whole <= 0) return null;
+    return widget.scale * value / whole;
+  }
+
+  void _switchTo(_Unit unit) {
+    final scale = _typedScale;
+    setState(() {
+      _unit = unit;
+      if (scale == null) {
+        // Nothing usable typed: the fields start over from the element.
+        _show(widget.scale);
+        _edited = null;
+        return;
+      }
+      // What was typed carries over to the other unit.
+      _show(scale.clamp(_minScale, _maxScale));
+      _edited = unit == _Unit.percent ? _Field.percent : _Field.width;
+    });
+  }
 
   void _apply() {
-    final scale = _scale;
-    if (scale == null) return;
-    if (!_untouched) widget.onApply(scale);
+    final scale = _typedScale;
+    // A field left empty or at 0: nothing to apply yet.
+    if (_edited != null && scale == null) return;
+    if (scale != null) widget.onApply(scale.clamp(_minScale, _maxScale));
     Navigator.of(context).maybePop();
   }
 
@@ -183,16 +207,16 @@ class _SizeFormState extends State<SizeForm> {
   Widget build(BuildContext context) {
     final digits = [FilteringTextInputFormatter.digitsOnly];
     Widget field(
+      _Field id,
       TextEditingController controller,
       String label,
-      String suffix, {
-      ValueChanged<String>? onChanged,
-    }) => Expanded(
+      String suffix,
+    ) => Expanded(
       child: TextField(
         controller: controller,
         keyboardType: TextInputType.number,
         inputFormatters: digits,
-        onChanged: onChanged,
+        onChanged: (text) => _changed(id, text),
         onSubmitted: (_) => _apply(),
         decoration: InputDecoration(
           labelText: label,
@@ -221,26 +245,16 @@ class _SizeFormState extends State<SizeForm> {
                 ButtonSegment(value: _Unit.pixels, label: Text('Píxeles')),
               ],
               selected: {_unit},
-              onSelectionChanged: (unit) => setState(() => _unit = unit.first),
+              onSelectionChanged: (unit) => _switchTo(unit.first),
             ),
             const SizedBox(height: 16),
             Row(
               children: _unit == _Unit.percent
-                  ? [field(_percent, 'Porcentaje', '%')]
+                  ? [field(_Field.percent, _percent, 'Porcentaje', '%')]
                   : [
-                      field(
-                        _width,
-                        'Ancho',
-                        'px',
-                        onChanged: (text) => _sideChanged(text, width: true),
-                      ),
+                      field(_Field.width, _width, 'Ancho', 'px'),
                       const SizedBox(width: 12),
-                      field(
-                        _height,
-                        'Alto',
-                        'px',
-                        onChanged: (text) => _sideChanged(text, width: false),
-                      ),
+                      field(_Field.height, _height, 'Alto', 'px'),
                     ],
             ),
             const SizedBox(height: 16),

@@ -7,6 +7,7 @@ import '../../core/features/ui/feature_registry.dart';
 import '../../editor/application/editor_controller.dart';
 import '../../editor/application/playback_controller.dart';
 import '../../editor/domain/media_time.dart';
+import '../../editor/presentation/editor_actions.dart';
 import '../../editor/presentation/widgets/editor_panel.dart';
 import '../../editor/presentation/widgets/sheet_scaffold.dart';
 import '../../settings/application/settings_store_provider.dart';
@@ -32,13 +33,20 @@ Future<void> showVoiceoverPanel(BuildContext context, WidgetRef ref) async {
   final creator = ref.read(featureRegistryProvider).captionCreator;
   if (recorded == null || !recorded.captions || creator == null) return;
   // Where it landed: an audio in the way moves it.
-  final audio = ref
-      .read(editorProvider)
-      .project
-      .audios
+  final project = ref.read(editorProvider).project;
+  final audio = project.audios
       .where((a) => a.id == recorded.audioId)
       .firstOrNull;
-  if (audio != null && context.mounted) await creator.add(context, ref, audio);
+  if (audio == null || !context.mounted) return;
+  // Pushed past the video's end it is not exported: nothing to caption.
+  if (audio.timelineStartUs >= project.durationUs) {
+    showEditorMessage(
+      context,
+      'La grabación quedó después del final del video: sin subtítulos.',
+    );
+    return;
+  }
+  await creator.add(context, ref, audio);
 }
 
 /// The editor's preview as the [VoiceoverSession] sees it.
@@ -134,7 +142,8 @@ class _VoiceoverPanelState extends ConsumerState<_VoiceoverPanel> {
     if (ref.read(featureRegistryProvider).captionCreator != null) {
       unawaited(
         ref.read(settingsStoreProvider).readFlag(_captionsKey).then((on) {
-          if (mounted) setState(() => _captions = on);
+          // The user's own toggle, if any, wins over the saved choice.
+          if (mounted && _captions == null) setState(() => _captions = on);
         }),
       );
     }

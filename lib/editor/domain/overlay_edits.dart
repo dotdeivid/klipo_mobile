@@ -34,11 +34,16 @@ extension OverlayEdits on Project {
   /// exported). A part before the timeline's start is left out. Pieces
   /// split from one overlay move as a run: their cuts stay, the run starting
   /// with the song and its last piece ending with it. What they show stays
-  /// at the same time. With [only], just that overlay moves.
-  Project syncLinkedOverlays(String audioId, {String? only}) {
+  /// at the same time. With [only], just that overlay moves, or with
+  /// [withRun] the run it belongs to.
+  Project syncLinkedOverlays(
+    String audioId, {
+    String? only,
+    bool withRun = false,
+  }) {
     final linked = [
       for (final overlay in linkedTo(audioId))
-        if (only == null || overlay.id == only) overlay,
+        if (only == null || withRun || overlay.id == only) overlay,
     ];
     if (linked.isEmpty) return this;
     final song = soundOf(audioId);
@@ -58,6 +63,7 @@ extension OverlayEdits on Project {
     }
     var result = this;
     for (final run in runs) {
+      if (only != null && !run.any((o) => o.id == only)) continue;
       final deltaUs = songStartUs - run.first.startUs;
       for (final overlay in run) {
         final startUs = overlay.startUs + deltaUs;

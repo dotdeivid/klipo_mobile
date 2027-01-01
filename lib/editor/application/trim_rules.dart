@@ -31,12 +31,12 @@ abstract final class TrimRules {
   }
 
   /// The project with the dragged edge of a clip or audio moved to [edgeUs]
-  /// of its source.
+  /// of its source; overlays locked to what that shifts follow it live.
   static Project draftAt(TrimSession trim, SourceUs edgeUs) =>
       switch (trim.edge) {
         TrimEdge.start => trim.base.trimStart(trim.clipId, edgeUs),
         TrimEdge.end => trim.base.trimEnd(trim.clipId, edgeUs),
-      };
+      }.followLocked(trim.base);
 
   /// The project with the dragged edge of an overlay moved to [edgeUs] of
   /// the timeline.

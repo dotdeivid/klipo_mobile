@@ -37,6 +37,13 @@ class RowMoveGesture {
   /// follows the finger at once.
   bool shrinking = false;
 
+  /// Whether the finger or the row has moved since the piece was held:
+  /// released before that, the piece stays where it was.
+  bool moved = false;
+
+  /// Counts holds, so a late timer of an earlier hold leaves this one alone.
+  int hold = 0;
+
   bool get active => pieceId != null;
 
   /// Where piece [id] is drawn while it moves with the held one: shifted as
@@ -76,6 +83,8 @@ class RowMoveGesture {
     snappedToUs = null;
     settled = false;
     shrinking = false;
+    moved = false;
+    hold++;
   }
 
   /// Timeline start of a piece of [durationUs] held at [grabUs] with the

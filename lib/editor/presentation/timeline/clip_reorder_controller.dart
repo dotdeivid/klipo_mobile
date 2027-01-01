@@ -44,10 +44,20 @@ class ClipReorderController {
     _host.notify(() {
       gesture.begin(id: id, index: index, fingerX: fingerX);
     });
+    final hold = gesture.hold;
     SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (_host.isMounted() && gesture.active) {
-        _host.notify(() => gesture.settled = true);
+      if (!_host.isMounted() || !gesture.active || gesture.hold != hold) {
+        return;
       }
+      _host.notify(() {
+        gesture.settled = true;
+        gesture.shrinking = true;
+      });
+      Future.delayed(TimelineMetrics.reorderAnimation, () {
+        if (_host.isMounted() && gesture.hold == hold && gesture.shrinking) {
+          _host.notify(() => gesture.shrinking = false);
+        }
+      });
     });
     _host.startAutoScroll(_scrollRow);
     return true;
