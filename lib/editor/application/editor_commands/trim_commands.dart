@@ -1,5 +1,6 @@
 import '../../domain/media_time.dart';
 import '../../domain/project.dart';
+import '../../domain/project_edits.dart';
 import '../editor_state.dart';
 import '../trim_rules.dart';
 import 'edit_commands.dart';
@@ -44,9 +45,10 @@ class TrimCommands extends EditCommands {
   void endTrim() {
     final trim = state.trim;
     if (trim == null) return;
-    // The playback keeps its frame; see PlaybackController.
+    // The playback keeps its frame; see PlaybackController. Locked overlays
+    // follow from the project before the drag: the draft only knows itself.
     state = EditorState(
-      history: state.history.commit(settled(state.project)),
+      history: state.history.commit(state.project.followLocked(trim.base)),
       selection: state.selection,
     );
   }
