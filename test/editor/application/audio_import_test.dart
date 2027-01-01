@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:klipo_mobile/editor/application/audio_import.dart';
 import 'package:klipo_mobile/editor/domain/clip.dart';
 import 'package:klipo_mobile/engine/engine_ports.dart';
+import 'package:klipo_mobile/export/domain/export_failure.dart';
 
 import '../../helpers/clip_faker.dart';
 
@@ -54,5 +55,17 @@ void main() {
       );
       expect(audio.sourceDurationUs.us, soundUs, reason: name);
     }
+
+    // A sound that ends before the clip starts: the clip has no sound.
+    await expectLater(
+      AudioImporter(_NoPicker(), _FakeProbe(1000000)).audioOfClip(clip),
+      throwsA(
+        isA<EngineFailure>().having(
+          (f) => f.kind,
+          'kind',
+          EngineFailureKind.noAudio,
+        ),
+      ),
+    );
   });
 }

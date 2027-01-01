@@ -37,8 +37,10 @@ extension LinkedEdits on Project {
   /// Overlay [overlayId] (lyrics, captions) following sound [soundId] (an
   /// audio or a video clip), locked to it and placed over it (see
   /// [OverlayEdits.syncLinkedOverlays]); other overlays stay where they are,
-  /// even if it lands over them. Unchanged when the overlay cannot follow a
-  /// sound or there is no such sound.
+  /// even if it lands over them. A piece split from lyrics of that sound
+  /// moves with its run, so the pieces keep their cuts and never stack.
+  /// Unchanged when the overlay cannot follow a sound or there is no such
+  /// sound.
   Project syncOverlayTo(String overlayId, String soundId) {
     final overlay = findOverlay(overlayId);
     if (overlay == null ||
@@ -51,7 +53,11 @@ extension LinkedEdits on Project {
       (o) => o.copyWith(
         content: o.content.withLinkedAudio(soundId).withLockedToAudio(true),
       ),
-    ).syncLinkedOverlays(soundId, only: overlayId);
+    ).syncLinkedOverlays(
+      soundId,
+      only: overlayId,
+      withRun: overlay.content.linkedAudioId == soundId,
+    );
   }
 
   /// After an edit from [before]: each overlay locked to an audio or video

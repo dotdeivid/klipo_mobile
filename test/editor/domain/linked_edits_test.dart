@@ -315,6 +315,29 @@ void main() {
         in cases.entries) {
       expect(rows(result), expected, reason: name);
     }
+
+    // Lyrics of the song split in two: syncing the second piece moves both,
+    // keeping the cut, instead of stretching it over the first.
+    final split = project.copyWith(
+      overlays: [
+        fakeOverlay(
+          id: 'lyr',
+          content: const FakeLinkedContent('m', locked: true),
+          startUs: 0,
+          durationUs: 2000000,
+        ),
+        fakeOverlay(
+          id: 'late',
+          content: const FakeLinkedContent('m', locked: true),
+          startUs: 2000000,
+          durationUs: 2000000,
+        ),
+      ],
+    );
+    expect(rows(split.syncOverlayTo('late', 'm')), [
+      ('lyr', 3000000, 2000000, 'm', true),
+      ('late', 5000000, 3000000, 'm', true),
+    ]);
   });
 }
 
