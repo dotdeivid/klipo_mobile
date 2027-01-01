@@ -11,6 +11,7 @@ import '../../application/overlay_gesture_controller.dart';
 import '../../application/playback_controller.dart';
 import '../../application/reference_canvas.dart';
 import '../../domain/clip_transform.dart';
+import '../../domain/project_queries.dart';
 import '../../domain/transform_snapping.dart';
 import 'overlay_layer.dart';
 import 'transform_readout.dart';
@@ -126,17 +127,19 @@ class _PreviewViewState extends ConsumerState<PreviewView> {
   }
 
   /// The size and angle [gesture] gives the clip, at its corner: the clip
-  /// fits the [canvas] by the video's aspect ratio, then takes its transform.
+  /// fits the [canvas] by its own aspect ratio (the preview texture has the
+  /// canvas's), then takes its transform.
   Widget _clipReadout(
     CanvasGesture gesture,
     PreviewGeometry geometry,
     Size canvas,
   ) {
     final t = gesture.current.transform;
-    final aspect = geometry.aspectRatio;
-    final fitted = canvas.aspectRatio > aspect
-        ? Size(canvas.height * aspect, canvas.height)
-        : Size(canvas.width, canvas.width / aspect);
+    final clip = ref.read(editorProvider).project.findVisual(gesture.clipId);
+    final fitted = ReferenceCanvas.fit(
+      clip?.sourceAspectRatio ?? geometry.aspectRatio,
+      canvas,
+    );
     return TransformReadout(
       bounds: turnedBounds(
         canvas.center(

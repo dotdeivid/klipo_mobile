@@ -56,6 +56,7 @@ final builtinEditorFeature = KlipoFeature(
       },
       onPressed: (context, ref, tool) => showSizePanel(
         context,
+        ref,
         overlayId: tool.overlay?.id,
         clipId: tool.overlay == null ? tool.clip?.id : null,
       ),

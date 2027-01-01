@@ -19,6 +19,13 @@ abstract final class ReferenceCanvas {
       ? Size(shortSidePx * aspectRatio, shortSidePx.toDouble())
       : Size(shortSidePx.toDouble(), shortSidePx / aspectRatio);
 
+  /// A clip of [aspectRatio] (width / height, as displayed) fitted inside
+  /// [canvas], as the preview and the export place it before its transform.
+  static Size fit(double aspectRatio, Size canvas) =>
+      canvas.aspectRatio > aspectRatio
+      ? Size(canvas.height * aspectRatio, canvas.height)
+      : Size(canvas.width, canvas.width / aspectRatio);
+
   /// `W×H px`, rounded.
   static String label(Size size) =>
       '${size.width.round()}×${size.height.round()} px';
