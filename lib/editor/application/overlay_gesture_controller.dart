@@ -4,6 +4,7 @@ import '../domain/clip_transform.dart';
 import '../domain/overlay.dart';
 import '../domain/transform_snapping.dart';
 import 'editor_controller.dart';
+import 'element_scale.dart';
 
 /// A move, pinch or twist of the selected overlay, not yet in history.
 class OverlayGesture {
@@ -33,19 +34,14 @@ class OverlayGestureController extends Notifier<OverlayGesture?> {
   @override
   OverlayGesture? build() => null;
 
-  static const minScale = 0.1;
-  static const maxScale = 10.0;
-
-  double _lastTwist = 0;
-  int _twistTurns = 0;
+  final _twist = TwistTracker();
 
   /// Starts on the selected overlay. Returns false if there is none.
   bool begin({required double canvasWidth, required double canvasHeight}) {
     final editor = ref.read(editorProvider);
     final overlay = editor.selectedOverlay;
     if (editor.trim != null || overlay == null) return false;
-    _lastTwist = 0;
-    _twistTurns = 0;
+    _twist.reset();
     state = _gesture(
       overlay.id,
       overlay.placement,
@@ -69,17 +65,11 @@ class OverlayGestureController extends Notifier<OverlayGesture?> {
     final gesture = state;
     if (gesture == null || canvasWidth <= 0 || canvasHeight <= 0) return;
     final base = gesture.base;
-    // The recognizer's angle jumps by 360° across the horizontal: undo it.
-    final step = rotationDegrees - _lastTwist;
-    if (step > 180) _twistTurns -= 1;
-    if (step < -180) _twistTurns += 1;
-    _lastTwist = rotationDegrees;
     final raw = OverlayPlacement(
       centerX: base.centerX + dx / canvasWidth,
       centerY: base.centerY + dy / canvasHeight,
-      scale: (base.scale * scale).clamp(minScale, maxScale),
-      rotationDegrees:
-          base.rotationDegrees + rotationDegrees + _twistTurns * 360,
+      scale: (base.scale * scale).clamp(minElementScale, maxElementScale),
+      rotationDegrees: base.rotationDegrees + _twist.twist(rotationDegrees),
     );
     state = _gesture(gesture.overlayId, base, raw, canvasWidth, canvasHeight);
   }

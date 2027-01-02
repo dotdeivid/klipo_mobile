@@ -62,12 +62,6 @@ extension ClipTrimEdits on Project {
     });
   }
 
-  /// Timeline limits of audio [index] while it is trimmed: it may not start
-  /// before the previous audio's end (or 0), nor end after the next one's
-  /// start (null when it is the last).
-  ({TimelineUs floorUs, TimelineUs? ceilingUs}) audioTrimLimits(int index) =>
-      (floorUs: _audioFloor(index), ceilingUs: _audioCeiling(index));
-
   TimelineUs _audioFloor(int index) => index == 0
       ? TimelineUs.zero
       : audios[index - 1].timelineStartUs + audios[index - 1].durationUs;

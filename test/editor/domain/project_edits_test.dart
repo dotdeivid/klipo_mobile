@@ -339,7 +339,6 @@ void main() {
 
     // Trims stop at the neighbours: b ends where c starts.
     final blocked = project.moveAudio('c', TimelineUs(6000000));
-    expect(blocked.audioTrimLimits(1), (floorUs: 3000000, ceilingUs: 6000000));
     expect(
       blocked.trimEnd('b', SourceUs(1000000)).audios[1].durationUs,
       1000000,
@@ -498,7 +497,8 @@ void main() {
     final edited = Project([trimmed(), fakeClip(id: 'b')])
         .setSpeed('a', 2)
         .setVolume('a', 0.5)
-        .setFades('a', fadeInUs: 500000, fadeOutUs: 500000);
+        .setFades('a', fadeInUs: 500000, fadeOutUs: 500000)
+        .setTransition('a', const ClipTransition.fadeBlack(1000000));
     VisualClip video(int durationUs) =>
         fakeClip(id: 'new', sourceUri: 'moved', sourceDurationUs: durationUs);
 
@@ -539,6 +539,13 @@ void main() {
         reason: '$name: same clip, new file, same volume',
       );
       expect(clip.fades.inUs + clip.fades.outUs <= clip.durationUs.us, isTrue);
+      if (!isStillImage(source)) {
+        expect(
+          clip.transition,
+          const ClipTransition.fadeBlack(1000000),
+          reason: '$name: the transition stays',
+        );
+      }
     }
     expect(
       edited.replaceSource('b', video(4000000)).clips.first,

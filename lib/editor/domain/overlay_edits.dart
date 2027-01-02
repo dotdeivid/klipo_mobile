@@ -15,8 +15,6 @@ const defaultOverlayDuration = TimelineUs(3000000);
 /// instance when the edit does not apply. Overlays may overlap in time, so
 /// no edit pushes another overlay.
 extension OverlayEdits on Project {
-  int indexOfOverlay(String id) => overlays.indexWhere((o) => o.id == id);
-
   bool isOverlay(String id) => indexOfOverlay(id) >= 0;
 
   Overlay? findOverlay(String id) {

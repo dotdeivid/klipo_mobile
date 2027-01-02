@@ -36,16 +36,15 @@ extension StructureEdits on Project {
 
   /// [overlays] with their content adjusted to the removal of audio
   /// [removedId].
-  List<Overlay> _withAudioRemoved(String removedId) => [
-    for (final overlay in overlays)
-      overlay.copyWith(
-        content: overlay.content.withAudioRemoved(
-          overlay,
-          removedId,
-          followableSounds,
+  List<Overlay> _withAudioRemoved(String removedId) {
+    final sounds = followableSounds;
+    return [
+      for (final overlay in overlays)
+        overlay.copyWith(
+          content: overlay.content.withAudioRemoved(overlay, removedId, sounds),
         ),
-      ),
-  ];
+    ];
+  }
 
   /// Places a copy of clip or audio [clipId] right after it. The audios it
   /// lands on move right just as needed.
@@ -127,8 +126,9 @@ extension StructureEdits on Project {
 
   /// Points clip or audio [clipId] at another file, [source] as just
   /// imported (a whole video, picture or sound), keeping its place, its
-  /// placement on the canvas, volume and fades and, between videos, its
-  /// speed. Used to relink a file that was moved or deleted.
+  /// placement on the canvas, volume, fades, look and transition and,
+  /// between videos, its speed. Used to relink a file that was moved or
+  /// deleted.
   ///
   /// A video of the same length is taken as the same file and keeps the
   /// exact trim. Otherwise the clip keeps its length on the timeline,
@@ -150,6 +150,8 @@ extension StructureEdits on Project {
           zoom: old.zoom,
           filter: old.filter,
           adjust: old.adjust,
+          // Played only as far as it fits (see ProjectQueries).
+          transition: old.transition,
         );
         return copyWith(
           clips: [...clips.take(index), edited, ...clips.skip(index + 1)],

@@ -27,13 +27,13 @@ class AudioCommands extends EditCommands {
 
   /// Sets the volume of audio [audioId]; 0 silences it. One history step.
   void setVolume(String audioId, double volume) {
-    if (!_has(audioId)) return;
+    if (!state.project.isAudio(audioId)) return;
     commitKeepingSelection(state.project.setVolume(audioId, volume));
   }
 
   /// Sets the fades of audio [audioId] (see [ProjectEdits.setFades]).
   void setFades(String audioId, {int? fadeInUs, int? fadeOutUs}) {
-    if (!_has(audioId)) return;
+    if (!state.project.isAudio(audioId)) return;
     commitKeepingSelection(
       state.project.setFades(audioId, fadeInUs: fadeInUs, fadeOutUs: fadeOutUs),
     );
@@ -42,7 +42,7 @@ class AudioCommands extends EditCommands {
   /// Removes the fade at one end of audio [audioId], the start when
   /// [atStart]; an audio has no zoom or speed ramp. One history step.
   void clearEdgeEffects(String audioId, {required bool atStart}) {
-    if (!_has(audioId)) return;
+    if (!state.project.isAudio(audioId)) return;
     commitKeepingSelection(
       atStart
           ? state.project.setFades(audioId, fadeInUs: 0)
@@ -50,27 +50,17 @@ class AudioCommands extends EditCommands {
     );
   }
 
-  bool _has(String audioId) => state.project.audios.any((a) => a.id == audioId);
-
   /// Adds [audios] after the last audio; the playhead stays.
   void appendAudios(List<AudioClip> audios) {
     if (audios.isEmpty || state.trim != null) return;
-    state = EditorState(
-      history: state.history.commit(
-        settled(state.project.appendAudios(audios)),
-      ),
-    );
+    commit(state.project.appendAudios(audios));
   }
 
   /// Adds [audio] at [startUs] of the timeline (see [AudioEdits.addAudioAt]).
   /// One history step. Does nothing while a trim is in progress.
   void addAudioAt(AudioClip audio, TimelineUs startUs) {
     if (state.trim != null) return;
-    state = EditorState(
-      history: state.history.commit(
-        settled(state.project.addAudioAt(audio, startUs)),
-      ),
-    );
+    commit(state.project.addAudioAt(audio, startUs));
   }
 
   /// Adds [audio] at [startUs] (see [AudioEdits.addAudioAt]) and an
@@ -88,16 +78,12 @@ class AudioCommands extends EditCommands {
     final placed = withAudio.audios.firstWhere((a) => a.id == audio.id);
     if (placed.timelineStartUs >= withAudio.durationUs) return null;
     final id = newClipId();
-    state = EditorState(
-      history: state.history.commit(
-        settled(
-          withAudio.addOverlay(
-            content,
-            startUs: placed.timelineStartUs,
-            durationUs: placed.durationUs,
-            newId: () => id,
-          ),
-        ),
+    commit(
+      withAudio.addOverlay(
+        content,
+        startUs: placed.timelineStartUs,
+        durationUs: placed.durationUs,
+        newId: () => id,
       ),
       selection: OverlaySelection(id),
     );
