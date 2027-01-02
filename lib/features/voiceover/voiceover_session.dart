@@ -126,10 +126,14 @@ class VoiceoverSession extends ValueNotifier<VoiceoverState> {
         return;
       }
       final micAt = _clock();
+      // Nothing of an earlier take: stopped before the player moves, none
+      // of this one is trimmed.
+      _offsetUs = 0;
       value = const VoiceoverState(phase: VoiceoverPhase.recording);
       await _playback.play();
       final playerAt = _clock();
-      if (cancelled()) return;
+      // Cancelled, or already stopped while the player started.
+      if (cancelled() || value.phase != VoiceoverPhase.recording) return;
       // The mic ran before the player moved: that head of the take answers
       // nothing and is trimmed, so the voice lines up with the video.
       _offsetUs = (playerAt - micAt + outputLatency).inMicroseconds;

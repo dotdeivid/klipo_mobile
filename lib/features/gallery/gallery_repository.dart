@@ -98,8 +98,10 @@ class NativeGalleryRepository implements GalleryRepository {
   Future<Uint8List?> _load(String uri) async {
     try {
       final bytes = await _api.thumbnail(uri, thumbnailPx);
+      // A miss may pass (a file still being written): asked again next time.
+      if (bytes == null) return null;
       _cache[uri] = bytes;
-      _cachedBytes += bytes?.length ?? 0;
+      _cachedBytes += bytes.length;
       while (_cachedBytes > cacheBytes && _cache.length > 1) {
         final evicted = _cache.remove(_cache.keys.first);
         _cachedBytes -= evicted?.length ?? 0;

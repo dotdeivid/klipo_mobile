@@ -40,6 +40,7 @@ class LyricsSyncController extends Notifier<Set<LyricsSyncKey>> {
 
   @override
   Set<LyricsSyncKey> build() {
+    ref.onDispose(() => _job?.cancel());
     ref.listen(
       editorProvider.select((state) => state.project),
       (_, project) => _onProject(project),
@@ -82,8 +83,10 @@ class LyricsSyncController extends Notifier<Set<LyricsSyncKey>> {
     } finally {
       _running = null;
       _job = null;
-      state = {...state}..remove(key);
-      _onProject(ref.read(editorProvider).project);
+      if (ref.mounted) {
+        state = {...state}..remove(key);
+        _onProject(ref.read(editorProvider).project);
+      }
     }
   }
 

@@ -27,6 +27,13 @@ class NewVideoController extends Notifier<AsyncValue<void>> {
     } on EngineFailure catch (failure, stackTrace) {
       state = AsyncError(failure, stackTrace);
       return null;
+    } on Object catch (error, stackTrace) {
+      // Shown as a generic failure instead of loading forever.
+      state = AsyncError(
+        EngineFailure(EngineFailureKind.unknown, '$error'),
+        stackTrace,
+      );
+      return null;
     }
   }
 }

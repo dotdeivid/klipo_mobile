@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.provider.MediaStore
 import android.util.Size
 import com.klipo.klipo_mobile.bridge.toIntChecked
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
@@ -139,6 +140,8 @@ class GalleryBridge(context: Context) : GalleryApi {
                     bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
                     out.toByteArray()
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 // Deleted or unreadable file: the gallery shows a placeholder.
                 null
