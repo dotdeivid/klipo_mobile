@@ -111,9 +111,6 @@ interface ExportRunner {
 interface VideoEngine : MediaInspector, ThumbnailService, PrivateFiles, PreviewFactory, ExportRunner {
     /** Drops in-memory caches that can be rebuilt (the system is short of memory); never what a running export holds. */
     fun trimMemory() {}
-
-    /** Frees native resources (decoders, open files). */
-    fun release()
 }
 
 /** A player for the edited sequence of clips. Must be used from the main thread. */

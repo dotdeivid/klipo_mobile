@@ -75,6 +75,11 @@ class ExportController extends Notifier<ExportState> {
       return;
     }
     if (!ref.mounted) return;
+    // Cancelled while the request was being built: nothing runs yet.
+    if (_batch?.cancelled ?? true) {
+      _fail(const EngineFailure(EngineFailureKind.cancelled));
+      return;
+    }
     await _launch(request);
   }
 
@@ -98,6 +103,9 @@ class ExportController extends Notifier<ExportState> {
         return;
       }
       if (ref.mounted) _fail(failure);
+    } on Object catch (error) {
+      // Anything else (a message that does not map) still ends the batch.
+      if (ref.mounted) _fail(error);
     }
   }
 

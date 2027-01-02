@@ -12,6 +12,7 @@ import com.klipo.klipo_mobile.engine.ExportWarning
 import com.klipo.klipo_mobile.engine.ExportRunner
 import com.klipo.klipo_mobile.engine.MediaInspector
 import com.klipo.klipo_mobile.engine.isOutOfSpace
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -150,6 +151,13 @@ internal class BatchRunner(
         } catch (e: IOException) {
             Log.w(TAG, "Cannot create the output", e)
             fail(EngineException(EngineErrorCode.EXPORT_FAILED, e.message ?: "Cannot create the output", e))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Anything unexpected ends this output like a failure instead of crashing the app, and the pending
+            // output is discarded.
+            Log.e(TAG, "Export of output ${store.state.value.index + 1} failed unexpectedly", e)
+            fail(EngineException(EngineErrorCode.EXPORT_FAILED, e.message ?: "Export failed", e))
         }
         targetEnded?.await()
     }

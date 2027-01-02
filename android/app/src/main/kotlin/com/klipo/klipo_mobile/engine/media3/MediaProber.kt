@@ -251,8 +251,8 @@ internal class MediaProber(private val context: Context) {
         val rotation = if (format.containsKey(MediaFormat.KEY_ROTATION)) format.getInteger(MediaFormat.KEY_ROTATION) else 0
         return ContainerInfo.VideoTrack(
             mime = mime,
-            width = format.getInteger(MediaFormat.KEY_WIDTH),
-            height = format.getInteger(MediaFormat.KEY_HEIGHT),
+            width = if (format.containsKey(MediaFormat.KEY_WIDTH)) format.getInteger(MediaFormat.KEY_WIDTH) else 0,
+            height = if (format.containsKey(MediaFormat.KEY_HEIGHT)) format.getInteger(MediaFormat.KEY_HEIGHT) else 0,
             rotationDegrees = ((rotation % 360) + 360) % 360,
             bitrate = if (format.containsKey(MediaFormat.KEY_BIT_RATE)) format.getInteger(MediaFormat.KEY_BIT_RATE) else 0,
             frameRate = frameRateOf(format),

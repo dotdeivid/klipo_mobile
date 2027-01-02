@@ -62,7 +62,11 @@ internal class FrameGrabber(
             }
         }
 
+        /** Released (evicted or trimmed): whatever a late grab opens on it is closed right after. Under [lock]. */
+        var closed = false
+
         fun releaseAll() {
+            closed = true
             closeExtractors()
             retriever?.release()
             retriever = null
@@ -82,8 +86,19 @@ internal class FrameGrabber(
         if (Pictures.isImage(context, uri)) return Pictures.decode(context, uri, minShortEdgePx * PICTURE_BOX)
         val source = sourceFor(uri)
         return source.lock.withLock {
+            try {
+                grabLocked(uri, source, timeUs, minShortEdgePx, exact)
+            } finally {
+                if (source.closed) source.releaseAll()
+            }
+        }
+    }
+
+    /** [grab] with the lock of [source] held. */
+    private suspend fun grabLocked(uri: String, source: Source, timeUs: Long, minShortEdgePx: Int, exact: Boolean): Bitmap {
+        return run {
             coroutineContext.ensureActive()
-            extract(uri, source, timeUs, minShortEdgePx, exact)?.let { return@withLock it }
+            extract(uri, source, timeUs, minShortEdgePx, exact)?.let { return it }
             val retriever = retrieverOf(uri, source)
             // The frame is scaled to fit a square box: its short edge becomes
             // box / ratio, whatever the orientation.
@@ -106,10 +121,14 @@ internal class FrameGrabber(
         if (Pictures.isImage(context, uri)) throw EngineException(EngineErrorCode.UNSUPPORTED_FILE, "Not a video: $uri")
         val source = sourceFor(uri)
         return source.lock.withLock {
-            coroutineContext.ensureActive()
-            extractFull(uri, timeUs)
-                ?: retrieverOf(uri, source).getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
-                ?: throw EngineException(EngineErrorCode.UNSUPPORTED_FILE, "No frame at $timeUs us in $uri")
+            try {
+                coroutineContext.ensureActive()
+                extractFull(uri, timeUs)
+                    ?: retrieverOf(uri, source).getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                    ?: throw EngineException(EngineErrorCode.UNSUPPORTED_FILE, "No frame at $timeUs us in $uri")
+            } finally {
+                if (source.closed) source.releaseAll()
+            }
         }
     }
 

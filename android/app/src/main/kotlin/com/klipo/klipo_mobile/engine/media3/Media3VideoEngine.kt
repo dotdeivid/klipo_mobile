@@ -158,7 +158,13 @@ class Media3VideoEngine internal constructor(context: Context, private val filte
             clips.map { it.sourceUri }.distinct().associateWith { prober.sourceFormat(it) }
         }
         val overlayEffects = withContext(Dispatchers.IO) { preparedOverlaysFor(overlays).newOverlays() }
-        return Media3ExportJob(appContext, filterLuts, clips, audios, frame, options, overlayEffects, sources, outputPath, listener).also { it.start() }
+        try {
+            return Media3ExportJob(appContext, filterLuts, clips, audios, frame, options, overlayEffects, sources, outputPath, listener).also { it.start() }
+        } catch (e: Exception) {
+            // No job holds them: let go, or the batch's bitmaps are never recycled.
+            overlayEffects.forEach { (it as? FinishableOverlay)?.finish() }
+            throw e
+        }
     }
 
     override suspend fun startAudioExport(
@@ -191,11 +197,6 @@ class Media3VideoEngine internal constructor(context: Context, private val filte
         Pictures.clearCaches()
         filterLuts.clear()
         LottieCompositionFactory.clearCache(appContext)
-    }
-
-    override fun release() {
-        // backgroundScope stays alive: it runs the pending retriever releases.
-        frameGrabber.release()
     }
 
     private companion object {
