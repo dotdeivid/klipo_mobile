@@ -9,6 +9,7 @@ import '../../../core/features/ui/feature_registry.dart';
 import '../../../core/features/ui/klipo_feature.dart';
 import '../../application/editor_controller.dart';
 import '../../application/playback_controller.dart';
+import '../../application/reorder_controller.dart';
 import '../../domain/project.dart';
 import 'timeline_constants.dart';
 import 'timeline_gesture_coordinator.dart';
@@ -73,8 +74,37 @@ class _TimelineViewState extends ConsumerState<TimelineView>
   Project? _silentProject;
   bool _silent = false;
 
+  /// Reached from [dispose], when this widget's ref can no longer be used.
+  late final ProviderContainer _container = ProviderScope.containerOf(
+    context,
+    listen: false,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _container; // Looked up while the element is still active.
+  }
+
   @override
   void dispose() {
+    // Gone mid-gesture (a rotation switching the layout, the route popped):
+    // a held piece or a trim would keep edits and exporting blocked.
+    final holding = _gestures.holding;
+    final container = _container;
+    final trimming = container.read(editorProvider).trim != null;
+    if (holding || trimming) {
+      Future.microtask(() {
+        try {
+          if (holding) container.read(reorderingProvider.notifier).set(false);
+          if (trimming) {
+            container.read(editorProvider.notifier).trims.endTrim();
+          }
+        } on StateError {
+          // The whole scope went with it (the app closing): nothing to reset.
+        }
+      });
+    }
     _gestures.dispose();
     _scroll.dispose();
     super.dispose();

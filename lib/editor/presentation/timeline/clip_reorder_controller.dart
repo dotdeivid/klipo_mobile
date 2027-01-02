@@ -87,10 +87,17 @@ class ClipReorderController {
     });
   }
 
+  /// Where the held clip is in the strip now: an edit while it is held may
+  /// have moved it since it was picked.
+  int get _from {
+    final id = gesture.clipId;
+    return _host.layout().project.clips.indexWhere((clip) => clip.id == id);
+  }
+
   /// Drops the held clip without moving it.
   void cancel() {
     if (!_host.isMounted() || !gesture.active) return;
-    gesture.to = gesture.from;
+    gesture.to = _from;
     end();
   }
 
@@ -100,9 +107,10 @@ class ClipReorderController {
     if (clipId == null) return;
     _host.stopAutoScroll();
     final to = gesture.to;
+    final from = _from;
     _host.notify(() => gesture.clipId = null);
     _host.drop();
-    if (to != gesture.from) {
+    if (from >= 0 && to != from) {
       _host.ref.read(editorProvider.notifier).clips.moveClip(clipId, to);
     }
   }

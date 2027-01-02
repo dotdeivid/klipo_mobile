@@ -10,9 +10,10 @@ import '../../export/domain/export_failure.dart';
 /// Picks videos and adds them at the end of the timeline.
 Future<void> addVideos(BuildContext context, WidgetRef ref) async {
   await ref.read(playbackProvider.notifier).pause();
+  if (!context.mounted) return;
   try {
     final imported = await ref.read(videoImporterProvider).pickMany();
-    if (imported == null) return;
+    if (imported == null || !context.mounted) return;
     ref.read(editorProvider.notifier).clips.append(imported.clips);
   } on EngineFailure catch (failure) {
     if (!context.mounted) return;

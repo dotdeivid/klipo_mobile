@@ -31,6 +31,9 @@ class ThumbnailLoader {
 
   /// Cached keys by source and size, sorted by time, to find a stand-in.
   final _byTime = <String, SplayTreeMap<int, String>>{};
+
+  /// Where each cached key sits in [_byTime], to evict it directly.
+  final _placeOf = <String, (String, int)>{};
   int _nextRequestId = 0;
 
   static String keyOf(String uri, int timeUs, int minShortEdgePx, bool exact) =>
@@ -59,6 +62,7 @@ class ThumbnailLoader {
   void clear() {
     _cache.clear();
     _byTime.clear();
+    _placeOf.clear();
   }
 
   /// Returns the cached bytes, if any.
@@ -100,12 +104,18 @@ class ThumbnailLoader {
   void _remember(String key, String group, int timeUs, Uint8List bytes) {
     _cache[key] = bytes;
     _byTime.putIfAbsent(group, SplayTreeMap.new)[timeUs] = key;
+    _placeOf[key] = (group, timeUs);
     if (_cache.length <= _maxCached) return;
     final oldest = _cache.keys.first;
     _cache.remove(oldest);
-    for (final times in _byTime.values) {
-      times.removeWhere((_, key) => key == oldest);
-    }
+    // Only its own slot: a full scan per insert is too much while scrolling.
+    final place = _placeOf.remove(oldest);
+    if (place == null) return;
+    final (oldGroup, oldTimeUs) = place;
+    final times = _byTime[oldGroup];
+    if (times == null || times[oldTimeUs] != oldest) return;
+    times.remove(oldTimeUs);
+    if (times.isEmpty) _byTime.remove(oldGroup);
   }
 }
 

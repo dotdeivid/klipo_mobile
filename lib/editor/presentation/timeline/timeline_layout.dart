@@ -125,14 +125,11 @@ class TimelineLayout {
 
   double get audioTop => _geometry.audioTop;
 
-  double get textRowTop => _geometry.textRowTop;
-
-  double get imageRowTop => _geometry.imageRowTop;
+  static final _rowKindByName = TimelineRowKind.values.asNameMap();
 
   /// The row of overlay [index].
   TimelineRowKind overlayRowKind(int index) =>
-      TimelineRowKind.values
-          .asNameMap()[project.overlays[index].content.rowKind] ??
+      _rowKindByName[project.overlays[index].content.rowKind] ??
       TimelineRowKind.text;
 
   /// Whether overlay [index] has a row to be drawn in.
@@ -210,7 +207,6 @@ class TimelineLayout {
       project.durationUs.max(_draft.durationUs).us * pxPerUs;
 
   /// Where the audio row ends; it may pass the video's end.
-  double get audiosWidthPx => project.audiosDurationUs.us * pxPerUs;
 
   bool get exactFrames => stepUs < exactFramesBelowUs;
 
@@ -238,6 +234,12 @@ class TimelineLayout {
       };
       // An audio slid before the start shows only what plays, from 0.
       final hidden = (-clipStartUs).max(TimelineUs.zero);
+      // Wholly before the window: no span (nor its tiles) to build.
+      if (clip.id != trim?.clipId &&
+          (clipStartUs + clip.durationUs).us * pxPerUs < fromPx) {
+        running += clip.durationUs;
+        continue;
+      }
       final span = clip.id == trim?.clipId
           ? _trimmedSpan(clip, clipStartUs, fromPx, toPx, withTiles)
           : _span(

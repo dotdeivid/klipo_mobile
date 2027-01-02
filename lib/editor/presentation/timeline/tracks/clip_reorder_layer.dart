@@ -87,7 +87,6 @@ class ClipReorderLayer extends StatelessWidget {
       SchedulerBinding.instance.addPostFrameCallback((_) => onHeldGone());
       return const SizedBox.shrink();
     }
-    reorder.from = from;
     const stepPx = ReorderGesture.squareStepPx;
     final squares = <Widget>[];
     var rest = 0;
@@ -143,8 +142,7 @@ class ClipReorderLayer extends StatelessWidget {
             : TimelineMetrics.reorderAnimation,
         left: reorder.settled
             ? reorder.fingerX - TimelineMetrics.stripHeight / 2
-            : stripLeftPx +
-                  project.clipStartUs(reorder.from).us * layout.pxPerUs,
+            : stripLeftPx + project.clipStartUs(from).us * layout.pxPerUs,
         top: TimelineMetrics.stripTop - TimelineMetrics.reorderHeldLiftPx,
         width: reorder.settled
             ? TimelineMetrics.stripHeight
