@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -119,10 +121,14 @@ class AudioRowTrack extends StatelessWidget {
       return const [];
     }
     final pxPerUs = layout.pxPerUs;
-    final original = layout.visibleAudios(
-      double.negativeInfinity,
-      double.infinity,
-    )[index];
+    // Only its own span: every audio's would be built on each finger move.
+    final startPx = math.max(
+      0.0,
+      project.audios[index].timelineStartUs.us * pxPerUs,
+    );
+    final original = layout
+        .visibleAudios(startPx, startPx + 1)
+        .firstWhere((span) => span.clip.id == moving.pieceId);
     final audio = original.clip;
     return [
       HeldPiecePosition(

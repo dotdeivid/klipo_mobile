@@ -114,7 +114,9 @@ class ExportRequestBuilder {
 
   /// Probe of each of [uris].
   Future<Map<String, MediaInfo>> probeAll(Iterable<String> uris) async {
-    return {for (final uri in uris.toSet()) uri: await _probe.probe(uri)};
+    final unique = uris.toSet().toList();
+    final infos = await Future.wait(unique.map(_probe.probe));
+    return {for (var i = 0; i < unique.length; i++) unique[i]: infos[i]};
   }
 
   /// Output file names, one per resolution, sharing the timestamp of [now].

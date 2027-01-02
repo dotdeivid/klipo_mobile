@@ -84,6 +84,9 @@ class Project {
   late final Map<String, int> _audioIndexById = {
     for (var i = 0; i < audios.length; i++) audios[i].id: i,
   };
+  late final Map<String, int> _overlayIndexById = {
+    for (var i = 0; i < overlays.length; i++) overlays[i].id: i,
+  };
 
   /// Where each video clip starts on the timeline, plus where the last one
   /// ends: [clips].length + 1 values, so positions are found by binary search.
@@ -101,13 +104,19 @@ class Project {
   /// Index of the audio [audioId] in [audios], or -1.
   int indexOfAudio(String audioId) => _audioIndexById[audioId] ?? -1;
 
+  /// Index of the overlay [id] in [overlays], or -1.
+  int indexOfOverlay(String id) => _overlayIndexById[id] ?? -1;
+
   /// Timeline position where the clip at [index] starts.
   TimelineUs clipStartUs(int index) => _clipStartsUs[index];
 
   bool get isEmpty => clips.isEmpty;
 
-  /// [overlays] in paint and export order: pictures under texts.
-  List<Overlay> get overlaysInDrawOrder => inDrawOrder(overlays);
+  /// [overlays] in paint and export order: pictures under texts. Worked out
+  /// once per project: the preview asks for it on every frame.
+  late final List<Overlay> overlaysInDrawOrder = List.unmodifiable(
+    inDrawOrder(overlays),
+  );
 
   /// Width / height of the frame: the canvas's, or the first video's for
   /// [CanvasFormat.original].
@@ -159,6 +168,7 @@ class Project {
 
   @override
   bool operator ==(Object other) {
+    if (identical(this, other)) return true;
     if (other is! Project ||
         other.canvas != canvas ||
         other.videoMuted != videoMuted ||

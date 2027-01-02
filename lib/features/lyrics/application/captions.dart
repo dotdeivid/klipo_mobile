@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../editor/application/editor_controller.dart';
@@ -30,6 +33,12 @@ class CaptionsController extends Notifier<Set<String>> {
 
   @override
   Set<String> build() {
+    ref.onDispose(() {
+      for (final job in _jobs.values) {
+        job.cancel();
+      }
+      _jobs.clear();
+    });
     ref.listen(editorProvider.select((s) => s.trim == null), (_, idle) {
       if (idle) _land();
     });
@@ -138,9 +147,16 @@ class CaptionsController extends Notifier<Set<String>> {
         if (e.code == 'cancelled') return null;
         _change((p) => p.removeOverlay(id));
         return 'No se pudo transcribir el audio.';
-      } catch (_) {
+      } on Object catch (error) {
+        // Gone with the editor: nothing left to change or tell.
+        if (!ref.mounted) return null;
         _change((p) => p.removeOverlay(id));
-        return 'Sin conexión: no se pudo descargar el modelo de voz.';
+        return switch (error) {
+          SocketException() || TimeoutException() || HttpException() =>
+            'Sin conexión: no se pudo descargar el modelo de voz.',
+          AsrModelException() => 'No se pudo descargar el modelo de voz.',
+          _ => 'No se pudo transcribir el audio.',
+        };
       }
       if (lrc == null) {
         _change((p) => p.removeOverlay(id));
@@ -161,9 +177,11 @@ class CaptionsController extends Notifier<Set<String>> {
       return null;
     } finally {
       _jobs.remove(audio.id);
-      state = {...state}..remove(audio.id);
-      // Empty captions it left (undone and back again) go away.
-      _clearAbandoned(ref.read(editorProvider).project);
+      if (ref.mounted) {
+        state = {...state}..remove(audio.id);
+        // Empty captions it left (undone and back again) go away.
+        _clearAbandoned(ref.read(editorProvider).project);
+      }
     }
   }
 

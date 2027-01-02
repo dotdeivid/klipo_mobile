@@ -355,6 +355,17 @@ void main() {
                 expect(done.audioOnly, isTrue);
                 expect(done.saved, ['Klipo_audio_20260102_030405.m4a']);
               },
+          'cancelled while the request is built, nothing starts':
+              (engine, container) async {
+                final controller = container.read(exportProvider.notifier);
+                final started = controller.start(Project([fakeClip()]));
+                await controller.cancel();
+                await started;
+
+                expect(engine.exportRequests, isEmpty);
+                final error = container.read(exportProvider) as ExportError;
+                expect(error.failure.kind, EngineFailureKind.cancelled);
+              },
           'ends as cancelled and ignores later events':
               (engine, container) async {
                 final controller = container.read(exportProvider.notifier);

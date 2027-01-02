@@ -112,7 +112,7 @@ class TimelineScrollController {
   double get stripLeftPx => halfViewport + playheadShift.value - scrollPx.value;
 
   /// Repaints when the strip or the playhead moves.
-  Listenable get movement => Listenable.merge([scrollPx, playheadShift]);
+  late final Listenable movement = Listenable.merge([scrollPx, playheadShift]);
 
   // Zoom
 

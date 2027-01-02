@@ -18,17 +18,13 @@ class OverlayCommands extends EditCommands {
   }) {
     if (state.trim != null) return null;
     final id = newClipId();
-    state = EditorState(
-      history: state.history.commit(
-        settled(
-          state.project.addOverlay(
-            content,
-            startUs: startUs,
-            durationUs: durationUs,
-            placement: placement,
-            newId: () => id,
-          ),
-        ),
+    commit(
+      state.project.addOverlay(
+        content,
+        startUs: startUs,
+        durationUs: durationUs,
+        placement: placement,
+        newId: () => id,
       ),
       selection: OverlaySelection(id),
     );

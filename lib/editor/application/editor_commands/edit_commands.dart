@@ -1,3 +1,4 @@
+import '../../domain/media_time.dart';
 import '../../domain/project.dart';
 import '../../domain/project_edits.dart';
 import '../editor_state.dart';
@@ -31,13 +32,23 @@ abstract class EditCommands {
   /// commit goes through.
   Project settled(Project edited) => edited.followLocked(state.project);
 
+  /// Commits [edited] (see [settled]) as one history step, with [selection]
+  /// and the playhead sent to [focusUs] when given: how every command lands
+  /// an edit.
+  void commit(
+    Project edited, {
+    EditorSelection? selection,
+    TimelineUs? focusUs,
+  }) => state = EditorState(
+    history: state.history.commit(settled(edited)),
+    selection: selection,
+    focusUs: focusUs,
+  );
+
   /// Commits [edited] as one history step, keeping the selection. Nothing
   /// changes during a trim or when [edited] is the current project.
   void commitKeepingSelection(Project edited) {
     if (state.trim != null || edited == state.project) return;
-    state = EditorState(
-      history: state.history.commit(settled(edited)),
-      selection: state.selection,
-    );
+    commit(edited, selection: state.selection);
   }
 }

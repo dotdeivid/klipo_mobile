@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../domain/clip_transform.dart';
 import '../domain/transform_snapping.dart';
 import 'editor_controller.dart';
+import 'element_scale.dart';
 import 'playback_controller.dart';
 
 /// A move, pinch or twist of a clip on the canvas, not yet in history.
@@ -37,8 +38,7 @@ class CanvasGestureController extends Notifier<CanvasGesture?> {
     if (location == null) return false;
     ref.read(playbackProvider.notifier).pause();
     final clip = project.clips[location.clipIndex];
-    _lastTwist = 0;
-    _twistTurns = 0;
+    _twist.reset();
     state = CanvasGesture(
       clipId: clip.id,
       base: clip.transform,
@@ -67,13 +67,9 @@ class CanvasGestureController extends Notifier<CanvasGesture?> {
     final base = gesture.base;
     // The recognizer measures the finger angle with atan2, which jumps by
     // 360° when the fingers cross the horizontal line: undo those jumps.
-    final step = rotationDegrees - _lastTwist;
-    if (step > 180) _twistTurns -= 1;
-    if (step < -180) _twistTurns += 1;
-    _lastTwist = rotationDegrees;
-    final twist = rotationDegrees + _twistTurns * 360;
+    final twist = _twist.twist(rotationDegrees);
     final raw = ClipTransform(
-      scale: (base.scale * scale).clamp(minScale, maxScale),
+      scale: (base.scale * scale).clamp(minElementScale, maxElementScale),
       rotationDegrees: base.rotationDegrees + twist,
       offsetX: base.offsetX + dx / canvasWidth,
       offsetY: base.offsetY + dy / canvasHeight,
@@ -99,11 +95,7 @@ class CanvasGestureController extends Notifier<CanvasGesture?> {
         .setTransform(gesture.clipId, gesture.current.transform);
   }
 
-  double _lastTwist = 0;
-  int _twistTurns = 0;
-
-  static const minScale = 0.1;
-  static const maxScale = 10.0;
+  final _twist = TwistTracker();
 }
 
 /// Placement of the clip under the playhead, including a gesture in progress.

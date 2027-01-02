@@ -1,3 +1,5 @@
+import 'dart:developer' as developer;
+
 import '../../export/domain/export_failure.dart';
 
 /// Runs native player calls one after another, so a seek can never land on a
@@ -24,6 +26,8 @@ class PlaybackCommandQueue {
 
   /// Runs [action] after everything queued before it. Engine failures are
   /// reported, not thrown; nothing runs once the owner is no longer active.
+  /// Anything else is logged, so one bad call never stops the commands after
+  /// it.
   Future<void> enqueue(Future<void> Function() action) {
     final next = _tail.then((_) async {
       if (!isActive()) return;
@@ -31,6 +35,13 @@ class PlaybackCommandQueue {
         await action();
       } on EngineFailure catch (failure) {
         if (isActive()) onFailure(failure);
+      } on Object catch (error, stack) {
+        developer.log(
+          'A player command failed: $error',
+          name: 'klipo',
+          error: error,
+          stackTrace: stack,
+        );
       }
     });
     _tail = next;

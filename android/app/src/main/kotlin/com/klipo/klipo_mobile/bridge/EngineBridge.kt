@@ -92,7 +92,8 @@ class EngineBridge(
         overlays: List<OverlayMessage>,
         targets: List<ExportTargetMessage>,
     ) {
-        preview?.releaseDecoders()
+        // A second export is refused as busy below: the preview keeps playing then.
+        if (!coordinator.store.state.value.running) preview?.releaseDecoders()
         onExportStarting()
         mapErrors {
             coordinator.start(

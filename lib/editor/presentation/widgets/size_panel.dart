@@ -5,15 +5,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/cache/cache_providers.dart';
 import '../../../core/features/ui/feature_registry.dart';
 import '../../application/editor_controller.dart';
+import '../../application/element_scale.dart';
 import '../../application/playback_controller.dart';
 import '../../application/reference_canvas.dart';
 import '../../domain/overlay_edits.dart';
 import '../../domain/project_queries.dart';
 import 'editor_panel.dart';
-
-/// Smallest and largest scale an element can take, as with the fingers.
-const _minScale = 0.1;
-const _maxScale = 10.0;
 
 /// Lets the user type the size of the overlay [overlayId], or of the video
 /// clip or picture [clipId]: a percentage of its own size, or its width and
@@ -28,6 +25,9 @@ Future<void> showSizePanel(
   if (!context.mounted) return;
   await showEditorPanel<void>(
     context,
+    // Its own name: the pause above comes before the panel opens, when the
+    // tool's name is no longer passed on (see pressTool).
+    id: ('size', overlayId ?? clipId),
     isScrollControlled: true,
     builder: (_) => _SizePanel(overlayId: overlayId, clipId: clipId),
   );
@@ -190,7 +190,7 @@ class _SizeFormState extends State<SizeForm> {
         return;
       }
       // What was typed carries over to the other unit.
-      _show(scale.clamp(_minScale, _maxScale));
+      _show(scale.clamp(minElementScale, maxElementScale));
       _edited = unit == _Unit.percent ? _Field.percent : _Field.width;
     });
   }
@@ -199,7 +199,9 @@ class _SizeFormState extends State<SizeForm> {
     final scale = _typedScale;
     // A field left empty or at 0: nothing to apply yet.
     if (_edited != null && scale == null) return;
-    if (scale != null) widget.onApply(scale.clamp(_minScale, _maxScale));
+    if (scale != null) {
+      widget.onApply(scale.clamp(minElementScale, maxElementScale));
+    }
     Navigator.of(context).maybePop();
   }
 

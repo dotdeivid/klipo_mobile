@@ -28,17 +28,27 @@ internal fun colorAdjustMatrix(adjust: ColorAdjust, out: FloatArray = FloatArray
     val contrast = 1f + adjust.contrast / 100f * MAX_CONTRAST_SCALE
     val shift = adjust.brightness / 100f * MAX_BRIGHTNESS_SHIFT
     val warmth = adjust.temperature / 100f * MAX_TEMPERATURE_SHIFT
-    val gains = floatArrayOf(1f + warmth, 1f, 1f - warmth)
-    val luma = floatArrayOf(LUMA_R, LUMA_G, LUMA_B)
+
     // Contrast pivots around mid gray: out = contrast * x + 0.5 * (1 - contrast), then brightness.
     val offset = 0.5f * (1f - contrast) + shift
     out.fill(0f)
+    // Runs per frame: the gains and luma weights stay in locals, no arrays.
     for (row in 0 until 3) {
-        for (col in 0 until 3) {
-            val mixed = (1f - saturation) * luma[col] + if (row == col) saturation else 0f
-            out[col * 4 + row] = gains[row] * contrast * mixed
+        val gain = when (row) {
+            0 -> 1f + warmth
+            1 -> 1f
+            else -> 1f - warmth
         }
-        out[12 + row] = gains[row] * offset
+        for (col in 0 until 3) {
+            val luma = when (col) {
+                0 -> LUMA_R
+                1 -> LUMA_G
+                else -> LUMA_B
+            }
+            val mixed = (1f - saturation) * luma + if (row == col) saturation else 0f
+            out[col * 4 + row] = gain * contrast * mixed
+        }
+        out[12 + row] = gain * offset
     }
     out[15] = 1f
     return out

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/async/fire_and_log.dart';
 import '../../core/features/ui/feature_registry.dart';
 import '../../editor/application/editor_controller.dart';
 import '../../editor/application/playback_controller.dart';
@@ -160,7 +161,10 @@ class _VoiceoverPanelState extends ConsumerState<_VoiceoverPanel> {
 
   void _setCaptions(bool on) {
     setState(() => _captions = on);
-    unawaited(ref.read(settingsStoreProvider).writeFlag(_captionsKey, on));
+    fireAndLog(
+      ref.read(settingsStoreProvider).writeFlag(_captionsKey, on),
+      'Save the captions choice',
+    );
   }
 
   @override

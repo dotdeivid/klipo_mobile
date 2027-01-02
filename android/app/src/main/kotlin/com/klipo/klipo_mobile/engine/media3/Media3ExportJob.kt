@@ -146,9 +146,9 @@ internal class Media3ExportJob(
     private fun startMode() {
         if (finished) return
         val mode = modes[modeIndex]
-        val newTransformer = buildTransformer(mode)
-        transformer = newTransformer
         try {
+            val newTransformer = buildTransformer(mode)
+            transformer = newTransformer
             newTransformer.start(buildComposition(mode), outputPath)
         } catch (e: RuntimeException) {
             Log.w(TAG, "Export could not start (${modes[modeIndex]})", e)

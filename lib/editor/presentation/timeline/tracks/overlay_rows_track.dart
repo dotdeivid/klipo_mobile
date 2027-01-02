@@ -145,9 +145,7 @@ class OverlayRowsTrack extends StatelessWidget {
     final held = id == moving.pieceId;
     if (held) return _held(index, rowTop, lane);
     final followUs = followerStartUs(id);
-    final leftPx = held
-        ? moving.startUs.us * layout.pxPerUs
-        : followUs != null
+    final leftPx = followUs != null
         ? followUs.us * layout.pxPerUs
         : span.leftPx;
     // Past the video's end the overlay is not exported.
@@ -160,7 +158,7 @@ class OverlayRowsTrack extends StatelessWidget {
       height: TimelineMetrics.overlayLaneHeight,
       child: OverlayChip(
         overlay: span.overlay,
-        selected: held || id == selectedId,
+        selected: id == selectedId,
         cutFromPx: cutFromPx < span.widthPx ? cutFromPx : null,
         cutBeforePx: leftPx < 0 ? math.min(-leftPx, span.widthPx) : null,
       ),

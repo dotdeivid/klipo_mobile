@@ -40,10 +40,9 @@ class SettingsStore {
     return (json['exportFps'] as int?, json['exportQuality'] as String?);
   }
 
-  Future<void> writeExportOptions(int fps, String quality) async {
-    await _write('exportFps', fps);
-    await _write('exportQuality', quality);
-  }
+  /// Both choices in one write, so they never land half saved.
+  Future<void> writeExportOptions(int fps, String quality) =>
+      _writeAll({'exportFps': fps, 'exportQuality': quality});
 
   /// A text preference of a feature; [key] is its own. Null when unset or
   /// unreadable.
@@ -62,11 +61,13 @@ class SettingsStore {
     }
   }
 
-  Future<void> _write(String key, Object value) =>
-      _writes = _writes.then((_) => _writeNow(key, value), onError: (_) {});
+  Future<void> _write(String key, Object value) => _writeAll({key: value});
 
-  Future<void> _writeNow(String key, Object value) async {
-    final json = {...await _read(), key: value};
+  Future<void> _writeAll(Map<String, Object> values) =>
+      _writes = _writes.then((_) => _writeNow(values), onError: (_) {});
+
+  Future<void> _writeNow(Map<String, Object> values) async {
+    final json = {...await _read(), ...values};
     final file = await _file();
     final temp = File('${file.path}.tmp');
     await temp.writeAsString(jsonEncode(json), flush: true);

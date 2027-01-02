@@ -19,10 +19,7 @@ class ClipCommands extends EditCommands {
     if (state.overlaySelected) {
       final split = project.splitOverlayAt(selected!, positionUs);
       if (identical(split, project)) return false;
-      state = EditorState(
-        history: state.history.commit(settled(split)),
-        selection: state.selection,
-      );
+      commit(split, selection: state.selection);
       return true;
     }
     // With a video clip selected, only that clip is split.
@@ -37,11 +34,7 @@ class ClipCommands extends EditCommands {
         ? project.splitAudioAt(positionUs)
         : project.splitAt(positionUs);
     if (identical(split, project)) return false;
-    state = EditorState(
-      history: state.history.commit(settled(split)),
-      selection: state.selection,
-      focusUs: positionUs,
-    );
+    commit(split, selection: state.selection, focusUs: positionUs);
     return true;
   }
 
@@ -56,8 +49,8 @@ class ClipCommands extends EditCommands {
     final stillId = newClipId();
     final edited = project.freezeAt(positionUs, frameUri, stillId: stillId);
     if (identical(edited, project)) return false;
-    state = EditorState(
-      history: state.history.commit(settled(edited)),
+    commit(
+      edited,
       selection: VideoSelection(stillId),
       focusUs: edited.clipStartUs(edited.indexOfClip(stillId)),
     );
@@ -72,15 +65,11 @@ class ClipCommands extends EditCommands {
     if (!state.canDelete || clipId == null) return;
     final project = state.project;
     if (state.overlaySelected) {
-      state = EditorState(
-        history: state.history.commit(settled(project.removeOverlay(clipId))),
-      );
+      commit(project.removeOverlay(clipId));
       return;
     }
     if (state.audioSelected) {
-      state = EditorState(
-        history: state.history.commit(settled(project.remove(clipId))),
-      );
+      commit(project.remove(clipId));
       return;
     }
     final index = project.indexOfClip(clipId);
@@ -92,8 +81,8 @@ class ClipCommands extends EditCommands {
         ? playheadUs - (endUs - startUs)
         : startUs;
     final remaining = project.remove(clipId);
-    state = EditorState(
-      history: state.history.commit(settled(remaining)),
+    commit(
+      remaining,
       focusUs: focusUs.clamp(TimelineUs.zero, remaining.durationUs),
     );
   }
@@ -105,12 +94,7 @@ class ClipCommands extends EditCommands {
     final project = state.project;
     final index = project.indexOfClip(clipId);
     if (index < 0 || project.clips[index].transform == transform) return;
-    state = EditorState(
-      history: state.history.commit(
-        settled(project.setTransform(clipId, transform)),
-      ),
-      selection: state.selection,
-    );
+    commit(project.setTransform(clipId, transform), selection: state.selection);
   }
 
   /// Sets the volume of clip [clipId]; 0 silences it. One history step.
@@ -217,8 +201,8 @@ class ClipCommands extends EditCommands {
         : project.setSpeed(clipId, speed);
     if (identical(edited, project)) return;
     final anchor = project.sourceAt(playheadUs);
-    state = EditorState(
-      history: state.history.commit(settled(edited)),
+    commit(
+      edited,
       selection: state.selection,
       focusUs: anchor == null ? null : edited.positionOf(anchor),
     );
@@ -234,8 +218,8 @@ class ClipCommands extends EditCommands {
         ? state.project.duplicateOverlay(clipId, newId: () => copyId)
         : state.project.duplicate(clipId, newId: () => copyId);
     if (identical(edited, state.project)) return;
-    state = EditorState(
-      history: state.history.commit(settled(edited)),
+    commit(
+      edited,
       selection: switch (state.selection!) {
         VideoSelection() => VideoSelection(copyId),
         AudioSelection() => AudioSelection(copyId),
@@ -250,8 +234,8 @@ class ClipCommands extends EditCommands {
     if (state.trim != null) return;
     final edited = state.project.moveClip(clipId, toIndex);
     if (identical(edited, state.project)) return;
-    state = EditorState(
-      history: state.history.commit(settled(edited)),
+    commit(
+      edited,
       selection: VideoSelection(clipId),
       focusUs: edited.clipStartUs(edited.indexOfClip(clipId)),
     );
@@ -279,9 +263,6 @@ class ClipCommands extends EditCommands {
   void append(List<VisualClip> clips) {
     if (clips.isEmpty || state.trim != null) return;
     final project = state.project;
-    state = EditorState(
-      history: state.history.commit(settled(project.append(clips))),
-      focusUs: project.durationUs,
-    );
+    commit(project.append(clips), focusUs: project.durationUs);
   }
 }
